@@ -1,0 +1,21 @@
+{
+  "name": "slop-resurrector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local code interpretability prototype.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "slopres": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "slopres": "node dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

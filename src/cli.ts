@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+
+type Options = { repo: string; intent: string[]; out: string };
+
+function help(): string {
+  return "Usage: slopres audit --repo <path> --intent <file[,file]> --out <folder>\n" +
+    "       slopres audit --repo <path> --out <folder>\n";
+}
+
+function parseArgs(args: string[]): Options {
+  if (args[0] !== "audit") throw new Error("Use the audit command.");
+  const values = new Map<string, string>();
+  for (let i = 1; i < args.length; i += 1) {
+    const key = args[i];
+    if (key === "--help" || key === "-h") throw new HelpRequest();
+    if (!key?.startsWith("--")) throw new Error("Use an option name.");
+    const value = args[i + 1];
+    if (!value || value.startsWith("--")) throw new Error(`Give a value for ${key}.`);
+    values.set(key, value);
+    i += 1;
+  }
+  const repo = values.get("--repo");
+  const out = values.get("--out");
+  const intent = values.get("--intent") ?? "";
+  if (!repo || !out) throw new Error("Give --repo and --out.");
+  for (const key of values.keys()) {
+    if (!["--repo", "--intent", "--out"].includes(key)) throw new Error(`Unknown option ${key}.`);
+  }
+  return { repo: resolve(repo), out: resolve(out), intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [] };
+}
+
+class HelpRequest extends Error {}
+
+async function listSourceFiles(root: string): Promise<string[]> {
+  const result: string[] = [];
+  const ignored = new Set([".git", "node_modules", "dist", "runs", ".venv", "venv"]);
+  async function visit(dir: string): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory() && !ignored.has(entry.name)) await visit(path);
+      else if (entry.isFile() && /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/.test(entry.name)) result.push(relative(root, path));
+    }
+  }
+  await visit(root);
+  return result;
+}
+
+export async function runAudit(options: Options): Promise<string> {
+  const filesRead = await listSourceFiles(options.repo);
+  const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
+  const runDate = new Date().toISOString();
+  const output = resolve(options.out);
+  await mkdir(output, { recursive: true });
+  const run = {
+    schemaVersion: "1.0",
+    repoPath: options.repo,
+    repoName: basename(options.repo),
+    runDate,
+    toolVersion: "0.1.0",
+    filesReadCount: filesRead.length,
+    filesRead,
+    intentFiles,
+    collectors: [],
+    modelStepsUsed: [],
+    verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 },
+    assumptions: [
+      "The audit reads JS, TS, and Python source files only.",
+      "The run folder is supplied by the user and may be created if absent.",
+      "No intent files means an empty intent registry."
+    ]
+  };
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  return output;
+}
+
+async function main(args: string[]): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(help());
+    return 0;
+  }
+  try {
+    const options = parseArgs(args);
+    const output = await runAudit(options);
+    process.stdout.write(`Audit run written to ${output}.\n`);
+    return 0;
+  } catch (error) {
+    if (error instanceof HelpRequest) {
+      process.stdout.write(help());
+      return 0;
+    }
+    process.stderr.write(`${error instanceof Error ? error.message : "The audit failed."}\n`);
+    return 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = await main(process.argv.slice(2));
+}
