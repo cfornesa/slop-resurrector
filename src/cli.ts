@@ -2,6 +2,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { collectTreeSitter } from "./collectors/tree-sitter.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -55,6 +56,9 @@ export async function runAudit(options: Options): Promise<string> {
   const runDate = new Date().toISOString();
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
+  const extracted = await collectTreeSitter(options.repo, filesRead);
+  await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
+  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
   const run = {
     schemaVersion: "1.0",
     repoPath: options.repo,
@@ -64,7 +68,7 @@ export async function runAudit(options: Options): Promise<string> {
     filesReadCount: filesRead.length,
     filesRead,
     intentFiles,
-    collectors: [],
+    collectors: [{ name: "tree-sitter", status: extracted.errors.length ? "failed" : "ok", filesParsed: extracted.filesParsed, errors: extracted.errors }],
     modelStepsUsed: [],
     verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 },
     assumptions: [
