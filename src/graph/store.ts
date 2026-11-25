@@ -1,0 +1,31 @@
+import Database from "better-sqlite3";
+import { resolve } from "node:path";
+import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
+
+export function createGraphStore(path: string, symbols: SymbolRecord[], relations: RelationRecord[], run: { startedAt: string; repoPath: string; toolVersion: string }): Database.Database {
+  const db = new Database(resolve(path));
+  db.pragma("journal_mode = DELETE");
+  db.exec(`
+    CREATE TABLE symbols(id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, signature TEXT, source TEXT NOT NULL);
+    CREATE TABLE relations(from_id TEXT NOT NULL, to_id TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, reason TEXT);
+    CREATE TABLE findings(id TEXT PRIMARY KEY, class TEXT NOT NULL, check_id TEXT NOT NULL, file TEXT, start_line INTEGER, end_line INTEGER, evidence TEXT);
+    CREATE TABLE intent(id TEXT PRIMARY KEY, source_file TEXT NOT NULL, text TEXT NOT NULL, class TEXT NOT NULL, verdict TEXT NOT NULL, evidence TEXT);
+    CREATE TABLE runs(id TEXT PRIMARY KEY, started_at TEXT NOT NULL, repo_path TEXT NOT NULL, tool_version TEXT NOT NULL);
+    CREATE INDEX symbols_by_file ON symbols(file);
+    CREATE INDEX relations_by_from ON relations(from_id);
+    CREATE INDEX relations_by_to ON relations(to_id);
+  `);
+  const insertSymbol = db.prepare("INSERT INTO symbols VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertRelation = db.prepare("INSERT INTO relations VALUES (?, ?, ?, ?, ?)");
+  const insertRun = db.prepare("INSERT INTO runs VALUES (?, ?, ?, ?)");
+  db.transaction(() => {
+    for (const symbol of symbols) insertSymbol.run(symbol.id, symbol.kind, symbol.name, symbol.file, symbol.startLine, symbol.endLine, symbol.signature, symbol.source);
+    for (const relation of relations) insertRelation.run(relation.from, relation.to, relation.kind, relation.source, relation.reason ?? null);
+    insertRun.run(run.startedAt, run.startedAt, run.repoPath, run.toolVersion);
+  })();
+  return db;
+}
+
+export function getSymbolRelations(db: Database.Database, symbolId: string): Array<{ from_id: string; to_id: string; kind: string; source: string; reason: string | null }> {
+  return db.prepare("SELECT from_id, to_id, kind, source, reason FROM relations WHERE from_id = ? OR to_id = ? ORDER BY kind, to_id").all(symbolId, symbolId) as Array<{ from_id: string; to_id: string; kind: string; source: string; reason: string | null }>;
+}

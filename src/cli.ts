@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve, relative } from "node:pat
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
+import { createGraphStore } from "./graph/store.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -61,6 +62,8 @@ export async function runAudit(options: Options): Promise<string> {
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" });
+  graph.close();
   const run = {
     schemaVersion: "1.0",
     repoPath: options.repo,

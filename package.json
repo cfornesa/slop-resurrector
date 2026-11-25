@@ -15,10 +15,12 @@
     "slopres": "node dist/cli.js"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.0",
     "typescript": "^5.7.2"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "0.20.8"
   }
