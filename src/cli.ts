@@ -7,6 +7,7 @@ import { collectSubprocesses } from "./collectors/subprocess.js";
 import { createGraphStore } from "./graph/store.js";
 import { parseIntentFiles } from "./intent/registry.js";
 import { createFindings } from "./checkers/findings.js";
+import { evaluateIntent } from "./checkers/intent.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -68,18 +69,6 @@ export async function runAudit(options: Options): Promise<string> {
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
-  const graphResults = sarif.runs[0]?.results ?? [];
-  const graphFindings = graphResults.map((item, index) => ({
-    id: `F-${String(index + 1).padStart(4, "0")}`,
-    class: String(item.properties.class ?? "QUALITY"),
-    checkId: item.ruleId,
-    file: item.locations[0]?.physicalLocation.artifactLocation.uri ?? null,
-    startLine: item.locations[0]?.physicalLocation.region.startLine ?? null,
-    endLine: item.locations[0]?.physicalLocation.region.endLine ?? null,
-    evidence: String(item.properties.evidence ?? item.message.text)
-  }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings);
-  graph.close();
   const run = {
     schemaVersion: "1.0",
     repoPath: options.repo,
@@ -102,6 +91,30 @@ export async function runAudit(options: Options): Promise<string> {
       "Only the named markdown files are parsed as intent."
     ]
   };
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? []);
+  sarif.runs[0]?.results.push(...intentResult.results);
+  sarif.runs[0]?.tool.driver.rules.push(
+    { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
+    { id: "INTENT-INDETERMINATE", shortDescription: { text: "Intent statement could not be checked" } }
+  );
+  await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
+  await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
+  await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
+  run.verdictCounts = intentResult.counts;
+  const graphResults = sarif.runs[0]?.results ?? [];
+  const graphFindings = graphResults.map((item, index) => ({
+    id: `F-${String(index + 1).padStart(4, "0")}`,
+    class: String(item.properties.class ?? "QUALITY"),
+    checkId: item.ruleId,
+    file: item.locations[0]?.physicalLocation.artifactLocation.uri ?? null,
+    startLine: item.locations[0]?.physicalLocation.region.startLine ?? null,
+    endLine: item.locations[0]?.physicalLocation.region.endLine ?? null,
+    evidence: String(item.properties.evidence ?? item.message.text)
+  }));
+  const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings, graphIntents);
+  graph.close();
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   return output;
 }

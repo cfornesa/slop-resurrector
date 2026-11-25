@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 
 export type GraphFinding = { id: string; class: string; checkId: string; file: string | null; startLine: number | null; endLine: number | null; evidence: string };
+export type GraphIntent = { id: string; sourceFile: string; text: string; class: string; verdict: string; evidence: string };
 
-export function createGraphStore(path: string, symbols: SymbolRecord[], relations: RelationRecord[], run: { startedAt: string; repoPath: string; toolVersion: string }, findings: GraphFinding[] = []): Database.Database {
+export function createGraphStore(path: string, symbols: SymbolRecord[], relations: RelationRecord[], run: { startedAt: string; repoPath: string; toolVersion: string }, findings: GraphFinding[] = [], intents: GraphIntent[] = []): Database.Database {
   const db = new Database(resolve(path));
   db.pragma("journal_mode = DELETE");
   db.exec(`
@@ -20,11 +21,13 @@ export function createGraphStore(path: string, symbols: SymbolRecord[], relation
   const insertSymbol = db.prepare("INSERT INTO symbols VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   const insertRelation = db.prepare("INSERT INTO relations VALUES (?, ?, ?, ?, ?)");
   const insertFinding = db.prepare("INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const insertIntent = db.prepare("INSERT INTO intent VALUES (?, ?, ?, ?, ?, ?)");
   const insertRun = db.prepare("INSERT INTO runs VALUES (?, ?, ?, ?)");
   db.transaction(() => {
     for (const symbol of symbols) insertSymbol.run(symbol.id, symbol.kind, symbol.name, symbol.file, symbol.startLine, symbol.endLine, symbol.signature, symbol.source);
     for (const relation of relations) insertRelation.run(relation.from, relation.to, relation.kind, relation.source, relation.reason ?? null);
     for (const finding of findings) insertFinding.run(finding.id, finding.class, finding.checkId, finding.file, finding.startLine, finding.endLine, finding.evidence);
+    for (const item of intents) insertIntent.run(item.id, item.sourceFile, item.text, item.class, item.verdict, item.evidence);
     insertRun.run(run.startedAt, run.startedAt, run.repoPath, run.toolVersion);
   })();
   return db;
