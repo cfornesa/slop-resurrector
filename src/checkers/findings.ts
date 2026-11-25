@@ -9,19 +9,6 @@ const SOURCE = "tree-sitter";
 const location = (file: string, startLine: number, endLine?: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, startLine), ...(endLine ? { endLine } : {}) } } });
 const result = (ruleId: string, text: string, places: Location[], properties: Record<string, unknown> = {}): Result => ({ ruleId, level: properties.verdict === "INDETERMINATE" ? "note" : "warning", message: { text }, locations: places, properties: { class: ruleId.startsWith("BUG-") ? "POTENTIAL BUG" : "QUALITY", ...properties } });
 
-function countArgs(text: string): number {
-  if (!text.trim()) return 0;
-  let depth = 0; let quote = ""; let count = 1;
-  for (const char of text) {
-    if (quote) { if (char === quote) quote = ""; continue; }
-    if (char === "'" || char === '"' || char === "`") { quote = char; continue; }
-    if ("([{<".includes(char)) depth += 1;
-    else if (")]}>".includes(char)) depth -= 1;
-    else if (char === "," && depth === 0) count += 1;
-  }
-  return count;
-}
-
 async function duplicateResults(output: string, files: string[], statuses: ToolStatus[]): Promise<Result[]> {
   const status = statuses.find((item) => item.name === "jscpd");
   if (!status || status.status !== "ok") {
@@ -108,19 +95,28 @@ export async function createFindings(repo: string, output: string, files: string
       results.push(result("BUG-RESOURCE-NOT-CLOSED", "POTENTIAL: a resource opens and no close call is visible in this function.", [location(symbol.file, lineNo), location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "POTENTIAL", evidence: `An open call appears at ${symbol.file}:${lineNo}. No close, end, or destroy call appears in ${symbol.file}:${symbol.startLine}-${symbol.endLine}. Pattern: patterns/BUG-RESOURCE-NOT-CLOSED.md.` }));
     }
 
-    const signature = new Map(symbols.filter((item) => item.file === symbol.file && item.kind === "function" && item.signature).map((item) => [item.name, { item, count: countArgs(item.signature!.slice(1, -1)) }]));
-    const callPattern = /\b([A-Za-z_$][\w$]*)\s*\(([^()]*?(?:\([^()]*\)[^()]*)*)\)/g;
-    for (const match of bodyText.matchAll(callPattern)) {
-      const target = signature.get(match[1]!);
-      if (!target || target.count === countArgs(match[2]!) || match[1] === symbol.name) continue;
-      const callLine = symbol.startLine + bodyText.slice(0, match.index).split("\n").length - 1;
-      results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `POTENTIAL: call to ${match[1]} gives ${countArgs(match[2]!)} arguments; its signature has ${target.count}.`, [location(symbol.file, callLine), location(target.item.file, target.item.startLine)], { verdict: "POTENTIAL", evidence: `Call at ${symbol.file}:${callLine}; target signature at ${target.item.file}:${target.item.startLine}. Pattern: patterns/BUG-CALL-SIGNATURE-MISMATCH.md.` }));
-    }
-
     const throwPattern = /\b(JSON\.parse|readFileSync|writeFileSync|createConnection)\s*\(/g;
     if (!/\b(?:try|catch)\b/.test(bodyText)) for (const match of bodyText.matchAll(throwPattern)) {
       const lineNo = symbol.startLine + bodyText.slice(0, match.index).split("\n").length - 1;
       results.push(result("BUG-THROW-WITHOUT-HANDLER", `POTENTIAL: ${match[1]} can throw and no handler is visible in this function.`, [location(symbol.file, lineNo), location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "POTENTIAL", evidence: `The local pattern set defines ${match[1]} as throwing. No try/catch appears in ${symbol.file}:${symbol.startLine}-${symbol.endLine}. Pattern: patterns/BUG-THROW-WITHOUT-HANDLER.md.` }));
+    }
+  }
+
+  const functions = new Map(symbols.filter((item) => item.kind === "function").map((item) => [item.id, item]));
+  const owners = new Map(symbols.map((item) => [item.id, item]));
+  for (const call of relations.filter((item) => item.kind === "calls" && item.to !== "UNRESOLVED")) {
+    const target = functions.get(call.to);
+    if (!target || call.callLine === undefined || call.argumentCount === undefined || target.required === undefined || target.max === undefined) continue;
+    const caller = owners.get(call.from);
+    const callFile = caller?.file ?? (call.from.startsWith("module:") ? call.from.slice("module:".length) : target.file);
+    const reason = call.spread ? "the call has a spread argument" : target.overloaded ? "the target is overloaded" : target.decorated ? "the target is decorated" : undefined;
+    const range = `${target.required} to ${target.max === null ? "infinity" : target.max}`;
+    if (reason) {
+      results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `INDETERMINATE: call to ${target.name} cannot be checked because ${reason}.`, [location(callFile, call.callLine), location(target.file, target.startLine)], { verdict: "INDETERMINATE", evidence: `Call at ${callFile}:${call.callLine}; target at ${target.file}:${target.startLine}; required range ${range}. Pattern: patterns/BUG-CALL-SIGNATURE-MISMATCH.md.` }));
+      continue;
+    }
+    if (call.argumentCount < target.required || (target.max !== null && call.argumentCount > target.max)) {
+      results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `POTENTIAL: call to ${target.name} gives ${call.argumentCount} arguments; required range is ${range}.`, [location(callFile, call.callLine), location(target.file, target.startLine)], { verdict: "POTENTIAL", callLine: call.callLine, targetLine: target.startLine, given: call.argumentCount, required: target.required, maximum: target.max, evidence: `Call at ${callFile}:${call.callLine} gives ${call.argumentCount} arguments. Target at ${target.file}:${target.startLine} requires ${range}. Pattern: patterns/BUG-CALL-SIGNATURE-MISMATCH.md.` }));
     }
   }
 
