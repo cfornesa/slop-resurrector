@@ -167,14 +167,23 @@ export async function writeReport(output: string, data: ReportData, intents: Int
     return `<tr><td>${esc(item.id)}</td><td>${esc(item.text)}</td><td>${esc(item.class)}</td><td class="${verdictClass(item.verdict)}">${esc(item.verdict)}</td><td><strong>Evidence:</strong> ${esc(item.evidence)}<br><strong>Source line:</strong>${source}${layers}</td></tr>`;
   }).join("") : "<tr><td colspan=\"5\">No intent file was given.</td></tr>";
   const findingRows = (items: Finding[]): string => items.map((item) => {
+    const findingId = String(item.properties.findingId ?? "UNRESOLVED-FINDING-ID");
+    const findingClass = String(item.properties.class ?? "UNRESOLVED");
     const anchors = item.locations.map((loc) => `${loc.physicalLocation.artifactLocation.uri}:${loc.physicalLocation.region.startLine}`).join(", ");
     const evidence = item.properties.evidence ?? item.message.text;
     const quotes = Array.isArray(item.properties.sourceLine) ? item.properties.sourceLine as SourceQuote[] : [];
     const source = quotes.map((quote) => quote.text !== null
       ? `<li><span class="anchor">${esc(quote.file)}:${quote.line}</span> <q>${esc(quote.text)}</q></li>`
       : `<li><span class="anchor">${esc(quote.file)}${quote.line === null ? "" : `:${quote.line}`}</span> Source line unavailable: ${esc(quote.reason ?? "No reason was recorded.")}</li>`).join("");
-    const layers = renderExplanation(explain(item.ruleId, item.message.text, item.properties), definitions);
-    return `<li><strong>${esc(item.ruleId)}</strong> — ${esc(item.message.text)} <span class="anchor">${esc(anchors)}</span><p><strong>Evidence:</strong> ${esc(evidence)}</p><p><strong>Source line:</strong></p><ul>${source || "<li>Source line unavailable: no source anchor was recorded.</li>"}</ul>${layers}</li>`;
+    const explanation = explain(item.ruleId, item.message.text, item.properties);
+    const layers = renderExplanation(explanation, definitions);
+    const nestedLayers = layers.match(/<p><strong>Layer [1-4][\s\S]*?<\/p>/g) ?? [];
+    const layered = nestedLayers.map((layer) => `<li>${layer}</li>`).join("");
+    const suggestion = typeof item.properties.suggestion === "string" && item.properties.suggestion.trim()
+      ? `<li><strong>Suggestion:</strong> ${esc(item.properties.suggestion)}</li>`
+      : `<li><strong>Suggestion:</strong> See Layer 4, the smallest next step.</li>`;
+    const anchorItems = item.locations.map((loc) => `<li>${esc(loc.physicalLocation.artifactLocation.uri)}:${loc.physicalLocation.region.startLine}</li>`).join("");
+    return `<li><strong>${esc(findingId)} — ${esc(item.message.text)}</strong><ul><li><strong>Class:</strong> ${esc(findingClass)}</li><li><strong>Anchors:</strong><ul>${anchorItems || "<li>No source anchor was recorded.</li>"}</ul></li><li><strong>Evidence:</strong> ${esc(evidence)}</li><li><strong>Quoted source text:</strong><ul>${source || "<li>No quotable source line was recorded.</li>"}</ul></li><li><strong>Layered explanation:</strong><ul>${layered}</ul></li>${suggestion}</ul></li>`;
   }).join("");
   const pseudocodeSections = pseudocode.map((fn) => `<article><h3>${esc(fn.name)}</h3><p>${esc(fn.file)}:${fn.startLine}-${fn.endLine}</p><ol>${fn.lines.map((line) => `<!-- anchor: ${esc(line.anchor)} --><li>${esc(line.text)} <span class="anchor">${esc(line.file)}:${line.line}</span></li>`).join("")}</ol></article>`).join("");
   const collectorRows = data.collectors.map((item) => `<li>${esc(item.name)}: ${esc(item.status)}${item.errors?.length ? ` — ${esc(item.errors.join(" "))}` : ""}</li>`).join("");
