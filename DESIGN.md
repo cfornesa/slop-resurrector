@@ -15,7 +15,7 @@ Six parts, one direction of data flow, one contract between each pair of parts.
 
 ## 2. Contracts (all versioned JSON, schema version field in every file)
 
-### symbols.json (schema 1.2)
+### symbols.json (schema 1.3)
 Array of symbol records:
 - `id`: stable string, `file:startLine:column:name`
 - `kind`: function | class | variable | structure
@@ -25,8 +25,9 @@ Array of symbol records:
 - `shape` (schema 1.2): nullable function shape: `function`, `method`, `constructor`, `closure-argument`, `closure-returned`, `closure-stored`, `closure-invoked`, or `closure-other`
 - `property` (schema 1.2): nullable key or member name for a closure shape
 - `host` (schema 1.2): nullable enclosing function symbol id for a returned closure
+- `metrics` (schema 1.3): `{ branches, maxNesting }` for a function, null for other symbols
 
-### relations.json (schema 1.2)
+### relations.json (schema 1.3)
 Array of relation records:
 - `from`, `to`: symbol ids, or the literal `UNRESOLVED` with a `reason` field
 - `kind`: calls | reads | writes | imports
@@ -34,8 +35,10 @@ Array of relation records:
 - `via` (schema 1.1): optional use path: call | argument | callback | reference | import. A top-level relation uses `module:<file>` as its `from` owner.
 - `reasonClass` (schema 1.1): required when `to` is `UNRESOLVED`; one of `LIBRARY`, `NOT-PARSED`, `NOT-FOUND`, `AMBIGUOUS`, or `UNRESOLVED`. The reason text explains the class.
 - `member` (schema 1.2): nullable member name when a member call or read does not resolve
+- `callLine` (schema 1.3): line of the import statement on every `imports` relation
 
-Owner ruling, Nov 25, 2026: schema 1.2 records these graph facts in `symbols.json`, `relations.json`, and `graph.db`. No side file is used. Readers that ignore unknown fields remain compatible with the additive JSON fields.
+Owner ruling, Nov 25, 2026: schema 1.2 records the shape, property, host, via, reasonClass, and member facts in `symbols.json`, `relations.json`, and `graph.db`. No side file is used. Readers that ignore unknown fields remain compatible with the additive JSON fields.
+Owner ruling, Nov 25, 2026: schema 1.3 adds function `metrics` and import `callLine` in `symbols.json`, `relations.json`, and `graph.db`. Readers that ignore unknown fields remain compatible with the additive JSON fields.
 
 ### findings.sarif
 SARIF 2.1.0. One result per finding. `ruleId` carries the class and check, for example `BUG-NULL-USE`. `level` is `warning` for POTENTIAL BUG and QUALITY, `error` for an intent FAIL, `note` for INDETERMINATE. Every result carries `locations` with file and line, and a `properties.evidence` string that states the graph facts used.
@@ -52,8 +55,8 @@ One record per run: repo path, run date, tool version, files read count, intent 
 
 ## 3. Graph schema (SQLite)
 
-Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source, shape, property, host)`, `relations(from_id, to_id, kind, source, via, reason, reason_class, member)` (schema 1.2), `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
-`schema_info(schema_version)` stores `1.1` for this graph database.
+Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source, shape, property, host, metrics)`, `relations(from_id, to_id, kind, source, via, reason, reason_class, member, call_line)` (schema 1.3), `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
+`schema_info(schema_version)` stores `1.3` for this graph database.
 Indexes: symbols by file; relations by from_id and by to_id.
 The database is a run artifact. It is never edited by hand and never carried between runs.
 
