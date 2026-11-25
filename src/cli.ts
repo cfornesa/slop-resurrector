@@ -13,12 +13,13 @@ import { writeReport } from "./render/report.js";
 import { writeMetaPrompts } from "./adapters/meta-prompts.js";
 import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
+import { makeVerificationFinding, verificationClasses, writeVerificationFile, type VerificationFinding } from "./adapters/verification-file.js";
 
-type Options = { repo: string; intent: string[]; out: string };
+type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[] };
 
 function help(): string {
-  return "Usage: slopres audit --repo <path> --intent <file[,file]> --out <folder>\n" +
-    "       slopres audit --repo <path> --out <folder>\n";
+  return "Usage: slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>]\n" +
+    "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>]\n";
 }
 
 function parseArgs(args: string[]): Options {
@@ -38,12 +39,41 @@ function parseArgs(args: string[]): Options {
   const intent = values.get("--intent") ?? "";
   if (!repo || !out) throw new Error("Give --repo and --out.");
   for (const key of values.keys()) {
-    if (!["--repo", "--intent", "--out"].includes(key)) throw new Error(`Unknown option ${key}.`);
+    if (!["--repo", "--intent", "--out", "--verification-runs"].includes(key)) throw new Error(`Unknown option ${key}.`);
   }
-  return { repo: resolve(repo), out: resolve(out), intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [] };
+  const verificationRuns = (values.get("--verification-runs") ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((path) => resolve(path));
+  return { repo: resolve(repo), out: resolve(out), intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [], verificationRuns };
 }
 
 class HelpRequest extends Error {}
+
+async function drawVerificationSample(runFolders: string[]): Promise<VerificationFinding[]> {
+  if (runFolders.length < 3) throw new Error("Give all three subject run folders for a verification sample.");
+  const reports = await Promise.all(runFolders.map(async (folder) => {
+    const run = JSON.parse(await readFile(join(folder, "run.json"), "utf8")) as { repoName: string; repoPath: string };
+    const sarif = JSON.parse(await readFile(join(folder, "findings.sarif"), "utf8")) as { runs?: Array<{ results?: Array<{ ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> }> }> };
+    return { folder, run, results: sarif.runs?.[0]?.results ?? [] };
+  }));
+  reports.sort((a, b) => a.run.repoName.localeCompare(b.run.repoName));
+  const sample: VerificationFinding[] = [];
+  for (const findingClass of verificationClasses) {
+    const queues = reports.map((report) => report.results
+      .filter((item) => item.properties.class === findingClass)
+      .map((item) => makeVerificationFinding(item, report.run.repoName, report.run.repoPath))
+      .sort((a, b) => a.findingId.localeCompare(b.findingId)));
+    let selected = 0;
+    while (selected < 10) {
+      let added = false;
+      for (const queue of queues) {
+        const item = queue.shift();
+        if (item) { sample.push(item); selected += 1; added = true; }
+        if (selected === 10) break;
+      }
+      if (!added) throw new Error(`The three reports do not contain 10 ${findingClass} findings.`);
+    }
+  }
+  return sample;
+}
 
 async function listSourceFiles(root: string): Promise<string[]> {
   const result: string[] = [];
@@ -147,6 +177,11 @@ export async function runAudit(options: Options): Promise<string> {
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
   const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings, graphIntents);
   graph.close();
+  if (options.verificationRuns?.length) {
+    const folders = [...new Set([...options.verificationRuns, output])];
+    const sample = await drawVerificationSample(folders);
+    await writeVerificationFile(output, sample, folders);
+  }
   return output;
 }
 

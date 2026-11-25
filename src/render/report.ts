@@ -156,7 +156,7 @@ function layerTwoText(explanation: Explanation, state: DefinitionState): string 
   return [...definitions, explanation.concept].filter(Boolean).join(" ");
 }
 
-export function handcheckExplanation(ruleId: string, message: string, properties: Record<string, unknown>, usedTerms: string[]): string[] {
+export function handcheckExplanation(ruleId: string, message: string, properties: Record<string, unknown>, usedTerms: string[] = []): string[] {
   const state: DefinitionState = { used: new Set(usedTerms) };
   const intent = properties.class === "INTENT GAP" ? {
     id: String(properties.intentId ?? "unknown"), sourceFile: "", sourceLine: 0, text: message,
