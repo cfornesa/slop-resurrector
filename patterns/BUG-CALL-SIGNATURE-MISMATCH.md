@@ -1,3 +1,3 @@
 # BUG-CALL-SIGNATURE-MISMATCH
 
-Report a potential finding when a same-file function call resolves to one definition and the argument count differs from the stated parameter count. Keep the finding POTENTIAL. Cite the call and target signature lines.
+Start from each resolved `calls` relation. Read required, maximum, and rest parameter data from the syntax tree. Do not scan source text for calls. Report POTENTIAL when the argument count is below required or above maximum. Cite the call line, target line, given count, and required range. Return INDETERMINATE with the reason for a spread argument, overloaded target, or decorated target. Name this pattern in the evidence.
