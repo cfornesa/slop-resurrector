@@ -47,7 +47,8 @@ function parseArgs(args: string[]): Options {
 
 class HelpRequest extends Error {}
 
-async function drawVerificationSample(runFolders: string[]): Promise<VerificationFinding[]> {
+type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; rule: string };
+async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 20, "POTENTIAL BUG": 10, "INTENT GAP": 10 }, report?: DrawReport): Promise<VerificationFinding[]> {
   if (runFolders.length < 3) throw new Error("Give all three subject run folders for a verification sample.");
   const reports = await Promise.all(runFolders.map(async (folder) => {
     const run = JSON.parse(await readFile(join(folder, "run.json"), "utf8")) as { repoName: string; repoPath: string };
@@ -56,22 +57,45 @@ async function drawVerificationSample(runFolders: string[]): Promise<Verificatio
   }));
   reports.sort((a, b) => a.run.repoName.localeCompare(b.run.repoName));
   const sample: VerificationFinding[] = [];
-  for (const findingClass of verificationClasses) {
-    const queues = reports.map((report) => report.results
-      .filter((item) => item.properties.class === findingClass)
-      .map((item) => makeVerificationFinding(item, report.run.repoName, report.run.repoPath))
-      .sort((a, b) => a.findingId.localeCompare(b.findingId)));
-    let selected = 0;
-    while (selected < 10) {
-      let added = false;
-      for (const queue of queues) {
-        const item = queue.shift();
-        if (item) { sample.push(item); selected += 1; added = true; }
-        if (selected === 10) break;
-      }
-      if (!added) throw new Error(`The three reports do not contain 10 ${findingClass} findings.`);
-    }
+  const strataReport: DrawReport["strata"] = [];
+  const choose = (name: string, count: number, predicate: (item: { ruleId: string; properties: Record<string, unknown> }) => boolean, target: VerificationFinding[] = sample): number => {
+    const pools = reports.map((subject) => subject.results.filter(predicate).map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
+    const population = pools.reduce((sum, pool) => sum + pool.length, 0);
+    const allocations = pools.map(() => 0);
+    for (let i = 0; i < Math.min(count, population); i++) allocations[i % pools.length]!++;
+    pools.forEach((pool, subject) => {
+      const k = allocations[subject]!;
+      for (let i = 0; i < k; i++) target.push(pool[Math.floor(((2 * i + 1) * pool.length) / (2 * k))]!);
+    });
+    strataReport.push({ name, count: Math.min(count, population), population, moved: 0 });
+    return population;
+  };
+  const strata = [
+    { name: "dead code", count: 7, rule: "QUAL-DEAD-CODE", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-DEAD-CODE" },
+    { name: "unused variable", count: 7, rule: "QUAL-UNUSED-VARIABLE", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-UNUSED-VARIABLE" },
+    { name: "hotspot", count: 4, rule: "QUAL-HOTSPOT", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-HOTSPOT" },
+    { name: "duplicate check", count: 2, rule: "QUAL-DUPLICATES", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-DUPLICATES" }
+  ];
+  const qStart = sample.length;
+  strata.forEach((stratum) => choose(stratum.name, stratum.count, (item) => item.properties.class === "QUALITY" && stratum.predicate(item)));
+  let shortfall = sizes.QUALITY - (sample.length - qStart);
+  if (shortfall > 0) {
+    const largest = strataReport.slice(0, 4).sort((a, b) => b.population - a.population)[0]!;
+    const spec = strata.find((entry) => entry.name === largest.name)!;
+    const before = sample.length;
+    choose(spec.name, Math.min(shortfall, largest.population - largest.count), (item) => item.properties.class === "QUALITY" && spec.predicate(item));
+    largest.count += sample.length - before; largest.moved += sample.length - before;
   }
+  for (const findingClass of ["POTENTIAL BUG", "INTENT GAP"] as const) {
+    const count = sizes[findingClass];
+    const pools = reports.map((subject) => subject.results.filter((item) => item.properties.class === findingClass).map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
+    const perSubject = pools.map(() => 0);
+    for (let i = 0; i < count; i++) perSubject[i % pools.length]!++;
+    pools.forEach((pool, subject) => { const k = perSubject[subject]!; for (let i = 0; i < k && i < pool.length; i++) sample.push(pool[i]!); });
+    if (sample.filter((item) => item.class === findingClass).length !== count) throw new Error(`The three reports do not contain ${count} ${findingClass} findings.`);
+  }
+  if (sample.filter((item) => item.class === "QUALITY").length !== sizes.QUALITY) throw new Error(`The three reports do not contain ${sizes.QUALITY} QUALITY findings in the required strata.`);
+  if (report) { report.strata = strataReport; report.rule = "Within each stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects."; }
   return sample;
 }
 
@@ -179,8 +203,9 @@ export async function runAudit(options: Options): Promise<string> {
   graph.close();
   if (options.verificationRuns?.length) {
     const folders = [...new Set([...options.verificationRuns, output])];
-    const sample = await drawVerificationSample(folders);
-    await writeVerificationFile(output, sample, folders);
+    const drawReport: DrawReport = { strata: [], rule: "" };
+    const sample = await drawVerificationSample(folders, undefined, drawReport);
+    await writeVerificationFile(output, sample, folders, drawReport);
   }
   return output;
 }
