@@ -16,7 +16,10 @@ const verdictClass = (value: string): string => value === "PASS" ? "pass" : valu
 const TERM_DEFINITIONS: Record<string, string> = {
   graph: "A graph is a set of recorded items and links between them.",
   "call relation": "A call relation is a recorded link that shows one function calling another.",
+  reference: "A reference is a recorded use of a named item.",
   function: "A function is a named block of code that runs when the program calls it.",
+  "exported function": "An exported function can be used by code in another file.",
+  "unparsed file": "An unparsed file is a source file that this run did not read.",
   "entry point mark": "An entry point mark says that code can start from outside the links recorded in the graph.",
   variable: "A variable is a named place that holds a value.",
   "read relation": "A read relation is a recorded link that shows code using a variable's value.",
@@ -77,9 +80,13 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
     one: "The run found repeated code in two locations.", concept: "The two quoted locations contain the reported repeated code.", terms: ["duplicate code", "jscpd"],
     why: "A later change may need matching edits in both places to keep their behavior aligned.", next: "Review both locations. Share one implementation if both copies must stay in sync.",
   };
+  if (ruleId === "QUAL-DEAD-CODE" && props.verdict === "INDETERMINATE") return {
+    one: `The run found no recorded use for ${symbolName(message)}, but some files were not read.`, concept: "The run cannot see a use that may be in an unparsed file.", terms: ["INDETERMINATE", "reference", "function", "exported function", "unparsed file"],
+    why: "The run cannot decide whether the exported function has a caller.", next: "Parse the remaining files, then run this check again.",
+  };
   if (ruleId === "QUAL-DEAD-CODE") return {
-    one: `The run found no recorded callers for ${symbolName(message)}.`, concept: "The graph has no recorded caller for this item and no outside start mark.", terms: ["LIKELY", "graph", "function", "call relation", "entry point mark"],
-    why: "If this code is meant to run, the recorded links do not show how it starts.", next: "Check whether an external entry point uses it. If not, remove it; if yes, mark that entry point.",
+    one: `The run found no recorded calls or references for ${symbolName(message)}.`, concept: "A reference is a recorded use of this function. The run searched the parsed files and read no entry point marks.", terms: ["LIKELY", "graph", "function", "call relation", "reference", "entry point mark"],
+    why: "If this code is meant to run, the recorded links do not show how it starts.", next: "Check whether code outside the parsed files uses it. If no code uses it, remove it.",
   };
   if (ruleId === "QUAL-UNUSED-VARIABLE") return {
     one: `The run found no use of the value named ${symbolName(message)}.`, concept: "No recorded use points to this named value.", terms: ["graph", "variable", "read relation"],
