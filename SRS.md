@@ -19,6 +19,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-EXT-01: The tool shall extract every function, class, variable, and data structure definition from each in-scope source file, with file path and line range for each item.
 - FR-EXT-02: The tool shall record call, read, write, and import relations between extracted items where the extractor can resolve them.
 - FR-EXT-03: Where a relation cannot be resolved, the tool shall record it as UNRESOLVED. It shall not guess a target.
+- FR-EXT-04: At the start of a run, the tool shall detect the subject repo's dependency state (its package file and lock file, and whether its libraries are installed), record that state in run.json and on the report's first screen, and mark each check that rests on unresolved library code as INDETERMINATE for that run, with the dependency state as the stated reason.
 
 ### Quality findings
 - FR-QUAL-01: The tool shall report duplicate code blocks across files, with both locations for each pair.
