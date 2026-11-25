@@ -94,7 +94,9 @@ export async function createFindings(repo: string, output: string, files: string
   }
   const incomingCalls = new Map<string, number>();
   const incomingUses = new Map<string, number>();
+  const memberUses = new Map<string, number>();
   for (const relation of relations) {
+    if (relation.member) memberUses.set(relation.member, (memberUses.get(relation.member) ?? 0) + 1);
     if (relation.to === "UNRESOLVED") continue;
     if (relation.kind === "calls") incomingCalls.set(relation.to, (incomingCalls.get(relation.to) ?? 0) + 1);
     if (relation.kind === "reads") incomingUses.set(relation.to, (incomingUses.get(relation.to) ?? 0) + 1);
@@ -111,7 +113,10 @@ export async function createFindings(repo: string, output: string, files: string
     results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `INDETERMINATE: ${libraryCalls.length} calls target library code and were not checked. ${dependencyReason(dependencyState)}`, [location(file, first.callLine ?? owners.get(first.from)?.startLine ?? 1)], { verdict: "INDETERMINATE", libraryCallCount: libraryCalls.length, evidence: `${libraryCalls.length} calls have UNRESOLVED reason class LIBRARY. ${dependencyReason(dependencyState)}` }));
   }
   for (const symbol of symbols) {
-    if (symbol.kind === "function" && !(incomingCalls.get(symbol.id) || incomingUses.get(symbol.id))) {
+    const closureShape = symbol.shape?.startsWith("closure-") ?? false;
+    const syntheticClosureUse = closureShape && ["closure-returned", "closure-stored"].includes(symbol.shape ?? "");
+    const hasRecordedUse = Boolean(incomingCalls.get(symbol.id) || (incomingUses.get(symbol.id) && !syntheticClosureUse));
+    if (symbol.kind === "function" && !hasRecordedUse) {
       const lines = sourceLines.get(symbol.file) ?? [];
       const line = lines[symbol.startLine - 1] ?? "";
       const bases = libraryBases(lines.join("\n"), symbol.file, symbol, librarySpecs);
@@ -119,13 +124,57 @@ export async function createFindings(repo: string, output: string, files: string
       const exportList = [...lines.join("\n").matchAll(/export\s*\{([^}]+)\}/gs)].some((match) => match[1]!.split(",").some((name) => name.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0] === symbol.name));
       const exported = /^\s*export\b/.test(line) || exportList || (symbol.file.endsWith(".py") && /^def\s/.test(line));
       const evidence = `0 calls, 0 references across ${parsedFiles} parsed files. Entry point marks read: none.`;
+      let shape = symbol.shape ?? "function";
+      const sourceLine = lines[symbol.startLine - 1] ?? "";
+      if (shape === "method" && symbol.name.startsWith("anonymous-") && /^\s*return\s+(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)?\s*=>/.test(sourceLine)) shape = "closure-returned";
+      const escapedName = symbol.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const methodLine = new RegExp(`^\\s*(?:async\\s+)?(?:get\\s+|set\\s+)?#?${escapedName}\\s*\\(`);
+      if (shape === "function" && !/^\s*(?:export|default|function)\b/.test(sourceLine) && methodLine.test(sourceLine)) shape = "method";
+      const kName = symbol.property ?? symbol.name;
+      const k = memberUses.get(kName) ?? 0;
       if (uncertainty) {
         const cause = symbol.decorated ? `decorator on ${symbol.name}` : `${bases[0]} base class for ${symbol.name}`;
         results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} may be used by library code because of ${cause}. ${dependencyReason(dependencyState)}`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", dependencyState, unresolvedLibraryReason: cause, evidence: `${evidence} ${cause}. ${dependencyReason(dependencyState)}` }));
+      } else if (shape === "closure-argument" || shape === "closure-invoked") {
+        const form = shape === "closure-argument" ? "has no recorded callback use. The callee may use this function." : "has no recorded call. The call form may still run.";
+        const reason = `INDETERMINATE: ${shape} ${symbol.name} ${form}${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, N: unparsedFiles, evidence: reason }));
+      } else if (shape === "closure-returned") {
+        const enclosing = symbols.filter((item) => item.kind === "function" && item.id !== symbol.id && item.file === symbol.file && item.startLine <= symbol.startLine && item.endLine >= symbol.startLine).sort((a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine))[0];
+        const host = symbols.find((item) => item.id === symbol.host)?.name ?? enclosing?.name ?? "unknown host";
+        const reason = `INDETERMINATE: ${shape} ${symbol.name} is returned by ${host}. The tool does not follow what callers do with a returned function.${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, unparsedFiles, evidence: reason }));
+      } else if (shape === "closure-stored") {
+        const storedForm = symbol.property ?? (/=\s*\[/.test(sourceLine) ? "array" : "an unknown form");
+        const reason = `INDETERMINATE: ${shape} ${symbol.name} is stored in ${storedForm}. Code that reads it by name is not typed.${k ? ` ${k} relations name ${kName}.` : ""}${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, property: storedForm, K: k, N: unparsedFiles, evidence: reason }));
+      } else if (closureShape) {
+        const reason = `INDETERMINATE: ${shape} ${symbol.name} uses a form that the tool does not read.${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, N: unparsedFiles, evidence: reason }));
+      } else if (shape === "constructor") {
+        const used = Boolean(incomingCalls.get(symbol.id));
+        if (used) continue;
+        const ownerClass = symbols.filter((item) => item.kind === "class" && item.file === symbol.file && item.startLine <= symbol.startLine && item.endLine >= symbol.startLine).sort((a, b) => b.startLine - a.startLine)[0];
+        const className = ownerClass?.name ?? symbol.name;
+        const reason = `INDETERMINATE: constructor ${symbol.name} has no recorded new ${className}. The class may be built where the graph cannot see.${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, N: unparsedFiles, evidence: reason }));
+      } else if (shape === "method") {
+        if (unparsedFiles > 0 || k > 0) {
+          const reason = `INDETERMINATE: method ${symbol.name} has no recorded call. ${k ? `${k} calls or reads named ${kName} have a receiver whose type is not known. ` : ""}${unparsedFiles ? `${unparsedFiles} files were not parsed, so a caller may exist there.` : ""}`;
+          results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, K: k, N: unparsedFiles, evidence: reason }));
+        } else {
+          results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: method ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", shape, evidence: `Shape: method. Symbol: ${symbol.name}. K: ${k}. N: ${unparsedFiles}. ${evidence}` }));
+        }
       } else if (exported && unparsedFiles > 0) {
-        results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} has no recorded use, but callers may exist in ${unparsedFiles} unparsed files.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", evidence: `${evidence} ${unparsedFiles} files were not parsed, so a caller may exist there.` }));
+        const reason = `INDETERMINATE: exported function ${symbol.name} has no recorded use. ${unparsedFiles} files were not parsed, so a caller may exist there.`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape: "exported function", symbol: symbol.name, N: unparsedFiles, evidence: reason }));
+      } else if (exported && shape === "function") {
+        results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: exported function ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", shape: "exported function", evidence: `Shape: exported function. Symbol: ${symbol.name}. N: ${unparsedFiles}. K: ${k}. ${evidence}` }));
+      } else if (!exported && shape === "function") {
+        results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: non-exported function ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", shape: "non-exported function", evidence: `Shape: non-exported function. Symbol: ${symbol.name}. N: ${unparsedFiles}. K: ${k}. ${evidence}` }));
       } else {
-        results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence }));
+        const reason = `INDETERMINATE: ${shape} ${symbol.name} has an open use form that this check cannot resolve.${unparsedFiles ? ` ${unparsedFiles} files were not parsed.` : ""}`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, N: unparsedFiles, evidence: reason }));
       }
     }
     if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: `The graph has no incoming read reference across ${parsedFiles} parsed files.` }));
