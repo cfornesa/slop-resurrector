@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { collectTreeSitter } from "./collectors/tree-sitter.js";
+import { collectSubprocesses } from "./collectors/subprocess.js";
+import { createGraphStore } from "./graph/store.js";
+import { parseIntentFiles } from "./intent/registry.js";
+import { createFindings } from "./checkers/findings.js";
+import { evaluateIntent } from "./checkers/intent.js";
+import { renderPseudocode } from "./render/pseudocode.js";
+import { writeReport } from "./render/report.js";
+import { writeMetaPrompts } from "./adapters/meta-prompts.js";
+import { attachSourceLines } from "./evidence/source-lines.js";
+
+type Options = { repo: string; intent: string[]; out: string };
+
+function help(): string {
+  return "Usage: slopres audit --repo <path> --intent <file[,file]> --out <folder>\n" +
+    "       slopres audit --repo <path> --out <folder>\n";
+}
+
+function parseArgs(args: string[]): Options {
+  if (args[0] !== "audit") throw new Error("Use the audit command.");
+  const values = new Map<string, string>();
+  for (let i = 1; i < args.length; i += 1) {
+    const key = args[i];
+    if (key === "--help" || key === "-h") throw new HelpRequest();
+    if (!key?.startsWith("--")) throw new Error("Use an option name.");
+    const value = args[i + 1];
+    if (!value || value.startsWith("--")) throw new Error(`Give a value for ${key}.`);
+    values.set(key, value);
+    i += 1;
+  }
+  const repo = values.get("--repo");
+  const out = values.get("--out");
+  const intent = values.get("--intent") ?? "";
+  if (!repo || !out) throw new Error("Give --repo and --out.");
+  for (const key of values.keys()) {
+    if (!["--repo", "--intent", "--out"].includes(key)) throw new Error(`Unknown option ${key}.`);
+  }
+  return { repo: resolve(repo), out: resolve(out), intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [] };
+}
+
+class HelpRequest extends Error {}
+
+async function listSourceFiles(root: string): Promise<string[]> {
+  const result: string[] = [];
+  const ignored = new Set([".git", "node_modules", "dist", "runs", ".venv", "venv"]);
+  async function visit(dir: string): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory() && !ignored.has(entry.name)) await visit(path);
+      else if (entry.isFile() && /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/.test(entry.name)) result.push(relative(root, path));
+    }
+  }
+  await visit(root);
+  return result;
+}
+
+export async function runAudit(options: Options): Promise<string> {
+  const filesRead = await listSourceFiles(options.repo);
+  const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
+  const intent = await parseIntentFiles(options.repo, options.intent);
+  const runDate = new Date().toISOString();
+  const output = resolve(options.out);
+  await mkdir(output, { recursive: true });
+  const extracted = await collectTreeSitter(options.repo, filesRead);
+  const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
+  const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
+  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
+  await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
+  await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
+  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
+  await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
+  await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
+  await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
+  const run = {
+    schemaVersion: "1.0",
+    repoPath: options.repo,
+    repoName: basename(options.repo),
+    runDate,
+    toolVersion: "0.1.0",
+    filesReadCount: filesRead.length,
+    filesRead,
+    intentFiles,
+    collectors: [
+      { name: "tree-sitter", status: extracted.errors.length ? "failed" : "ok", filesParsed: extracted.filesParsed, errors: extracted.errors },
+      ...subprocessCollectors
+    ],
+    modelStepsUsed: [],
+    metaPromptFileCount: 0,
+    verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 },
+    assumptions: [
+      "The audit reads JS, TS, and Python source files only.",
+      "The run folder is supplied by the user and may be created if absent.",
+      "No intent files means an empty intent registry.",
+      "Only the named markdown files are parsed as intent.",
+      "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
+      "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure."
+    ]
+  };
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length };
+  await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  await attachSourceLines(options.repo, intentResult.results);
+  sarif.runs[0]?.results.push(...intentResult.results);
+  sarif.runs[0]?.tool.driver.rules.push(
+    { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
+    { id: "INTENT-INDETERMINATE", shortDescription: { text: "Intent statement could not be checked" } }
+  );
+  for (const [index, item] of (sarif.runs[0]?.results ?? []).entries()) {
+    item.properties.findingId = `F-${String(index + 1).padStart(4, "0")}`;
+  }
+  await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
+  await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
+  await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
+  run.verdictCounts = intentResult.counts;
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  await writeReport(output, { ...reportData, verdictCounts: run.verdictCounts }, intentResult.records, sarif.runs[0]?.results ?? [], pseudocode);
+  const metaPromptFiles = await writeMetaPrompts(output, sarif.runs[0]?.results ?? []);
+  run.metaPromptFileCount = metaPromptFiles.length;
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  const graphResults = sarif.runs[0]?.results ?? [];
+  const graphFindings = graphResults.map((item, index) => ({
+    id: String(item.properties.findingId ?? `F-${String(index + 1).padStart(4, "0")}`),
+    class: String(item.properties.class ?? "QUALITY"),
+    checkId: item.ruleId,
+    file: item.locations[0]?.physicalLocation.artifactLocation.uri ?? null,
+    startLine: item.locations[0]?.physicalLocation.region.startLine ?? null,
+    endLine: item.locations[0]?.physicalLocation.region.endLine ?? null,
+    evidence: String(item.properties.evidence ?? item.message.text)
+  }));
+  const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings, graphIntents);
+  graph.close();
+  return output;
+}
+
+async function main(args: string[]): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(help());
+    return 0;
+  }
+  try {
+    const options = parseArgs(args);
+    const output = await runAudit(options);
+    process.stdout.write(`Audit run written to ${output}.\n`);
+    const run = JSON.parse(await readFile(join(output, "run.json"), "utf8")) as { collectors: Array<{ status: string }> };
+    return run.collectors.some((collector) => collector.status === "failed" || collector.status === "absent") ? 2 : 0;
+  } catch (error) {
+    if (error instanceof HelpRequest) {
+      process.stdout.write(help());
+      return 0;
+    }
+    process.stderr.write(`${error instanceof Error ? error.message : "The audit failed."}\n`);
+    return 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = await main(process.argv.slice(2));
+}
