@@ -1,0 +1,48 @@
+import { readFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
+
+export type IntentClass = "STATIC" | "TEST" | "METRIC" | "UNCHECKABLE";
+export type IntentVerdict = "PASS" | "FAIL" | "INDETERMINATE";
+export type IntentRecord = { id: string; sourceFile: string; text: string; class: IntentClass; verdict: IntentVerdict; evidence: string };
+
+const REQUIREMENT_ID = /\b(?:FR-[A-Z]{2,5}-\d{2}|(?:NFR|ACC|KILL)-\d{2})\b/;
+
+function statementLines(markdown: string): string[] {
+  const lines: string[] = [];
+  let inCode = false;
+  for (const raw of markdown.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (/^```/.test(trimmed)) { inCode = !inCode; continue; }
+    if (inCode || !trimmed || /^#{1,6}\s/.test(trimmed) || /^\|?\s*:?-{3,}/.test(trimmed) || /^<!--/.test(trimmed)) continue;
+    const line = trimmed.replace(/^[-*+]\s+/, "").replace(/^\d+[.)]\s+/, "").replace(/\*\*/g, "").trim();
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+function classify(text: string): IntentClass {
+  if (/\b(metric|measured|at least\s+\d|under\s+\d|within\s+\d|\d+(?:\.\d+)?\s*(?:%|seconds?|ms|minutes?))\b/i.test(text)) return "METRIC";
+  if (/\b(test|acceptance|hand[- ]check|test run|last run|fixture)\b/i.test(text)) return "TEST";
+  if (/\b(shall|must|never|only|no network|no model|CLI|tool shall)\b/i.test(text)) return "STATIC";
+  return "UNCHECKABLE";
+}
+
+export async function parseIntentFiles(repo: string, names: string[]): Promise<IntentRecord[]> {
+  const records: IntentRecord[] = [];
+  const seen = new Set<string>();
+  let nextId = 1;
+  for (const input of names) {
+    const path = isAbsolute(input) ? input : resolve(repo, input);
+    const source = await readFile(path, "utf8");
+    for (const text of statementLines(source)) {
+      const foundId = text.match(REQUIREMENT_ID)?.[0];
+      const id = foundId ?? `INT-${String(nextId++).padStart(3, "0")}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const statement = foundId ? text.replace(new RegExp(`^${foundId}\\s*:?\\s*`), "").trim() : text;
+      const sourceFile = relative(resolve(repo), path) || path;
+      records.push({ id, sourceFile, text: statement || text, class: classify(text), verdict: "INDETERMINATE", evidence: "Intent checks have not run." });
+    }
+  }
+  return records;
+}

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
 import { createGraphStore } from "./graph/store.js";
+import { parseIntentFiles } from "./intent/registry.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -55,6 +56,7 @@ async function listSourceFiles(root: string): Promise<string[]> {
 export async function runAudit(options: Options): Promise<string> {
   const filesRead = await listSourceFiles(options.repo);
   const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
+  const intent = await parseIntentFiles(options.repo, options.intent);
   const runDate = new Date().toISOString();
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
@@ -62,6 +64,7 @@ export async function runAudit(options: Options): Promise<string> {
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
+  await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
   const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" });
   graph.close();
   const run = {
@@ -82,7 +85,8 @@ export async function runAudit(options: Options): Promise<string> {
     assumptions: [
       "The audit reads JS, TS, and Python source files only.",
       "The run folder is supplied by the user and may be created if absent.",
-      "No intent files means an empty intent registry."
+      "No intent files means an empty intent registry.",
+      "Only the named markdown files are parsed as intent."
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
