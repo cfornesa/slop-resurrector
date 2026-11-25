@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
+import { collectSubprocesses } from "./collectors/subprocess.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -57,6 +58,7 @@ export async function runAudit(options: Options): Promise<string> {
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
   const extracted = await collectTreeSitter(options.repo, filesRead);
+  const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
   const run = {
@@ -68,7 +70,10 @@ export async function runAudit(options: Options): Promise<string> {
     filesReadCount: filesRead.length,
     filesRead,
     intentFiles,
-    collectors: [{ name: "tree-sitter", status: extracted.errors.length ? "failed" : "ok", filesParsed: extracted.filesParsed, errors: extracted.errors }],
+    collectors: [
+      { name: "tree-sitter", status: extracted.errors.length ? "failed" : "ok", filesParsed: extracted.filesParsed, errors: extracted.errors },
+      ...subprocessCollectors
+    ],
     modelStepsUsed: [],
     verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 },
     assumptions: [
@@ -90,7 +95,8 @@ async function main(args: string[]): Promise<number> {
     const options = parseArgs(args);
     const output = await runAudit(options);
     process.stdout.write(`Audit run written to ${output}.\n`);
-    return 0;
+    const run = JSON.parse(await readFile(join(output, "run.json"), "utf8")) as { collectors: Array<{ status: string }> };
+    return run.collectors.some((collector) => collector.status === "failed" || collector.status === "absent") ? 2 : 0;
   } catch (error) {
     if (error instanceof HelpRequest) {
       process.stdout.write(help());
