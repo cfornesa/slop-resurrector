@@ -37,8 +37,13 @@ function sentenceFor(raw: string): string | null {
 
 export async function renderPseudocode(repo: string, symbols: SymbolRecord[]): Promise<PseudocodeFunction[]> {
   const functions: PseudocodeFunction[] = [];
+  const sourceLines = new Map<string, string[]>();
   for (const symbol of symbols.filter((item) => item.kind === "function")) {
-    const source = (await readFile(join(repo, symbol.file), "utf8")).split(/\r?\n/);
+    let source = sourceLines.get(symbol.file);
+    if (!source) {
+      source = (await readFile(join(repo, symbol.file), "utf8")).split(/\r?\n/);
+      sourceLines.set(symbol.file, source);
+    }
     const lines: PseudocodeLine[] = [];
     for (let index = symbol.startLine; index <= symbol.endLine; index += 1) {
       const text = sentenceFor(source[index - 1] ?? "");

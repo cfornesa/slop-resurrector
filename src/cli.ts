@@ -94,7 +94,9 @@ export async function runAudit(options: Options): Promise<string> {
       "The audit reads JS, TS, and Python source files only.",
       "The run folder is supplied by the user and may be created if absent.",
       "No intent files means an empty intent registry.",
-      "Only the named markdown files are parsed as intent."
+      "Only the named markdown files are parsed as intent.",
+      "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
+      "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure."
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);

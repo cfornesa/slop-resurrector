@@ -52,14 +52,18 @@ async function duplicateResults(output: string, files: string[], statuses: ToolS
 
 export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[]): Promise<{ version: string; $schema: string; runs: Array<{ tool: { driver: { name: string; rules: Array<{ id: string; shortDescription: { text: string } }> } }; results: Result[] }> }> {
   const results: Result[] = await duplicateResults(output, files, collectors);
+  const sourceLines = new Map<string, string[]>();
+  for (const file of files) {
+    try { sourceLines.set(file, (await readFile(join(repo, file), "utf8")).split(/\r?\n/)); }
+    catch { sourceLines.set(file, []); }
+  }
   const incoming = new Set(relations.filter((r) => r.kind === "calls" && r.to !== "UNRESOLVED").map((r) => r.to));
   const readTargets = new Set(relations.filter((r) => r.kind === "reads").map((r) => r.to));
   for (const symbol of symbols) {
     if (symbol.kind === "function" && !incoming.has(symbol.id)) results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence: "The graph has no incoming call relation. No entry point mark exists." }));
     if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: "The graph has no read relation to this definition." }));
     if (symbol.kind !== "function") continue;
-    const path = join(repo, symbol.file);
-    const lines = (await readFile(path, "utf8")).split(/\r?\n/);
+    const lines = sourceLines.get(symbol.file) ?? [];
     const body = lines.slice(symbol.startLine - 1, symbol.endLine);
     const bodyText = body.join("\n");
     const branches = (bodyText.match(/\b(?:if|else\s+if|for|while|switch|case|catch)\b|&&|\|\||\?/g) ?? []).length;
