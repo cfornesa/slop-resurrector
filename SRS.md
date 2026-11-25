@@ -1,0 +1,83 @@
+# SRS — Interpretability Engine Prototype (codename: Slop Resurrector)
+
+Version 0.1, 2026-11-24. Status: prototype scope only.
+Authority: decisions D1 to D7 in the exploration report at ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+This document is written in the product's own intent format. Each requirement has one ID and one statement. The prototype must be checkable against this document by its own gap table.
+
+## 1. Purpose
+
+The tool reads a codebase and its explicitly identified markdown intent. It shows, in plain English, where the code and the intent differ, where the code can break, and what each function does. The mission is interpretability: the vibes work with the intent, and the intent is evaluated as code.
+
+## 2. Scope of the prototype
+
+In scope: one local CLI, one local HTML report, JS, TS, and Python files, three test subjects (the AugmentrART repo, the My Own Making repo, and this project's own repo).
+Out of scope: any hosted service, any billing, any public release, any name claim, any orchestration of other agent tools (Decision D5, deferred), any language beyond JS, TS, and Python.
+
+## 3. Functional requirements
+
+### Extraction
+- FR-EXT-01: The tool shall extract every function, class, variable, and data structure definition from each in-scope source file, with file path and line range for each item.
+- FR-EXT-02: The tool shall record call, read, write, and import relations between extracted items where the extractor can resolve them.
+- FR-EXT-03: Where a relation cannot be resolved, the tool shall record it as UNRESOLVED. It shall not guess a target.
+
+### Quality findings
+- FR-QUAL-01: The tool shall report duplicate code blocks across files, with both locations for each pair.
+- FR-QUAL-02: The tool shall report functions with no incoming call relation and no entry point mark as dead code candidates, labelled LIKELY, never CONFIRMED.
+- FR-QUAL-03: The tool shall report unused variables where the graph shows a definition with no read relation.
+- FR-QUAL-04: The tool shall report complexity hotspots: functions above a stated length or branch count, with the numbers shown.
+
+### Potential bug findings
+- FR-BUG-01: The tool shall report use of a variable that can be null or undefined on a path where it is not checked.
+- FR-BUG-02: The tool shall report resources that are opened and not closed on all paths (files, handles, connections) where the graph can show it.
+- FR-BUG-03: The tool shall report calls that do not match the target function's stated parameters (count or named argument mismatch) where types or signatures are available.
+- FR-BUG-04: The tool shall report error handling gaps: operations that can throw, with no handler on the path, where the pattern set defines the operation as throwing.
+- FR-BUG-05: Every bug finding shall be labelled POTENTIAL and shall carry its evidence (file, lines, and the graph facts used). No finding shall be stated as a proven bug without a run that shows it.
+
+### Intent gap findings
+- FR-INT-01: The tool shall read intent statements only from files the user names (for example AGENTS.md, CLAUDE.md, an SRS file). It shall not treat unnamed documents as intent.
+- FR-INT-02: Each intent statement shall receive one ID. A statement with an ID in the source file keeps that ID.
+- FR-INT-03: Each intent statement shall be classified as one of: STATIC (checkable by a pattern or graph query), TEST (checkable by a test or contract), METRIC (checkable against stored runtime data), or UNCHECKABLE (no executable check exists).
+- FR-INT-04: For each checkable statement, the tool shall record a verdict of PASS, FAIL, or INDETERMINATE, with the evidence for the verdict.
+- FR-INT-05: For UNCHECKABLE statements, the verdict shall be INDETERMINATE, with the reason stated. The tool shall not invent a check.
+- FR-INT-06: A METRIC statement shall be judged only against stored measured data with a stated date range. If no data exists, the verdict shall be INDETERMINATE. Example form: page load under 3 seconds on at least 95% of pages; the verdict compares the measured share against 0.95 and shows both numbers.
+
+### Pseudocode
+- FR-PSE-01: The tool shall render each extracted function as Level 1 pseudocode in ASD-STE100 Simplified Technical English: short sentences, one action per sentence, simple words, no idioms.
+- FR-PSE-02: Each Level 1 pseudocode line shall carry the file and line anchor of the code span it renders.
+- FR-PSE-03: Names and numbers in pseudocode shall match the code exactly. No paraphrase may change a name, a number, or a condition.
+- FR-PSE-04: Code constructs the renderer cannot translate shall be marked NOT RESOLVED in place. They shall not be smoothed over.
+
+### Report
+- FR-REP-01: The tool shall write one static HTML report per run, with no build step and no server required to read it.
+- FR-REP-02: The report shall contain four sections in this order: the gap table (one row per intent statement), quality findings, potential bug findings, and pseudocode.
+- FR-REP-03: The report shall state, on its first screen: the repo name, the run date, the files read, the intent files used, and the counts of PASS, FAIL, and INDETERMINATE verdicts.
+
+### Meta prompts (output only)
+- FR-META-01: The tool shall write repair meta prompts as text files, tailored per agent tool (Codex, Claude Code, OpenCode Go, Mistral Vibe) from templates.
+- FR-META-02: Each repair prompt shall carry the finding IDs it addresses, the file and line anchors, and the numbers with their anchors.
+- FR-META-03: The tool shall not run, drive, or hold a session in any agent tool. It writes text. The user pastes it. (Decision D5.)
+
+### Interfaces
+- FR-IF-01: The tool shall run as a CLI: one command takes a repo path and an intent file list and produces a run folder.
+- FR-IF-02: The tool shall expose the same run through an MCP server with tools for: run audit, list findings, get pseudocode for one function, get the gap table.
+- FR-IF-03: Each run shall write its results as versioned JSON contracts (symbol graph, findings in SARIF, run results) in the run folder.
+
+## 4. Non-functional requirements
+
+- NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. (Decision D2.)
+- NFR-02: Deterministic. The same repo state and the same intent files shall produce the same findings. Any step that uses a model shall be marked in the run record, and its output shall be marked UNVERIFIED.
+- NFR-03: Open core. The engine and adapters are open source under the Apache License 2.0. (Decision D1, licence named Nov 24, 2026.)
+- NFR-04: TypeScript on Node, with web-tree-sitter WASM grammars. No planned rewrite. A Rust component may replace one part only after a measured bottleneck in the tool's own code is shown with numbers. (Decision D6.)
+- NFR-05: Plain English. All user-facing text the tool writes follows ASD-STE100: short sentences, one idea per sentence, simple words, no idioms.
+- NFR-06: No silent fallback. If an engine or indexer fails, the run record shall state the failure and the affected scope. The report shall show reduced coverage, not hide it.
+
+## 5. Acceptance (Decision D4)
+
+- ACC-01: The tool runs end to end on all three test subjects and writes a complete report for each.
+- ACC-02: A hand checked sample of findings, drawn from all three reports, is at least 80% correct. Correct means: the verdict or finding matches the code and the intent text when read by a person.
+- ACC-03: Every Level 1 pseudocode line in the sample carries a correct file and line anchor.
+- ACC-04: Every unresolvable item in the sample is marked UNRESOLVED or INDETERMINATE. None is stated as fact.
+
+## 6. Kill line (Decision D4)
+
+- KILL-01: The prototype fails, and the idea returns to a report, if the hand checked sample is under 50% correct, or if any test subject needs manual repair per repo for its run to finish.

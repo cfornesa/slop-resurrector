@@ -1,0 +1,84 @@
+# Design Note — Interpretability Engine Prototype (codename: Slop Resurrector)
+
+Version 0.1, 2026-11-24. Companion to SRS.md in this folder. Authority: decisions D1 to D7 in ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+
+## 1. Shape
+
+Six parts, one direction of data flow, one contract between each pair of parts.
+
+1. **Collectors** (subprocess wrappers): run tree-sitter parsing, SCIP indexers, jscpd, and Opengrep against the target repo. Each collector writes raw output files into the run folder. Collectors never write to the graph directly.
+2. **Graph store** (SQLite): one database per run. Holds symbols, relations, and provenance (which collector produced each fact).
+3. **Checkers**: read the graph and the intent registry. Write findings. Three classes, kept separate at every layer: QUALITY, POTENTIAL BUG, INTENT GAP.
+4. **Intent registry**: parses the user-named markdown files into statements with IDs, classes (STATIC, TEST, METRIC, UNCHECKABLE), and verdicts.
+5. **Renderer**: writes the static HTML report and the per-function pseudocode views from findings and the graph.
+6. **Adapters** (output only): write meta prompt text files per agent tool from templates. No adapter runs another tool.
+
+## 2. Contracts (all versioned JSON, schema version field in every file)
+
+### symbols.json
+Array of symbol records:
+- `id`: stable string, `file:startLine:name`
+- `kind`: function | class | variable | structure
+- `name`, `file`, `startLine`, `endLine`
+- `signature`: string or null
+- `source`: collector name that produced the record
+
+### relations.json
+Array of relation records:
+- `from`, `to`: symbol ids, or the literal `UNRESOLVED` with a `reason` field
+- `kind`: calls | reads | writes | imports
+- `source`: collector name
+
+### findings.sarif
+SARIF 2.1.0. One result per finding. `ruleId` carries the class and check, for example `BUG-NULL-USE`. `level` is `warning` for POTENTIAL BUG and QUALITY, `error` for an intent FAIL, `note` for INDETERMINATE. Every result carries `locations` with file and line, and a `properties.evidence` string that states the graph facts used.
+
+### intent.json
+Array of statement records:
+- `id`, `sourceFile`, `text`
+- `class`: STATIC | TEST | METRIC | UNCHECKABLE
+- `verdict`: PASS | FAIL | INDETERMINATE
+- `evidence`: string; for METRIC, the measured value, the threshold, and the data date range
+
+### run.json
+One record per run: repo path, run date, tool version, files read count, intent files used, collector results (ok or failed, with error text), model steps used (normally none), verdict counts.
+
+## 3. Graph schema (SQLite)
+
+Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source)`, `relations(from_id, to_id, kind, source)`, `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
+Indexes: symbols by file; relations by from_id and by to_id.
+The database is a run artifact. It is never edited by hand and never carried between runs.
+
+## 4. Check rules
+
+Verdict discipline applies to every class:
+- A check returns PASS, FAIL, or INDETERMINATE. No fourth state exists.
+- INDETERMINATE is terminal for that item in that run. It is reported, counted, and never rounded to PASS.
+- A checker that cannot resolve its inputs returns INDETERMINATE with the reason, per FR-EXT-03 and FR-INT-05.
+
+Class rules:
+- QUALITY checks read the graph and collector outputs only (duplicates from jscpd, dead code from zero in-degree plus entry point marks, unused variables from zero reads, hotspots from line and branch counts).
+- POTENTIAL BUG checks read the graph plus a small stated pattern set. Each pattern is a named file in the repo, so a finding can cite the pattern it came from. Findings are always POTENTIAL (FR-BUG-05).
+- INTENT GAP checks read the intent registry. STATIC checks are graph queries or patterns. TEST checks point at a named test or contract and record its last run result if present in the repo, else INDETERMINATE. METRIC checks read stored data files the user names; absent data means INDETERMINATE (FR-INT-06).
+
+## 5. Pseudocode rendering (Level 1)
+
+Template-driven, no model. One template per construct: sequence, if, loop, call, return, assignment, try and catch. Rules:
+- One action per sentence. Short sentences. Simple words. No idioms. (ASD-STE100.)
+- Names, numbers, and conditions copied from the code exactly (FR-PSE-03).
+- Each sentence carries a hidden anchor comment with file and line, shown in the report as a line reference (FR-PSE-02).
+- An unmapped construct renders as one line: NOT RESOLVED, with the anchor (FR-PSE-04).
+
+## 6. Interfaces
+
+CLI: `slopres audit --repo <path> --intent <file[,file]> --out <folder>`. One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
+MCP server: tools `run_audit`, `list_findings`, `get_pseudocode`, `get_gap_table`, each a thin read over the same run functions the CLI uses. No separate logic.
+
+## 7. Build and distribution
+
+TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and `npm install`. A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
+Rust rule (D6): no Rust in the prototype. A part may be replaced by a Rust component only behind these contracts, and only after a measured bottleneck in the tool's own code is shown with numbers.
+
+## 8. Test subjects and the hand check
+
+Test subjects, in run order: (1) this project's own repo, with SRS.md as its intent file, so the first gap table is the tool judging its own build; (2) the AugmentrART repo, intent from its AGENTS.md; (3) the My Own Making repo, intent from its AGENTS.md and SRS if present.
+Hand check protocol: draw at least 30 findings spread across the three reports and all three classes. The owner marks each correct or not correct against the code and the intent text. The share correct is the ACC-02 number. The sample and its marks are saved in the run folder as `handcheck.md`.
