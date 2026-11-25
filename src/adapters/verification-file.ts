@@ -14,7 +14,7 @@ export type VerificationFinding = {
   sourceLines: Quote[];
 };
 type RunInfo = { repoName: string; repoPath: string };
-export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; rule: string; transfer: string };
+export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string };
 
 const classes = ["QUALITY", "POTENTIAL BUG", "INTENT GAP"] as const;
 const safe = (value: string): string => value.replaceAll("\n", " ").replaceAll("\r", " ");
@@ -67,6 +67,10 @@ export async function writeVerificationFile(output: string, sample: Verification
     `Subjects: ${subjects.map((run) => `${run.repoName} (${run.repoPath})`).join(", ")}.`,
     "QUALITY strata (drawn / population / shortfall moved):",
     ...drawReport.strata.map((stratum) => `- ${stratum.name}: ${stratum.count} / ${stratum.population} / ${stratum.moved}`),
+    "QUALITY shape groups (selected / minimum / population / shortfall):",
+    ...drawReport.shapes.map((shape) => shape.minimum === null
+      ? `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / quota does not apply / ${shape.population} / 0`
+      : `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / ${shape.minimum} / ${shape.population} / ${shape.shortfall}${shape.shortfall ? `; shortfall because population is ${shape.population}` : ""}`),
     drawReport.transfer,
     `Rank rule: ${drawReport.rule}`,
     "Findings stay in class order: QUALITY, POTENTIAL BUG, INTENT GAP."

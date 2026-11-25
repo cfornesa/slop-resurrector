@@ -47,28 +47,98 @@ function parseArgs(args: string[]): Options {
 
 class HelpRequest extends Error {}
 
-type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; rule: string; transfer: string };
+type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string };
 async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 20, "POTENTIAL BUG": 10, "INTENT GAP": 10 }, report?: DrawReport): Promise<VerificationFinding[]> {
   if (runFolders.length < 3) throw new Error("Give all three subject run folders for a verification sample.");
   const reports = await Promise.all(runFolders.map(async (folder) => {
-    const run = JSON.parse(await readFile(join(folder, "run.json"), "utf8")) as { repoName: string; repoPath: string };
+    const run = JSON.parse(await readFile(join(folder, "run.json"), "utf8")) as { repoName: string; repoPath: string; filesRead?: string[] };
     const sarif = JSON.parse(await readFile(join(folder, "findings.sarif"), "utf8")) as { runs?: Array<{ results?: Array<{ ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> }> }> };
     return { folder, run, results: sarif.runs?.[0]?.results ?? [] };
   }));
   reports.sort((a, b) => a.run.repoName.localeCompare(b.run.repoName));
+  const shapeFacts = new Map<string, string>();
+  for (const subject of reports) {
+    const deadItems = subject.results.filter((item) => item.ruleId === "QUAL-DEAD-CODE" && item.locations[0]);
+    const files = [...new Set(deadItems.map((item) => item.locations[0]!.physicalLocation.artifactLocation.uri))];
+    if (!files.length) continue;
+    try {
+      const extracted = await collectTreeSitter(subject.run.repoPath, files);
+      for (const symbol of extracted.symbols) if (symbol.shape) {
+        shapeFacts.set(`${subject.run.repoName}\0${symbol.file}\0${symbol.startLine}\0${symbol.name}`, symbol.shape);
+        shapeFacts.set(`${subject.run.repoName}\0${symbol.file}\0${symbol.startLine}\0`, symbol.shape);
+      }
+    } catch { /* The quoted source line remains available for shape classification. */ }
+  }
   const sample: VerificationFinding[] = [];
   const strataReport: DrawReport["strata"] = [];
-  const choose = (name: string, count: number, predicate: (item: { ruleId: string; properties: Record<string, unknown> }) => boolean, target: VerificationFinding[] = sample): number => {
-    const pools = reports.map((subject) => subject.results.filter(predicate).map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
-    const population = pools.reduce((sum, pool) => sum + pool.length, 0);
-    const nonemptyPools = pools.map((pool, index) => ({ pool, index })).filter(({ pool }) => pool.length > 0);
+  const shapeReport: DrawReport["shapes"] = [];
+  const selectedQuality = new Set<string>();
+  const shapeByKey = new Map<string, string>();
+  const resultKey = (item: VerificationFinding): string => `${item.subjectRepoName}\0${item.findingId}`;
+  const poolsFor = (predicate: (item: { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }>; properties: Record<string, unknown> }, repoName: string) => boolean): VerificationFinding[][] => reports.map((subject) => subject.results.filter((item) => predicate(item, subject.run.repoName)).map((item) => {
+    const finding = makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath);
+    shapeByKey.set(resultKey(finding), item.ruleId === "QUAL-DEAD-CODE" ? deadShape(item, subject.run.repoName) : unusedShape(item));
+    return finding;
+  }).sort((a, b) => a.findingId.localeCompare(b.findingId)));
+  const populationOf = (pools: VerificationFinding[][]): number => pools.reduce((sum, pool) => sum + pool.length, 0);
+  const ranked = (pools: VerificationFinding[][], count: number): VerificationFinding[] => {
     const allocations = pools.map(() => 0);
-    for (let i = 0; i < Math.min(count, population); i++) allocations[nonemptyPools[i % nonemptyPools.length]!.index]!++;
-    pools.forEach((pool, subject) => {
+    const limit = Math.min(count, populationOf(pools));
+    let selected = 0;
+    while (selected < limit) {
+      let added = false;
+      for (let subject = 0; subject < pools.length && selected < limit; subject += 1) {
+        if (allocations[subject]! < pools[subject]!.length) { allocations[subject]! += 1; selected += 1; added = true; }
+      }
+      if (!added) break;
+    }
+    return pools.flatMap((pool, subject) => {
       const k = allocations[subject]!;
-      for (let i = 0; i < k; i++) target.push(pool[Math.floor(((2 * i + 1) * pool.length) / (2 * k))]!);
+      return Array.from({ length: k }, (_, i) => pool[Math.floor(((2 * i + 1) * pool.length) / (2 * k))]!);
     });
-    return population;
+  };
+  const fillRanked = (pools: VerificationFinding[][], count: number, target: VerificationFinding[], selected: Set<string>): void => {
+    const ordered = pools.flat();
+    const initialLength = target.length;
+    for (const candidate of ranked(pools, count)) {
+      if (target.length - initialLength >= count) break;
+      let next = candidate;
+      if (selected.has(resultKey(next))) {
+        const start = ordered.findIndex((item) => resultKey(item) === resultKey(candidate));
+        next = [...ordered.slice(start + 1), ...ordered.slice(0, start + 1)].find((item) => !selected.has(resultKey(item)))!;
+      }
+      if (next) { target.push(next); selected.add(resultKey(next)); }
+    }
+  };
+  const deadShape = (item: { properties: Record<string, unknown>; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }, repoName: string): string => {
+    const location = item.locations[0]?.physicalLocation;
+    const uri = location?.artifactLocation.uri ?? "";
+    const startLine = location?.region.startLine ?? 0;
+    const symbolName = String(item.properties.symbol ?? "");
+    const shape = String(item.properties.shape ?? shapeFacts.get(`${repoName}\0${uri}\0${startLine}\0${symbolName}`) ?? shapeFacts.get(`${repoName}\0${uri}\0${startLine}\0`) ?? "");
+    if (shape === "method") return "method";
+    if (shape === "constructor") return "constructor";
+    if (shape.startsWith("closure-")) return "closure";
+    if (["function", "exported function", "named function"].includes(shape)) return "named function";
+    const quote = (Array.isArray(item.properties.sourceLine) ? item.properties.sourceLine as Array<{ text?: unknown }> : []).map((line) => String(line.text ?? "")).join("\n");
+    if (/\bconstructor\s*\(/.test(quote)) return "constructor";
+    if (/\b(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*[A-Za-z_$]/.test(quote) || /^\s*def\s+[A-Za-z_]\w*\s*\(/m.test(quote)) return "named function";
+    if (/=>|\bfunction\s*\(/.test(quote) || String(item.properties.symbol ?? "").startsWith("anonymous-")) return "closure";
+    if (/^\s*(?:async\s+)?(?:get\s+|set\s+)?[#\w$]+\s*\(/m.test(quote)) return "method";
+    return "other";
+  };
+  const unusedShape = (item: { message: { text: string }; properties: Record<string, unknown> }): string => {
+    const quote = (Array.isArray(item.properties.sourceLine) ? item.properties.sourceLine as Array<{ text?: unknown }> : []).map((line) => String(line.text ?? "")).join("\n");
+    const left = quote.match(/\b(?:const|let|var)\s+([\[{][\s\S]*?)\s*=/)?.[1]?.trim();
+    if (left?.startsWith("{") || left?.startsWith("[")) return "destructuring";
+    const name = item.message.text.match(/^Variable\s+(.+?)\s+has no read relation\./)?.[1];
+    if (name) {
+      const signatures = quote.match(/(?:function\s*[\w$]*\s*\(([^)]*)\)|\(([^)]*)\)\s*=>|\bdef\s+\w+\s*\(([^)]*)\))/);
+      const parameters = signatures?.[1] ?? signatures?.[2] ?? signatures?.[3] ?? "";
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?:^|,)\\s*${escaped}\\s*(?:\\??\\s*:[^,=]+)?\\s*=`).test(parameters)) return "default parameter";
+    }
+    return "other declaration";
   };
   const strata = [
     { name: "dead code", count: 7, rule: "QUAL-DEAD-CODE", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-DEAD-CODE" },
@@ -84,8 +154,36 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
   if (shortfall > 0) finalCounts.set(largest.stratum.name, largest.stratum.count + shortfall);
   for (const { stratum, population } of qualityPops) {
     const requested = finalCounts.get(stratum.name)!;
-    choose(stratum.name, requested, (item) => item.properties.class === "QUALITY" && stratum.predicate(item));
-    strataReport.push({ name: stratum.name, count: Math.min(requested, population), population, moved: movedByName.get(stratum.name)! });
+    const belongs = (item: { ruleId: string; properties: Record<string, unknown> }): boolean => item.properties.class === "QUALITY" && stratum.predicate(item);
+    const pools = poolsFor(belongs);
+    const start = sample.length;
+    const minima = stratum.name === "dead code"
+      ? [{ shape: "method", minimum: 2 }, { shape: "closure", minimum: 2 }, { shape: "constructor", minimum: 1 }]
+      : stratum.name === "unused variable"
+        ? [{ shape: "destructuring", minimum: 3 }, { shape: "default parameter", minimum: 1 }]
+        : [];
+    for (const quota of minima) {
+      const shapePools = poolsFor((item, repoName) => belongs(item) && (stratum.name === "dead code" ? deadShape(item, repoName) : unusedShape(item)) === quota.shape);
+      const shapePopulation = populationOf(shapePools);
+      const minimum = quota.shape === "default parameter" && shapePopulation === 0 ? null : quota.minimum;
+      const take = Math.min(minimum ?? 0, shapePopulation);
+      for (const item of ranked(shapePools, take)) {
+        const key = resultKey(item);
+        if (!selectedQuality.has(key)) { sample.push(item); selectedQuality.add(key); }
+      }
+      shapeReport.push({ stratum: stratum.name, shape: quota.shape, selected: 0, minimum, population: shapePopulation, shortfall: minimum === null ? 0 : Math.max(0, minimum - shapePopulation) });
+    }
+    const remaining = requested - (sample.length - start);
+    if (remaining > 0) fillRanked(pools, remaining, sample, selectedQuality);
+    const selectedForStratum = sample.slice(start);
+    for (const row of shapeReport.filter((entry) => entry.stratum === stratum.name)) row.selected = selectedForStratum.filter((item) => shapeByKey.get(resultKey(item)) === row.shape).length;
+    const shapeNames = stratum.name === "dead code" ? ["closure", "constructor", "method", "named function", "other"] : stratum.name === "unused variable" ? ["default parameter", "destructuring", "other declaration"] : [];
+    for (const shape of shapeNames) if (!shapeReport.some((entry) => entry.stratum === stratum.name && entry.shape === shape)) {
+      const shapePools = poolsFor((item, repoName) => belongs(item) && (stratum.name === "dead code" ? deadShape(item, repoName) : unusedShape(item)) === shape);
+      const shapePopulation = populationOf(shapePools);
+      shapeReport.push({ stratum: stratum.name, shape, selected: selectedForStratum.filter((item) => shapeByKey.get(resultKey(item)) === shape).length, minimum: null, population: shapePopulation, shortfall: 0 });
+    }
+    strataReport.push({ name: stratum.name, count: sample.length - start, population, moved: movedByName.get(stratum.name)! });
   }
   for (const findingClass of ["POTENTIAL BUG", "INTENT GAP"] as const) {
     const count = sizes[findingClass];
@@ -103,7 +201,7 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     if (sample.filter((item) => item.class === findingClass).length !== count) throw new Error(`The three reports do not contain ${count} ${findingClass} findings.`);
   }
   if (sample.filter((item) => item.class === "QUALITY").length !== sizes.QUALITY) throw new Error(`The three reports do not contain ${sizes.QUALITY} QUALITY findings in the required strata.`);
-  if (report) { report.strata = strataReport; report.rule = "Within each stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
+  if (report) { report.strata = strataReport; report.shapes = shapeReport; report.rule = "Within each shape group and stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects. Then use the same ranks across the stratum for remaining slots and skip any selected item."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
   return sample;
 }
 
@@ -211,7 +309,7 @@ export async function runAudit(options: Options): Promise<string> {
   graph.close();
   if (options.verificationRuns?.length) {
     const folders = [...new Set([...options.verificationRuns, output])];
-    const drawReport: DrawReport = { strata: [], rule: "", transfer: "" };
+    const drawReport: DrawReport = { strata: [], shapes: [], rule: "", transfer: "" };
     const sample = await drawVerificationSample(folders, undefined, drawReport);
     await writeVerificationFile(output, sample, folders, drawReport);
   }
