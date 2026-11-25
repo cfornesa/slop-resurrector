@@ -5,7 +5,7 @@ import type { PseudocodeFunction } from "./pseudocode.js";
 
 type Finding = { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> };
 type SourceQuote = { file: string; line: number | null; text: string | null; reason?: string };
-type ReportData = { repoName: string; runDate: string; filesRead: string[]; intentFiles: string[]; verdictCounts: { PASS: number; FAIL: number; INDETERMINATE: number }; collectors: Array<{ name: string; status: string; errors?: string[] }>; parsedFiles: number; failedFiles: number };
+type ReportData = { repoName: string; runDate: string; filesRead: string[]; intentFiles: string[]; verdictCounts: { PASS: number; FAIL: number; INDETERMINATE: number }; collectors: Array<{ name: string; status: string; errors?: string[] }>; parsedFiles: number; failedFiles: number; notParsedImports?: number };
 type Explanation = { one: string; concept: string; terms: string[]; why: string; next: string };
 type DefinitionState = { used: Set<string> };
 
@@ -192,7 +192,7 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#20242a}h1,h2{line-height:1.2}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{border:1px solid #c8cdd3;padding:.5rem;text-align:left;vertical-align:top}.summary{background:#f2f5f8;padding:1rem;border-radius:.5rem}.counts{display:flex;gap:1rem;flex-wrap:wrap}.pass{color:#176b36}.fail{color:#a20d1a}.indeterminate{color:#795900}.anchor{color:#43546a;font-family:ui-monospace,monospace;font-size:.9em}li{margin:.6rem 0}.explanation{border-left:3px solid #c8cdd3;padding-left:.75rem;margin-top:.75rem}pre{white-space:pre-wrap}</style></head><body>
 <header class="summary"><h1>${esc(data.repoName)} audit</h1><p>Run date: ${esc(data.runDate)}</p><p>Files read: ${data.filesRead.length}. Intent files: ${esc(data.intentFiles.join(", ") || "None.")}</p>
 <div class="counts"><span>PASS: ${data.verdictCounts.PASS}</span><span>FAIL: ${data.verdictCounts.FAIL}</span><span>INDETERMINATE: ${data.verdictCounts.INDETERMINATE}</span></div>
-<h2>Coverage</h2><p>Files in scope: ${data.filesRead.length}. Files parsed: ${data.parsedFiles}. Files failed: ${data.failedFiles}.</p><p>INDETERMINATE counts as uncovered. It does not count as passed.</p><ul>${collectorRows}</ul></header>
+<h2>Coverage</h2><p>Files in scope: ${data.filesRead.length}. Files parsed: ${data.parsedFiles}. Files failed: ${data.failedFiles}. Relative imports to unparsed files: ${data.notParsedImports ?? 0}.</p><p>INDETERMINATE counts as uncovered. It does not count as passed.</p><ul>${collectorRows}</ul></header>
 <main><section id="gap-table"><h2>Gap table</h2><table><thead><tr><th>ID</th><th>Intent statement</th><th>Class</th><th>Verdict</th><th>Evidence and explanation</th></tr></thead><tbody>${gapRows}</tbody></table></section>
 <section id="quality-findings"><h2>Quality findings</h2><ul>${findingRows(quality) || "<li>No quality findings.</li>"}</ul></section>
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>

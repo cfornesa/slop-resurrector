@@ -9,8 +9,9 @@ export function createGraphStore(path: string, symbols: SymbolRecord[], relation
   const db = new Database(resolve(path));
   db.pragma("journal_mode = DELETE");
   db.exec(`
+    CREATE TABLE schema_info(schema_version TEXT NOT NULL);
     CREATE TABLE symbols(id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, signature TEXT, source TEXT NOT NULL);
-    CREATE TABLE relations(from_id TEXT NOT NULL, to_id TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, reason TEXT);
+    CREATE TABLE relations(from_id TEXT NOT NULL, to_id TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, via TEXT, reason TEXT, reason_class TEXT);
     CREATE TABLE findings(id TEXT PRIMARY KEY, class TEXT NOT NULL, check_id TEXT NOT NULL, file TEXT, start_line INTEGER, end_line INTEGER, evidence TEXT);
     CREATE TABLE intent(id TEXT PRIMARY KEY, source_file TEXT NOT NULL, text TEXT NOT NULL, class TEXT NOT NULL, verdict TEXT NOT NULL, evidence TEXT);
     CREATE TABLE runs(id TEXT PRIMARY KEY, started_at TEXT NOT NULL, repo_path TEXT NOT NULL, tool_version TEXT NOT NULL);
@@ -19,13 +20,14 @@ export function createGraphStore(path: string, symbols: SymbolRecord[], relation
     CREATE INDEX relations_by_to ON relations(to_id);
   `);
   const insertSymbol = db.prepare("INSERT INTO symbols VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-  const insertRelation = db.prepare("INSERT INTO relations VALUES (?, ?, ?, ?, ?)");
+  const insertRelation = db.prepare("INSERT INTO relations VALUES (?, ?, ?, ?, ?, ?, ?)");
   const insertFinding = db.prepare("INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)");
   const insertIntent = db.prepare("INSERT INTO intent VALUES (?, ?, ?, ?, ?, ?)");
   const insertRun = db.prepare("INSERT INTO runs VALUES (?, ?, ?, ?)");
   db.transaction(() => {
+    db.prepare("INSERT INTO schema_info VALUES (?)").run("1.1");
     for (const symbol of symbols) insertSymbol.run(symbol.id, symbol.kind, symbol.name, symbol.file, symbol.startLine, symbol.endLine, symbol.signature, symbol.source);
-    for (const relation of relations) insertRelation.run(relation.from, relation.to, relation.kind, relation.source, relation.reason ?? null);
+    for (const relation of relations) insertRelation.run(relation.from, relation.to, relation.kind, relation.source, relation.via ?? null, relation.reason ?? null, relation.reasonClass ?? null);
     for (const finding of findings) insertFinding.run(finding.id, finding.class, finding.checkId, finding.file, finding.startLine, finding.endLine, finding.evidence);
     for (const item of intents) insertIntent.run(item.id, item.sourceFile, item.text, item.class, item.verdict, item.evidence);
     insertRun.run(run.startedAt, run.startedAt, run.repoPath, run.toolVersion);
@@ -33,6 +35,6 @@ export function createGraphStore(path: string, symbols: SymbolRecord[], relation
   return db;
 }
 
-export function getSymbolRelations(db: Database.Database, symbolId: string): Array<{ from_id: string; to_id: string; kind: string; source: string; reason: string | null }> {
-  return db.prepare("SELECT from_id, to_id, kind, source, reason FROM relations WHERE from_id = ? OR to_id = ? ORDER BY kind, to_id").all(symbolId, symbolId) as Array<{ from_id: string; to_id: string; kind: string; source: string; reason: string | null }>;
+export function getSymbolRelations(db: Database.Database, symbolId: string): Array<{ from_id: string; to_id: string; kind: string; source: string; via: string | null; reason: string | null; reason_class: string | null }> {
+  return db.prepare("SELECT from_id, to_id, kind, source, via, reason, reason_class FROM relations WHERE from_id = ? OR to_id = ? ORDER BY kind, to_id").all(symbolId, symbolId) as Array<{ from_id: string; to_id: string; kind: string; source: string; via: string | null; reason: string | null; reason_class: string | null }>;
 }
