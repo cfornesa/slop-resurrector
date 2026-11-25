@@ -42,7 +42,7 @@ Array of statement records:
 - `evidence`: string; for METRIC, the measured value, the threshold, and the data date range
 
 ### run.json
-One record per run: repo path, run date, tool version, files read count, intent files used, collector results (ok or failed, with error text), model steps used (normally none), verdict counts.
+One record per run: repo path, run date, tool version, files read count, intent files used, collector results (ok or failed, with error text), model steps used (normally none), verdict counts, and `dependencyState` with package and lock file names, declared and installed counts, and a state for JavaScript and Python.
 
 ## 3. Graph schema (SQLite)
 

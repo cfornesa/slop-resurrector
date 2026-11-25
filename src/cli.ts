@@ -12,6 +12,7 @@ import { renderPseudocode } from "./render/pseudocode.js";
 import { writeReport } from "./render/report.js";
 import { writeMetaPrompts } from "./adapters/meta-prompts.js";
 import { attachSourceLines } from "./evidence/source-lines.js";
+import { detectDependencyState } from "./collectors/dependency-state.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -60,6 +61,7 @@ async function listSourceFiles(root: string): Promise<string[]> {
 }
 
 export async function runAudit(options: Options): Promise<string> {
+  const dependencyState = await detectDependencyState(options.repo);
   const filesRead = await listSourceFiles(options.repo);
   const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
   const intent = await parseIntentFiles(options.repo, options.intent);
@@ -69,7 +71,7 @@ export async function runAudit(options: Options): Promise<string> {
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
-  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, extracted.filesParsed);
+  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, dependencyState, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.1", relations: extracted.relations }, null, 2)}\n`);
@@ -82,6 +84,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoName: basename(options.repo),
     runDate,
     toolVersion: "0.1.0",
+    dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
     intentFiles,
@@ -99,14 +102,16 @@ export async function runAudit(options: Options): Promise<string> {
       "Only the named markdown files are parsed as intent.",
       "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
       "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure."
+      ,"Dependency marking applies to BUG-CALL-SIGNATURE-MISMATCH library calls and QUAL-DEAD-CODE methods of library base classes or decorated functions. Other quality, bug, and intent STATIC checks are not marked."
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
-  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports };
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, dependencyState };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);
+  const checkerResults = [...(sarif.runs[0]?.results ?? [])];
   sarif.runs[0]?.results.push(...intentResult.results);
   sarif.runs[0]?.tool.driver.rules.push(
     { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
@@ -118,7 +123,12 @@ export async function runAudit(options: Options): Promise<string> {
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
-  run.verdictCounts = intentResult.counts;
+  const verdictCounts = { ...intentResult.counts };
+  for (const item of checkerResults) {
+    const verdict = item.properties.verdict;
+    if (verdict === "PASS" || verdict === "FAIL" || verdict === "INDETERMINATE") verdictCounts[verdict] += 1;
+  }
+  run.verdictCounts = verdictCounts;
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   await writeReport(output, { ...reportData, verdictCounts: run.verdictCounts }, intentResult.records, sarif.runs[0]?.results ?? [], pseudocode);
   const metaPromptFiles = await writeMetaPrompts(output, sarif.runs[0]?.results ?? []);
