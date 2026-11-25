@@ -127,10 +127,31 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",reasonClass:rc??"NOT-FOUND",reason:rc==="LIBRARY"?`Bare specifier ${binding.specifier} is a library.`:rc==="NOT-PARSED"?`Relative target ${binding.specifier} was not parsed.`:`Relative target ${binding.specifier} was not found or does not export ${binding.imported}.`});
     }
     const decls=new Map<string,Array<{name:string;symbol?:SymbolRecord;scope:Node|null}>>();
-    const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node)=>{let p:Node|null=n.parent;let scope:Node|null=null;while(p){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}p=p.parent;}const a=decls.get(name)??[];a.push({name,symbol,scope});decls.set(name,a);};
+    const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node,exactScope?:Node)=>{let p:Node|null=exactScope??n.parent;let scope:Node|null=exactScope??null;while(p&&!scope){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}p=p.parent;}const a=decls.get(name)??[];a.push({name,symbol,scope});decls.set(name,a);};
     for(const s of unit.symbols){const n=[...unit.nodes].find(([,v])=>v===s)?.[0];const node=descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","class_declaration","class_definition","interface_declaration","type_alias_declaration","enum_declaration","struct_item","variable_declarator","assignment","arrow_function","function_expression"]).find(x=>keyOf(x)===n);if(node&&node.type!=="method_definition")addDecl(s.name,s,node);}
     // Parameters shadow module and outer names in their function scope.
-    for(const fn of descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","arrow_function","function_expression"])) { const params=field(fn,"parameters")??descendants(fn,["formal_parameters","parameters"])[0];if(params)for(const p of descendants(params,["identifier","typed_parameter","default_parameter","typed_default_parameter"])) {const name=p.type==="identifier"?p.text:idName(p)??p.children[0]?.text;if(name)addDecl(name,undefined,fn);} }
+    const parameterNames=(node:Node):string[]=>{
+      if(node.type==="identifier")return [node.text];
+      if(node.type==="shorthand_property_identifier_pattern")return [node.text];
+      if(["assignment_pattern","default_parameter","typed_default_parameter"].includes(node.type)){
+        const binding=field(node,"left")??field(node,"name")??field(node,"pattern")??node.namedChildren[0];
+        return binding?parameterNames(binding):[];
+      }
+      if(["required_parameter","optional_parameter","typed_parameter"].includes(node.type)){
+        const binding=field(node,"pattern")??field(node,"name")??node.namedChildren[0];
+        return binding?parameterNames(binding):[];
+      }
+      if(["rest_pattern","list_splat_pattern","dictionary_splat_pattern"].includes(node.type))return node.namedChildren.flatMap(parameterNames);
+      if(node.type==="pair_pattern")return field(node,"value")?parameterNames(field(node,"value")!):[];
+      if(["object_pattern","array_pattern","tuple_pattern"].includes(node.type))return node.namedChildren.flatMap(child=>{
+        if(["assignment_pattern","default_parameter","typed_default_parameter"].includes(child.type))return parameterNames(child);
+        if(["computed_property_name","computed_key"].includes(child.type))return [];
+        return parameterNames(child);
+      });
+      if(["formal_parameters","parameters","parameter_list"].includes(node.type))return node.namedChildren.flatMap(parameterNames);
+      return [];
+    };
+    for(const fn of descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","arrow_function","function_expression"])) { const params=field(fn,"parameters")??descendants(fn,["formal_parameters","parameters"])[0];if(params)for(const name of parameterNames(params))addDecl(name,undefined,fn,fn); }
     const scopeChain=(n:Node):Array<Node|null>=>{const a:Array<Node|null>=[];let p:Node|null=n;while(p){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","class_declaration","class_definition","program","module"].includes(p.type))a.push(p);p=p.parent;}return a;};
     const resolveName=(name:string,n:Node):{symbol?:SymbolRecord;imp?:typeof imports extends Map<string,infer V>?V:never;ambiguous?:boolean}=>{for(const scope of scopeChain(n)){const found=(decls.get(name)??[]).filter(d=>d.scope&&scope&&keyOf(d.scope)===keyOf(scope));if(found.length){if(found.length>1)return {ambiguous:true};return {symbol:found[0]!.symbol};}}const imp=imports.get(name);return imp?{imp}:{};};
     for(const n of descendants(unit.root,["call_expression","call"])){
@@ -146,14 +167,23 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       if(args)for(const callback of descendants(args,["arrow_function","function_expression"])) {const symbol=unit.nodes.get(keyOf(callback));if(symbol)add({from:owner,to:symbol.id,kind:"reads",source:"tree-sitter",via:"callback"});}
     }
     // Record resolved identifier uses. Declarations and import specifier text are not uses.
+    const isWriteTarget=(n:Node):{write:boolean;read:boolean}=>{
+      const p=n.parent;if(!p)return {write:false,read:true};
+      const isFirstNamedChild=!!p.namedChildren[0]&&keyOf(p.namedChildren[0]!)===keyOf(n);
+      if(["assignment_expression","assignment"].includes(p.type)&&isFirstNamedChild)return {write:true,read:false};
+      if(["augmented_assignment_expression","augmented_assignment"].includes(p.type)&&isFirstNamedChild)return {write:true,read:true};
+      if(p.type==="update_expression"&&isFirstNamedChild)return {write:true,read:true};
+      return {write:false,read:true};
+    };
     for(const n of descendants(unit.root,["identifier"])){
       if(isImport(n.parent??n)||["function_declaration","function_definition","class_declaration","class_definition","method_definition","variable_declarator","formal_parameters","parameters"].includes(n.parent?.type??""))continue;
-      const got=resolveName(n.text,n);if(got.ambiguous){add({from:ownerOf(n,unit.nodes,unit.file),to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."});continue;}if(!got.symbol)continue;
+      const access=isWriteTarget(n);const got=resolveName(n.text,n);if(got.ambiguous){add({from:ownerOf(n,unit.nodes,unit.file),to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."});continue;}if(!got.symbol)continue;
       const owner=ownerOf(n,unit.nodes,unit.file);const parent=n.parent;let via:RelationRecord["via"]="reference";
       if(parent?.type==="call_expression"||parent?.type==="call")via="call";
       else if(parent&&["arguments","argument_list"].includes(parent.type))via=got.symbol.kind==="function"?"callback":"argument";
       else if(parent&&["array","array_expression","array_literal"].includes(parent.type))via="callback";
-      add({from:owner,to:got.symbol.id,kind:"reads",source:"tree-sitter",via});
+      if(access.write)add({from:owner,to:got.symbol.id,kind:"writes",source:"tree-sitter",via:"reference"});
+      if(access.read)add({from:owner,to:got.symbol.id,kind:"reads",source:"tree-sitter",via});
     }
   }
   parser.delete();
