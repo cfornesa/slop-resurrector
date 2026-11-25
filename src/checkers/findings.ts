@@ -4,10 +4,10 @@ import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js"
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } };
 type Result = { ruleId: string; level: "warning" | "error" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
-type ToolStatus = { name: string; status: string; errors?: string[] };
+type ToolStatus = { name: string; status: string; errors?: string[]; filesParsed?: number };
 const SOURCE = "tree-sitter";
 const location = (file: string, startLine: number, endLine?: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, startLine), ...(endLine ? { endLine } : {}) } } });
-const result = (ruleId: string, text: string, places: Location[], properties: Record<string, unknown> = {}): Result => ({ ruleId, level: "warning", message: { text }, locations: places, properties: { class: ruleId.startsWith("BUG-") ? "POTENTIAL BUG" : "QUALITY", ...properties } });
+const result = (ruleId: string, text: string, places: Location[], properties: Record<string, unknown> = {}): Result => ({ ruleId, level: properties.verdict === "INDETERMINATE" ? "note" : "warning", message: { text }, locations: places, properties: { class: ruleId.startsWith("BUG-") ? "POTENTIAL BUG" : "QUALITY", ...properties } });
 
 function countArgs(text: string): number {
   if (!text.trim()) return 0;
@@ -50,18 +50,37 @@ async function duplicateResults(output: string, files: string[], statuses: ToolS
   return found;
 }
 
-export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[]): Promise<{ version: string; $schema: string; runs: Array<{ tool: { driver: { name: string; rules: Array<{ id: string; shortDescription: { text: string } }> } }; results: Result[] }> }> {
+export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[], parsedFileCount?: number): Promise<{ version: string; $schema: string; runs: Array<{ tool: { driver: { name: string; rules: Array<{ id: string; shortDescription: { text: string } }> } }; results: Result[] }> }> {
   const results: Result[] = await duplicateResults(output, files, collectors);
   const sourceLines = new Map<string, string[]>();
   for (const file of files) {
     try { sourceLines.set(file, (await readFile(join(repo, file), "utf8")).split(/\r?\n/)); }
     catch { sourceLines.set(file, []); }
   }
-  const incoming = new Set(relations.filter((r) => r.kind === "calls" && r.to !== "UNRESOLVED").map((r) => r.to));
+  const incomingCalls = new Map<string, number>();
+  const incomingUses = new Map<string, number>();
+  for (const relation of relations) {
+    if (relation.to === "UNRESOLVED") continue;
+    if (relation.kind === "calls") incomingCalls.set(relation.to, (incomingCalls.get(relation.to) ?? 0) + 1);
+    if (relation.kind === "reads") incomingUses.set(relation.to, (incomingUses.get(relation.to) ?? 0) + 1);
+  }
   const readTargets = new Set(relations.filter((r) => r.kind === "reads").map((r) => r.to));
+  const parsedFiles = parsedFileCount ?? collectors.find((item) => item.name === "tree-sitter")?.filesParsed ?? Math.max(0, files.length - (collectors.find((item) => item.name === "tree-sitter")?.errors?.length ?? 0));
+  const unparsedFiles = Math.max(0, files.length - parsedFiles);
   for (const symbol of symbols) {
-    if (symbol.kind === "function" && !incoming.has(symbol.id)) results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence: "The graph has no incoming call relation. No entry point mark exists." }));
-    if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: "The graph has no read relation to this definition." }));
+    if (symbol.kind === "function" && !(incomingCalls.get(symbol.id) || incomingUses.get(symbol.id))) {
+      const lines = sourceLines.get(symbol.file) ?? [];
+      const line = lines[symbol.startLine - 1] ?? "";
+      const exportList = [...lines.join("\n").matchAll(/export\s*\{([^}]+)\}/gs)].some((match) => match[1]!.split(",").some((name) => name.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0] === symbol.name));
+      const exported = /^\s*export\b/.test(line) || exportList || (symbol.file.endsWith(".py") && /^def\s/.test(line));
+      const evidence = `0 calls, 0 references across ${parsedFiles} parsed files. Entry point marks read: none.`;
+      if (exported && unparsedFiles > 0) {
+        results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} has no recorded use, but callers may exist in ${unparsedFiles} unparsed files.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", evidence: `${evidence} ${unparsedFiles} files were not parsed, so a caller may exist there.` }));
+      } else {
+        results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence }));
+      }
+    }
+    if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: `The graph has no incoming read reference across ${parsedFiles} parsed files.` }));
     if (symbol.kind !== "function") continue;
     const lines = sourceLines.get(symbol.file) ?? [];
     const body = lines.slice(symbol.startLine - 1, symbol.endLine);

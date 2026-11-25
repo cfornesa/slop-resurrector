@@ -69,7 +69,7 @@ export async function runAudit(options: Options): Promise<string> {
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
-  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
+  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.1", relations: extracted.relations }, null, 2)}\n`);
