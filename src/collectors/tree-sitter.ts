@@ -24,7 +24,7 @@ export type RelationRecord = {
 type TreeNode = {
   type: string;
   text: string;
-  startPosition: { row: number };
+  startPosition: { row: number; column: number };
   endPosition: { row: number };
   children: TreeNode[];
   namedChildren: TreeNode[];
@@ -49,6 +49,7 @@ function firstDescendant(node: TreeNode, test: (current: TreeNode) => boolean): 
 }
 
 function line(node: TreeNode): number { return node.startPosition.row + 1; }
+function column(node: TreeNode): number { return node.startPosition.column; }
 function endLine(node: TreeNode): number { return node.endPosition.row + 1; }
 function nodeName(node: TreeNode): string | null {
   const field = (node as unknown as { childForFieldName?: (name: string) => TreeNode | null }).childForFieldName;
@@ -137,7 +138,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
         if (!kind || !name) continue;
         const functionNode = type === "variable_declarator" ? nodeField(node, "value") : node;
         const signature = kind === "function" ? firstDescendant(functionNode ?? node, (child) => /parameters|formal_parameters/.test(child.type))?.text ?? null : null;
-        const record: SymbolRecord = { id: `${file}:${line(node)}:${name}`, kind, name, file, startLine: line(node), endLine: endLine(node), signature, source: "tree-sitter" };
+        const record: SymbolRecord = { id: `${file}:${line(node)}:${column(node)}:${name}`, kind, name, file, startLine: line(node), endLine: endLine(node), signature, source: "tree-sitter" };
         symbols.push(record);
         local.push(record);
         symbolsByNode.set(nodeKey(node), record);
