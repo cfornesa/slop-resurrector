@@ -19,7 +19,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-EXT-01: The tool shall extract every function, class, variable, and data structure definition from each in-scope source file, with file path and line range for each item.
 - FR-EXT-02: The tool shall record call, read, write, and import relations between extracted items where the extractor can resolve them.
 - FR-EXT-03: Where a relation cannot be resolved, the tool shall record it as UNRESOLVED. It shall not guess a target.
-- FR-EXT-04: At the start of a run, the tool shall detect the subject repo's dependency state (its package file and lock file, and whether its libraries are installed), record that state in run.json and on the report's first screen, and mark each check that rests on unresolved library code as INDETERMINATE for that run, with the dependency state as the stated reason.
+- FR-EXT-04: At the start of a run, the tool shall detect the subject repo's dependency state (its package file and lock file, and whether its libraries are installed), record that state in run.json and on the report's first screen, and mark each check that rests on unresolved library code as INDETERMINATE for that run, with the dependency state as the stated reason. (Owner addition, Nov 24, 2026; timing: with the checker repair batch.)
 
 ### Quality findings
 - FR-QUAL-01: The tool shall report duplicate code blocks across files, with both locations for each pair.
@@ -34,6 +34,17 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-BUG-04: The tool shall report error handling gaps: operations that can throw, with no handler on the path, where the pattern set defines the operation as throwing.
 - FR-BUG-05: Every bug finding shall be labelled POTENTIAL and shall carry its evidence (file, lines, and the graph facts used). No finding shall be stated as a proven bug without a run that shows it.
 
+### Spaghetti code findings
+Timing: post-prototype. This section is not part of the prototype scope in section 2, the acceptance lines in section 5, or the kill line in section 6. It is implemented after the prototype verdict is read.
+- FR-SPG-01: The tool shall report specific instances of logical workflow issues across files, each with its pattern from a stated pattern list (starting with call or import cycles across files), its files and lines, and the graph facts used.
+- FR-SPG-02: The tool shall report specific instances of overly verbose code across files, judged by stated numbers only (function length, branch count, nesting depth, and duplicate share), with the number and the limit shown for each instance.
+- FR-SPG-03: The tool shall report other specific instances of spaghetti-type code across files.
+- FR-SPG-04: The tool shall provide specific, actionable change suggestions to improve and detangle logical workflow issues that are found, one template suggestion per finding, naming the smallest change that removes the named pattern.
+- FR-SPG-05: The tool shall provide specific, actionable change suggestions to increase code efficiency and functionality to remedy overly verbose code that are found, stating the computed count the change reduces where one exists and stating no efficiency gain as fact.
+- FR-SPG-06: The tool shall provide specific, actionable change suggestions to detangle other instances of spaghetti-type code that are found, one template suggestion per finding, naming the smallest change that removes the named pattern.
+- FR-SPG-07: The tool shall provide actionable suggestions to increase code efficiency and interpretability based on found logical workflow, verbose code, and other spaghetti-type code issues.
+- FR-SPG-08: All actionable change suggestions must be rooted in the mission of improving the codebase's quality, efficiency and architecture, and each suggestion shall link to a finding ID, its evidence, and one claimed effect (quality, a counted size or step reduction, or a relation change in the graph).
+
 ### Intent gap findings
 - FR-INT-01: The tool shall read intent statements only from files the user names (for example AGENTS.md, CLAUDE.md, an SRS file). It shall not treat unnamed documents as intent.
 - FR-INT-02: Each intent statement shall receive one ID. A statement with an ID in the source file keeps that ID.
@@ -41,7 +52,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-INT-04: For each checkable statement, the tool shall record a verdict of PASS, FAIL, or INDETERMINATE, with the evidence for the verdict.
 - FR-INT-05: For UNCHECKABLE statements, the verdict shall be INDETERMINATE, with the reason stated. The tool shall not invent a check.
 - FR-INT-06: A METRIC statement shall be judged only against stored measured data with a stated date range. If no data exists, the verdict shall be INDETERMINATE. Example form: page load under 3 seconds on at least 95% of pages; the verdict compares the measured share against 0.95 and shows both numbers.
-- FR-INT-07: Each finding in the report, in every class (quality, potential bug, intent gap, and spaghetti code), shall carry a layered explanation, in this order. One: what was found, in plain English. Two: what the named concept means, in one or two plain sentences, with no assumed knowledge, and every technical term defined at its first use in the report. Three: why it matters, stated as the concrete harm or cost if the problem is left. Four: the smallest fix, or the smallest next step a reader can take. A reader who knows none of the code terms shall be able to state, after reading, what the problem is and what happens if it stays.
+- FR-INT-07: Intent gap findings must be human-readable, interpretable and directly actionable. (Owner addition, Nov 24, 2026.)
 
 ### Pseudocode
 - FR-PSE-01: The tool shall render each extracted function as Level 1 pseudocode in ASD-STE100 Simplified Technical English: short sentences, one action per sentence, simple words, no idioms.
@@ -54,8 +65,10 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-REP-01: The tool shall write one static HTML report per run, with no build step and no server required to read it.
 - FR-REP-02: The report shall contain four sections in this order: the gap table (one row per intent statement), quality findings, potential bug findings, and pseudocode.
 - FR-REP-03: The report shall state, on its first screen: the repo name, the run date, the files read, the intent files used, and the counts of PASS, FAIL, and INDETERMINATE verdicts.
-- FR-REP-04 (coverage at 95% accuracy, 2.5% margin of error). coverage figures are computed counts, shown with their raw numbers; any figure that does come from a sample, such as the hand check, shows its sample size and its counts.
-- FR-REP-05: INDETERMINATE counts as not passed in every summary number, and counts as uncovered in coverage. It keeps its own category in every table. FAIL stays reserved for a proven violation.
+- FR-REP-04: Coverage transparency must be properly and duly reported. Coverage figures are computed counts, shown with their raw numbers (files in scope, files parsed, files failed). Any figure that comes from a sample, such as the hand check, shows its sample size and its counts. (Owner addition, Nov 24, 2026; wording clarified and ruled the same day. The owner's first wording named at least 95% accuracy and a 2.5% margin of error; the ruled wording replaces the margin with raw counts, because coverage in this tool is a count, not a sample.)
+- FR-REP-05: INDETERMINATE counts as not passed in every summary number, and counts as uncovered in coverage transparency. It is never passed as success and never discounted. It keeps its own category in every table. FAIL stays reserved for a proven violation. (Owner addition, Nov 24, 2026; wording clarified and ruled the same day.)
+- FR-REP-06: Each finding in the report, and each item in a hand check sample, shall show the source text it rests on: the exact line at each anchor, quoted in full when the line is 200 characters or fewer, and quoted in part with the cut marked when the line is longer. A finding that rests on no quotable line shall state why, in place of the quote. (Owner addition, Nov 24, 2026.)
+- FR-REP-07: Each finding in the report, in every class (quality, potential bug, intent gap, and spaghetti code), shall carry a layered explanation, in this order. One: what was found, in plain English. Two: what the named concept means, in one or two plain sentences, with no assumed knowledge, and every technical term defined at its first use in the report. Three: why it matters, stated as the concrete harm or cost if the problem is left. Four: the smallest fix, or the smallest next step a reader can take. A reader who knows none of the code terms shall be able to state, after reading, what the problem is and what happens if it stays. (Owner addition, Nov 24, 2026; timing: post-prototype, with the Spaghetti code batch.)
 
 ### Meta prompts (output only)
 - FR-META-01: The tool shall write repair meta prompts as text files, tailored per agent tool (Codex, Claude Code, OpenCode Go, Mistral Vibe) from templates.
@@ -63,10 +76,10 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-META-03: The tool shall not run, drive, or hold a session in any agent tool. It writes text. The user pastes it. (Decision D5.)
 
 ### Interfaces
-- FR-IF-01: The tool shall run as a CLI: one command takes a repo path and an intent file list and produces a run folder.
+- FR-IF-01: The tool shall run as a CLI: one command takes a repo path and an intent file list and produces a run folder. The intent file list may be empty (owner decision, Nov 24, 2026): a run with no intent file is valid, records the empty list in run.json, and shows an empty gap table with a note that states no intent file was given.
 - FR-IF-02: The tool shall expose the same run through an MCP server with tools for: run audit, list findings, get pseudocode for one function, get the gap table.
 - FR-IF-03: Each run shall write its results as versioned JSON contracts (symbol graph, findings in SARIF, run results) in the run folder.
-- FR-IF-04 (user-friendly shell, end of each sprint). the CLI runs in the standard macOS and Linux shells, zsh and bash, with no GUI dependency; and at the close of each filed issue, the CLI still runs end to end.
+- FR-IF-04: The CLI runs in the standard macOS and Linux shells, zsh and bash, with no GUI dependency. At the close of each filed issue, the CLI still runs end to end. (Owner addition, Nov 24, 2026; wording clarified and ruled the same day. The owner's first wording named a "user-friendly shell" by the end of each "sprint"; the ruled wording names the shells and uses the issue close, because this project has issues and iterations, not sprints.)
 
 ## 4. Non-functional requirements
 
@@ -87,3 +100,14 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 ## 6. Kill line (Decision D4)
 
 - KILL-01: The prototype fails, and the idea returns to a report, if the hand checked sample is under 50% correct, or if any test subject needs manual repair per repo for its run to finish.
+
+## 7. Revision history
+- 2026-11-24 — Version 0.1 issued: prototype scope, functional and non-functional requirements, acceptance lines ACC-01 to ACC-04, kill line KILL-01. Source: owner, from decisions D1 to D7 in the Nov 24, 2026 exploration report.
+- 2026-11-24 — FR-INT-07, FR-PSE-05, FR-REP-04, FR-REP-05, and FR-IF-04 added. Source: owner additions.
+- 2026-11-24 — FR-REP-04, FR-REP-05, and FR-IF-04 clarified and ruled. The ruled wording replaces the first wording in the requirement lines. The additions were posted as record comments on the affected GitHub issues. Source: owner rulings.
+- 2026-11-24 — FR-IF-01: the intent file list may be empty. A run with no intent file is valid. Source: owner decision.
+- 2026-11-24 — FR-SPG-01 to FR-SPG-08 added. The implementation notes the owner accepted the same day are folded into the requirement text. Timing is recorded under the section heading. Source: owner additions; notes proposed by Muse and accepted by the owner.
+- 2026-11-24 — FR-REP-06 added: each finding and each hand check item shows the source text at its anchors. Source: proposed by Muse; accepted by the owner.
+- 2026-11-24 — FR-EXT-04 added: the subject repo dependency state is detected and recorded, and checks that rest on unresolved library code are INDETERMINATE. Timing: the checker repair batch. Source: proposed by Muse; approved by the owner.
+- 2026-11-24 — FR-REP-07 added: a layered explanation on each finding in every class. First proposed as FR-INT-08; revised to cover every class on the owner's direction; FR-INT-08 was withdrawn and was never added. Timing: post-prototype, with the Spaghetti code batch. Source: proposed by Muse; accepted by the owner in revised form.
+- 2026-11-24 — Form change only: the narrative note in section 3 was removed. Its scope fact moved under the Spaghetti code findings heading, and its history moved to this section. No requirement text changed. Source: owner direction, for standard SRS form.
