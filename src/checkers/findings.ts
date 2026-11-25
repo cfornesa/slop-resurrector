@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 import { readNullUseGuard } from "./guards.js";
+import { dependencyReason, type DependencyState } from "../collectors/dependency-state.js";
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } };
 type Result = { ruleId: string; level: "warning" | "error" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
@@ -9,6 +10,52 @@ type ToolStatus = { name: string; status: string; errors?: string[]; filesParsed
 const SOURCE = "tree-sitter";
 const location = (file: string, startLine: number, endLine?: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, startLine), ...(endLine ? { endLine } : {}) } } });
 const result = (ruleId: string, text: string, places: Location[], properties: Record<string, unknown> = {}): Result => ({ ruleId, level: properties.verdict === "INDETERMINATE" ? "note" : "warning", message: { text }, locations: places, properties: { class: ruleId.startsWith("BUG-") ? "POTENTIAL BUG" : "QUALITY", ...properties } });
+
+function libraryBases(source: string, file: string, symbol: SymbolRecord, librarySpecs: Set<string>): string[] {
+  const lines = source.split(/\r?\n/);
+  const libraryNames = new Set<string>();
+  for (const text of lines) {
+    if (/^\s*import\s*[.(]/.test(text)) continue;
+    const spec = text.match(/\bfrom\s*["']([^"']+)["']/)?.[1] ?? text.match(/^\s*from\s+([\w.]+)\s+import/)?.[1] ?? text.match(/^\s*import\s+([\w.]+)/)?.[1];
+    if (!spec || !librarySpecs.has(spec)) continue;
+    const clause = text.match(/^\s*import\s+(.+?)\s+from\s*["']/)?.[1];
+    if (clause) {
+      for (const item of clause.replace(/[{}]/g, "").split(",")) {
+        const bits = item.trim().split(/\s+as\s+/);
+        if (bits[0] && bits[0] !== "type") libraryNames.add(bits.at(-1)!);
+      }
+    }
+    const fromImport = text.match(/^\s*from\s+[\w.]+\s+import\s+(.+)/)?.[1];
+    if (fromImport) for (const item of fromImport.split(",")) {
+      const bits = item.trim().split(/\s+as\s+/); if (bits[0]) libraryNames.add(bits.at(-1)!);
+    }
+    const defaultImport = text.match(/^\s*import\s+([A-Za-z_$][\w$]*)/); if (defaultImport) libraryNames.add(defaultImport[1]!);
+  }
+  const candidates: Array<{ line: number; base: string }> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i]!;
+    const match = text.match(/^\s*(?:(?:export|default|abstract)\s+)*class\s+[\w$]+\s*(?:\(([^)]*)\)|extends\s+([\w$.]+))/);
+    if (!match) continue;
+    const start = i + 1;
+    let end = lines.length;
+    if (file.endsWith(".py")) {
+      const indent = text.match(/^\s*/)?.[0].length ?? 0;
+      for (let j = i + 1; j < lines.length; j++) if (lines[j]!.trim() && (lines[j]!.match(/^\s*/)?.[0].length ?? 0) <= indent) { end = j; break; }
+    } else {
+      let depth = 0; let opened = false;
+      for (let j = i; j < lines.length; j++) {
+        for (const char of lines[j]!) { if (char === "{") { depth++; opened = true; } else if (char === "}") depth--; }
+        if (opened && depth <= 0) { end = j + 1; break; }
+      }
+    }
+    if (symbol.startLine < start || symbol.startLine > end) continue;
+    for (const base of (match[1] ?? match[2] ?? "").split(",")) {
+      const name = base.trim().match(/^[A-Za-z_$][\w$]*/)?.[0];
+      if (name && libraryNames.has(name)) candidates.push({ line: start, base: name });
+    }
+  }
+  return candidates.sort((a, b) => b.line - a.line).map((item) => item.base);
+}
 
 async function duplicateResults(output: string, files: string[], statuses: ToolStatus[]): Promise<Result[]> {
   const status = statuses.find((item) => item.name === "jscpd");
@@ -38,7 +85,7 @@ async function duplicateResults(output: string, files: string[], statuses: ToolS
   return found;
 }
 
-export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[], parsedFileCount?: number): Promise<{ version: string; $schema: string; runs: Array<{ tool: { driver: { name: string; rules: Array<{ id: string; shortDescription: { text: string } }> } }; results: Result[] }> }> {
+export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[], dependencyState: DependencyState, parsedFileCount?: number) {
   const results: Result[] = await duplicateResults(output, files, collectors);
   const sourceLines = new Map<string, string[]>();
   for (const file of files) {
@@ -55,14 +102,27 @@ export async function createFindings(repo: string, output: string, files: string
   const readTargets = new Set(relations.filter((r) => r.kind === "reads").map((r) => r.to));
   const parsedFiles = parsedFileCount ?? collectors.find((item) => item.name === "tree-sitter")?.filesParsed ?? Math.max(0, files.length - (collectors.find((item) => item.name === "tree-sitter")?.errors?.length ?? 0));
   const unparsedFiles = Math.max(0, files.length - parsedFiles);
+  const libraryCalls = relations.filter((relation) => relation.kind === "calls" && relation.to === "UNRESOLVED" && relation.reasonClass === "LIBRARY");
+  const librarySpecs = new Set(relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "LIBRARY").map((relation) => relation.reason?.match(/^Bare specifier (.+) is a library\.$/)?.[1]).filter((spec): spec is string => Boolean(spec)));
+  if (libraryCalls.length) {
+    const owners = new Map(symbols.map((symbol) => [symbol.id, symbol]));
+    const first = libraryCalls[0]!;
+    const file = owners.get(first.from)?.file ?? (first.from.startsWith("module:") ? first.from.slice("module:".length) : files[0] ?? "unknown");
+    results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `INDETERMINATE: ${libraryCalls.length} calls target library code and were not checked. ${dependencyReason(dependencyState)}`, [location(file, first.callLine ?? owners.get(first.from)?.startLine ?? 1)], { verdict: "INDETERMINATE", libraryCallCount: libraryCalls.length, evidence: `${libraryCalls.length} calls have UNRESOLVED reason class LIBRARY. ${dependencyReason(dependencyState)}` }));
+  }
   for (const symbol of symbols) {
     if (symbol.kind === "function" && !(incomingCalls.get(symbol.id) || incomingUses.get(symbol.id))) {
       const lines = sourceLines.get(symbol.file) ?? [];
       const line = lines[symbol.startLine - 1] ?? "";
+      const bases = libraryBases(lines.join("\n"), symbol.file, symbol, librarySpecs);
+      const uncertainty = symbol.decorated ? "decorator" : bases[0] ? `library base class ${bases[0]}` : undefined;
       const exportList = [...lines.join("\n").matchAll(/export\s*\{([^}]+)\}/gs)].some((match) => match[1]!.split(",").some((name) => name.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0] === symbol.name));
       const exported = /^\s*export\b/.test(line) || exportList || (symbol.file.endsWith(".py") && /^def\s/.test(line));
       const evidence = `0 calls, 0 references across ${parsedFiles} parsed files. Entry point marks read: none.`;
-      if (exported && unparsedFiles > 0) {
+      if (uncertainty) {
+        const cause = symbol.decorated ? `decorator on ${symbol.name}` : `${bases[0]} base class for ${symbol.name}`;
+        results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} may be used by library code because of ${cause}. ${dependencyReason(dependencyState)}`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", dependencyState, unresolvedLibraryReason: cause, evidence: `${evidence} ${cause}. ${dependencyReason(dependencyState)}` }));
+      } else if (exported && unparsedFiles > 0) {
         results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} has no recorded use, but callers may exist in ${unparsedFiles} unparsed files.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", evidence: `${evidence} ${unparsedFiles} files were not parsed, so a caller may exist there.` }));
       } else {
         results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call or reference.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence }));
