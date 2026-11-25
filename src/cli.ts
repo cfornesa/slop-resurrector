@@ -8,6 +8,8 @@ import { createGraphStore } from "./graph/store.js";
 import { parseIntentFiles } from "./intent/registry.js";
 import { createFindings } from "./checkers/findings.js";
 import { evaluateIntent } from "./checkers/intent.js";
+import { renderPseudocode } from "./render/pseudocode.js";
+import { writeReport } from "./render/report.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -63,10 +65,12 @@ export async function runAudit(options: Options): Promise<string> {
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
   const extracted = await collectTreeSitter(options.repo, filesRead);
+  const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
+  await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
   const run = {
@@ -92,7 +96,9 @@ export async function runAudit(options: Options): Promise<string> {
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
-  const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? []);
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length };
+  await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   sarif.runs[0]?.results.push(...intentResult.results);
   sarif.runs[0]?.tool.driver.rules.push(
     { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
@@ -102,6 +108,8 @@ export async function runAudit(options: Options): Promise<string> {
   await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
   run.verdictCounts = intentResult.counts;
+  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
+  await writeReport(output, { ...reportData, verdictCounts: run.verdictCounts }, intentResult.records, sarif.runs[0]?.results ?? [], pseudocode);
   const graphResults = sarif.runs[0]?.results ?? [];
   const graphFindings = graphResults.map((item, index) => ({
     id: `F-${String(index + 1).padStart(4, "0")}`,
@@ -115,7 +123,6 @@ export async function runAudit(options: Options): Promise<string> {
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
   const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings, graphIntents);
   graph.close();
-  await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   return output;
 }
 

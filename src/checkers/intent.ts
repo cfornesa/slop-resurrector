@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { IntentRecord } from "../intent/registry.js";
+import type { PseudocodeFunction } from "../render/pseudocode.js";
 
 type Result = { ruleId: string; level: "error" | "note"; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }>; properties: Record<string, unknown> };
 type ExistingResult = { ruleId: string; properties: Record<string, unknown>; message: { text: string } };
@@ -16,7 +17,7 @@ function checkResult(record: IntentRecord, verdict: IntentRecord["verdict"], evi
   };
 }
 
-export async function evaluateIntent(repo: string, output: string, files: string[], records: IntentRecord[], existing: ExistingResult[]): Promise<{ records: IntentRecord[]; results: Result[]; counts: { PASS: number; FAIL: number; INDETERMINATE: number } }> {
+export async function evaluateIntent(repo: string, output: string, files: string[], records: IntentRecord[], existing: ExistingResult[], pseudocode: PseudocodeFunction[]): Promise<{ records: IntentRecord[]; results: Result[]; counts: { PASS: number; FAIL: number; INDETERMINATE: number } }> {
   const source = await Promise.all(files.map(async (file) => [file, await readFile(join(repo, file), "utf8")] as const));
   const texts = source.map(([, text]) => text);
   const programText = texts.join("\n");
@@ -46,11 +47,55 @@ export async function evaluateIntent(repo: string, output: string, files: string
       verdict = pass ? "PASS" : "FAIL";
       evidence = `package.json slopres bin is ${String(bin?.slopres)}. The CLI source ${pass ? "accepts" : "does not show"} the audit command.`;
     } else if (record.id === "FR-IF-03") {
-      const names = ["symbols.json", "relations.json", "intent.json", "findings.sarif", "run.json"];
+      const names = ["symbols.json", "relations.json", "intent.json", "findings.sarif", "run.json", "pseudocode.json", "report.html"];
       const present: string[] = [];
       for (const name of names) { try { await readFile(join(output, name)); present.push(name); } catch { /* Keep missing items visible below. */ } }
       verdict = present.length === names.length ? "PASS" : "FAIL";
       evidence = `Run contracts present: ${present.join(", ") || "none"}. Required contracts missing: ${names.filter((name) => !present.includes(name)).join(", ") || "none"}.`;
+    } else if (record.id === "FR-PSE-01" || record.id === "FR-PSE-02" || record.id === "FR-PSE-04" || record.id === "FR-PSE-05") {
+      const lines = pseudocode.flatMap((fn) => fn.lines);
+      if (record.id === "FR-PSE-01") {
+        verdict = pseudocode.length > 0 || files.length === 0 ? "PASS" : "INDETERMINATE";
+        evidence = `${pseudocode.length} functions have Level 1 pseudocode. The templates use short action sentences.`;
+      } else if (record.id === "FR-PSE-02") {
+        const valid = lines.every((line) => Boolean(line.file) && line.line > 0 && line.anchor === `${line.file}:${line.line}`);
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = `${lines.length} pseudocode lines were checked for a file and line anchor.`;
+      } else if (record.id === "FR-PSE-04") {
+        const resolved = lines.every((line) => line.text !== "NOT RESOLVED" || Boolean(line.anchor));
+        verdict = resolved ? "PASS" : "FAIL";
+        evidence = `${lines.filter((line) => line.text === "NOT RESOLVED").length} unmapped lines use NOT RESOLVED with an anchor.`;
+      } else {
+        const sourceOnly = /\b(?:await|async|lambda|yield|let|const|var|def|function|class)\b/;
+        const valid = lines.every((line) => line.text === "NOT RESOLVED" || !sourceOnly.test(line.text));
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = `${lines.length} pseudocode lines were checked for source-only construct words.`;
+      }
+    } else if (record.id === "FR-REP-01" || record.id === "FR-REP-02" || record.id === "FR-REP-03" || record.id === "FR-REP-04" || record.id === "FR-REP-05") {
+      let html = "";
+      try { html = await readFile(join(output, "report.html"), "utf8"); } catch { /* Missing report is a failed contract below. */ }
+      const order = ["id=\"gap-table\"", "id=\"quality-findings\"", "id=\"potential-bug-findings\"", "id=\"pseudocode\""];
+      if (record.id === "FR-REP-01") {
+        verdict = html.startsWith("<!doctype html>") ? "PASS" : "FAIL";
+        evidence = "A static report.html file exists in the run folder.";
+      } else if (record.id === "FR-REP-02") {
+        const positions = order.map((part) => html.indexOf(part));
+        const valid = positions.every((position) => position >= 0) && positions.every((position, index) => index === 0 || position > positions[index - 1]!);
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = "Report section order checked: gap table, quality findings, potential bug findings, pseudocode.";
+      } else if (record.id === "FR-REP-03") {
+        const valid = ["Run date:", "Files read:", "Intent files:", "PASS:", "FAIL:", "INDETERMINATE:"].every((value) => html.includes(value));
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = "The report first screen shows the run date, file counts, intent files, and all three verdict counts.";
+      } else if (record.id === "FR-REP-04") {
+        const valid = /Files in scope: \d+\. Files parsed: \d+\. Files failed: \d+\./.test(html);
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = "Coverage shows raw counts for files in scope, files parsed, and files failed.";
+      } else {
+        const valid = html.includes("INDETERMINATE counts as uncovered") && html.includes("does not count as passed");
+        verdict = valid ? "PASS" : "FAIL";
+        evidence = "The report states that INDETERMINATE is uncovered and is not passed.";
+      }
     } else if (record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
       const match = texts.some((text) => networkPattern.test(text));

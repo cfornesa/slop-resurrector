@@ -1,0 +1,6 @@
+rules:
+  - id: slopres-local-json-parse
+    languages: [javascript, typescript]
+    message: JSON.parse can throw. Check the local error handler.
+    severity: WARNING
+    pattern: JSON.parse(...)

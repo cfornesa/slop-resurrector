@@ -55,6 +55,10 @@ function nodeName(node: TreeNode): string | null {
   const found = field?.call(node, "name") ?? field?.call(node, "pattern");
   return found?.text.replace(/^['"]|['"]$/g, "") ?? null;
 }
+function nodeField(node: TreeNode, name: string): TreeNode | null {
+  const field = (node as unknown as { childForFieldName?: (name: string) => TreeNode | null }).childForFieldName;
+  return field?.call(node, name) ?? null;
+}
 function nodeKey(node: TreeNode): string {
   const indexed = node as unknown as { startIndex?: number; endIndex?: number };
   return `${node.type}:${indexed.startIndex}:${indexed.endIndex}`;
@@ -101,11 +105,18 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
         else if (["class_declaration", "class_definition"].includes(type)) kind = "class";
         else if (["interface_declaration", "type_alias_declaration", "enum_declaration", "struct_item"].includes(type)) kind = "structure";
         else if (type === "variable_declarator" || type === "assignment") {
-          kind = "variable";
+          const value = nodeField(node, "value");
+          kind = type === "variable_declarator" && value && ["arrow_function", "function_expression"].includes(value.type) ? "function" : "variable";
           if (type === "assignment") name = node.children[0]?.text ?? name;
         }
+        else if (["arrow_function", "function_expression"].includes(type)) {
+          if (node.parent?.type === "variable_declarator") continue;
+          kind = "function";
+          name = name ?? `anonymous-${line(node)}-${(node as unknown as { startPosition: { column: number } }).startPosition.column + 1}`;
+        }
         if (!kind || !name) continue;
-        const signature = kind === "function" ? node.children.find((child) => /parameters|formal_parameters|typed_parameter/.test(child.type))?.text ?? null : null;
+        const functionNode = type === "variable_declarator" ? nodeField(node, "value") : node;
+        const signature = kind === "function" ? descendants(functionNode ?? node).find((child) => /parameters|formal_parameters/.test(child.type))?.text ?? null : null;
         const record: SymbolRecord = { id: `${file}:${line(node)}:${name}`, kind, name, file, startLine: line(node), endLine: endLine(node), signature, source: "tree-sitter" };
         symbols.push(record);
         local.push(record);

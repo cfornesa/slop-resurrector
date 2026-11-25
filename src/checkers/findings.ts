@@ -39,8 +39,9 @@ async function duplicateResults(output: string, files: string[], statuses: ToolS
           const a = dup.firstFile as Record<string, unknown> | undefined;
           const b = dup.secondFile as Record<string, unknown> | undefined;
           const fa = String(a?.name ?? a?.sourceId ?? ""); const fb = String(b?.name ?? b?.sourceId ?? "");
-          const la = Number(a?.startLine ?? 1); const lb = Number(b?.startLine ?? 1);
-          if (fa && fb) found.push(result("QUAL-DUPLICATES", "Duplicate code appears in both locations.", [location(fa, la), location(fb, lb)], { verdict: "FAIL", evidence: "jscpd reported this pair." }));
+          const la = Number(a?.start ?? a?.startLine ?? 1); const lb = Number(b?.start ?? b?.startLine ?? 1);
+          const ea = Number(a?.end ?? la); const eb = Number(b?.end ?? lb);
+          if (fa && fb) found.push(result("QUAL-DUPLICATES", "Duplicate code appears in both locations.", [location(fa, la, ea), location(fb, lb, eb)], { verdict: "FAIL", evidence: "jscpd reported this pair." }));
         }
       }
     }
