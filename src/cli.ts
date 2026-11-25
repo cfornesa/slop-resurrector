@@ -233,8 +233,8 @@ export async function runAudit(options: Options): Promise<string> {
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, dependencyState, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
-  await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.2", symbols: extracted.symbols }, null, 2)}\n`);
-  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.2", relations: extracted.relations }, null, 2)}\n`);
+  await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.3", symbols: extracted.symbols }, null, 2)}\n`);
+  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.3", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);

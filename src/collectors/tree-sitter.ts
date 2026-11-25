@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import Parser from "web-tree-sitter";
 
-export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; shape: "function" | "method" | "constructor" | "closure-argument" | "closure-returned" | "closure-stored" | "closure-invoked" | "closure-other" | null; property: string | null; host: string | null; required?: number; max?: number | null; rest?: boolean; decorated?: boolean; overloaded?: boolean; source: string };
+export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; shape: "function" | "method" | "constructor" | "closure-argument" | "closure-returned" | "closure-stored" | "closure-invoked" | "closure-other" | null; property: string | null; host: string | null; metrics: { branches: number; maxNesting: number } | null; required?: number; max?: number | null; rest?: boolean; decorated?: boolean; overloaded?: boolean; source: string };
 export type RelationRecord = { from: string; to: string; kind: "calls" | "reads" | "writes" | "imports"; source: string; callLine?: number; argumentCount?: number; spread?: boolean; member?: string; via?: "call" | "argument" | "callback" | "reference" | "import"; reason?: string; reasonClass?: "LIBRARY" | "NOT-PARSED" | "NOT-FOUND" | "AMBIGUOUS" | "UNRESOLVED" };
 type Node = { type: string; text: string; startPosition: { row: number; column: number }; endPosition: { row: number }; children: Node[]; namedChildren: Node[]; parent: Node | null; startIndex?: number; endIndex?: number; childForFieldName?: (name: string) => Node | null; descendantsOfType?: (type: string | string[]) => Node[] };
 type ImportBinding = { local: string; imported: string; specifier: string; namespace: boolean; line: number };
@@ -18,6 +18,32 @@ const field = (n: Node, name: string): Node | null => n.childForFieldName?.(name
 const descendants = (n: Node, types: string[]): Node[] => n.descendantsOfType?.(types) ?? [];
 const idName = (n: Node): string | null => (field(n, "name") ?? field(n, "pattern"))?.text.replace(/^['"]|['"]$/g, "") ?? null;
 const isImport = (n: Node): boolean => ["import_statement", "import_from_statement", "import_declaration", "export_statement"].includes(n.type);
+
+function functionMetrics(fn: Node, file: string): { branches: number; maxNesting: number } {
+  const python = extname(file).toLowerCase() === ".py";
+  const branchNodes = new Set(python
+    ? ["if_statement", "elif_clause", "for_statement", "while_statement", "except_clause", "except_group_clause", "case_clause", "conditional_expression"]
+    : ["if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "switch_case", "catch_clause", "ternary_expression"]);
+  const nestingNodes = new Set(python
+    ? ["if_statement", "for_statement", "while_statement", "try_statement", "match_statement"]
+    : ["if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "switch_statement", "try_statement"]);
+  const functionNodes = new Set(python
+    ? ["function_definition", "lambda", "class_definition"]
+    : ["function_declaration", "function_expression", "generator_function", "generator_function_declaration", "arrow_function", "method_definition", "function_signature"]);
+  let branches = 0;
+  let maxNesting = 0;
+  const visit = (node: Node, depth: number): void => {
+    if (functionNodes.has(node.type)) return;
+    if (branchNodes.has(node.type)) branches += 1;
+    const addsNesting = nestingNodes.has(node.type) && !(node.type === "if_statement" && node.parent?.type === "else_clause");
+    const childDepth = addsNesting ? depth + 1 : depth;
+    if (addsNesting) maxNesting = Math.max(maxNesting, childDepth);
+    for (const child of node.namedChildren) visit(child, childDepth);
+  };
+  const body = field(fn, "body");
+  if (body) visit(body, 0);
+  return { branches, maxNesting };
+}
 
 function ownerOf(n: Node, nodeSymbols: Map<string, SymbolRecord>, file: string): string {
   let p: Node | null = n;
@@ -73,7 +99,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       const scopeKey=(n:Node):string=>{let p:Node|null=n;while(p&&!(["program","module","class_body","class_definition","interface_body"].includes(p.type)))p=p.parent;return p?keyOf(p):"";};
       const overloadKeys=new Set(descendants(root,["function_signature","method_signature"]).flatMap(n=>{const name=idName(n);return name?[`${scopeKey(n)}:${name}`]:[]}));
       const types=["function_declaration","generator_function_declaration","function_definition","method_definition","class_declaration","class_definition","interface_declaration","type_alias_declaration","enum_declaration","struct_item","variable_declarator","assignment","arrow_function","function_expression"];
-      for(const n of descendants(root,types)){const declaredNode=n.type==="variable_declarator"?field(n,"name")??field(n,"pattern"):null;if(declaredNode&&["object_pattern","array_pattern"].includes(declaredNode.type)){const pending=[declaredNode];const bindings:Node[]=[];while(pending.length){const current=pending.pop()!;if(current.type==="identifier"||current.type==="shorthand_property_identifier_pattern")bindings.push(current);else if(["assignment_pattern","object_assignment_pattern","default_parameter","typed_default_parameter"].includes(current.type)){const binding=field(current,"left")??field(current,"name")??field(current,"pattern")??current.namedChildren[0];if(binding)pending.push(binding);}else if(current.type==="pair_pattern"){const value=field(current,"value");if(value)pending.push(value);}else if(["object_pattern","array_pattern","tuple_pattern","rest_pattern","list_splat_pattern","dictionary_splat_pattern"].includes(current.type)){for(const child of current.namedChildren)if(!["computed_property_name","computed_key"].includes(child.type))pending.push(child);}}for(const bound of bindings){const symbol:SymbolRecord={id:`${file}:${line(bound)}:${bound.startPosition.column}:${bound.text}`,kind:"variable",name:bound.text,file,startLine:line(bound),endLine:line(bound),signature:null,shape:null,property:null,host:null,source:"tree-sitter"};if(ids.has(symbol.id)){errors.push(`${file}:${line(bound)}: Duplicate symbol id ${symbol.id}.`);continue;}ids.add(symbol.id);symbols.push(symbol);nodeSymbols.set(keyOf(bound),symbol);if(exported(n))exports.set(symbol.name,symbol);}continue;}
+      for(const n of descendants(root,types)){const declaredNode=n.type==="variable_declarator"?field(n,"name")??field(n,"pattern"):null;if(declaredNode&&["object_pattern","array_pattern"].includes(declaredNode.type)){const pending=[declaredNode];const bindings:Node[]=[];while(pending.length){const current=pending.pop()!;if(current.type==="identifier"||current.type==="shorthand_property_identifier_pattern")bindings.push(current);else if(["assignment_pattern","object_assignment_pattern","default_parameter","typed_default_parameter"].includes(current.type)){const binding=field(current,"left")??field(current,"name")??field(current,"pattern")??current.namedChildren[0];if(binding)pending.push(binding);}else if(current.type==="pair_pattern"){const value=field(current,"value");if(value)pending.push(value);}else if(["object_pattern","array_pattern","tuple_pattern","rest_pattern","list_splat_pattern","dictionary_splat_pattern"].includes(current.type)){for(const child of current.namedChildren)if(!["computed_property_name","computed_key"].includes(child.type))pending.push(child);}}for(const bound of bindings){const symbol:SymbolRecord={id:`${file}:${line(bound)}:${bound.startPosition.column}:${bound.text}`,kind:"variable",name:bound.text,file,startLine:line(bound),endLine:line(bound),signature:null,shape:null,property:null,host:null,metrics:null,source:"tree-sitter"};if(ids.has(symbol.id)){errors.push(`${file}:${line(bound)}: Duplicate symbol id ${symbol.id}.`);continue;}ids.add(symbol.id);symbols.push(symbol);nodeSymbols.set(keyOf(bound),symbol);if(exported(n))exports.set(symbol.name,symbol);}continue;}
         let kind:SymbolRecord["kind"]|undefined; let name=idName(n);
         if(["function_declaration","generator_function_declaration","function_definition","method_definition"].includes(n.type))kind="function";
         else if(["class_declaration","class_definition"].includes(n.type))kind="class";
@@ -103,7 +129,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
             else shape="closure-other";
           }
         }
-        const symbol:SymbolRecord={id:`${file}:${line(n)}:${n.startPosition.column}:${name}`,kind,name,file,startLine:line(n),endLine:n.endPosition.row+1,signature:kind==="function"?params?.text??null:null,shape:shape??null,property,host,...model,...(kind==="function"?{decorated,overloaded:overloadKeys.has(`${scopeKey(n)}:${name}`)}:{}),source:"tree-sitter"};
+        const symbol:SymbolRecord={id:`${file}:${line(n)}:${n.startPosition.column}:${name}`,kind,name,file,startLine:line(n),endLine:n.endPosition.row+1,signature:kind==="function"?params?.text??null:null,shape:shape??null,property,host,metrics:kind==="function"?functionMetrics(fn??n,file):null,...model,...(kind==="function"?{decorated,overloaded:overloadKeys.has(`${scopeKey(n)}:${name}`)}:{}),source:"tree-sitter"};
         if(ids.has(symbol.id)) { errors.push(`${file}:${line(n)}: Duplicate symbol id ${symbol.id}.`); continue; } ids.add(symbol.id); symbols.push(symbol); nodeSymbols.set(keyOf(n),symbol);
         if(exported(n))exports.set(name,symbol);
       }
@@ -131,12 +157,12 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
   };
   const exportedTarget=(u:FileUnit,name:string,seen=new Set<string>()):SymbolRecord|undefined=>{const k=`${u.file}:${name}`;if(seen.has(k))return;seen.add(k);const direct=u.exports.get(name);if(direct)return direct;for(const n of descendants(u.root,["export_statement"])){const m=n.text.match(/\{([^}]*)\}\s*from\s*["']([^"']+)["']/);if(!m)continue;for(const item of m[1]!.split(",")){const bits=item.trim().split(/\s+as\s+/);if((bits[1]??bits[0])===name){const target=specTarget(u.file,m[2]!);if(target.unit)return exportedTarget(target.unit,bits[0]!,seen);}}}return;};
   for(const unit of units){
-    const imports=new Map<string,{target?:SymbolRecord;namespace?:FileUnit;reasonClass?:RelationRecord["reasonClass"];specifier:string}>();
+    const imports=new Map<string,{target?:SymbolRecord;namespace?:FileUnit;reasonClass?:RelationRecord["reasonClass"];specifier:string;callLine:number}>();
     for(const binding of unit.imports){const result=specTarget(unit.file,binding.specifier);let target=result.unit?exportedTarget(result.unit,binding.imported):undefined;const rc=result.status==="LIBRARY"?"LIBRARY":result.status==="NOT-PARSED"?"NOT-PARSED":result.status==="NOT-FOUND"?"NOT-FOUND":target?undefined:"NOT-FOUND";
-      imports.set(binding.local,{target,namespace:binding.namespace?result.unit:undefined,reasonClass:rc,specifier:binding.specifier});
-      if(binding.namespace&&result.unit){const targets=[...result.unit.exports.values()];if(targets.length)for(const value of targets)add({from:`module:${unit.file}`,to:value.id,kind:"imports",source:"tree-sitter",via:"import"});else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",reasonClass:"NOT-FOUND",reason:`Module ${binding.specifier} has no resolved exports.`});}
-      else if(target)add({from:`module:${unit.file}`,to:target.id,kind:"imports",source:"tree-sitter",via:"import"});
-      else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",reasonClass:rc??"NOT-FOUND",reason:rc==="LIBRARY"?`Bare specifier ${binding.specifier} is a library.`:rc==="NOT-PARSED"?`Relative target ${binding.specifier} was not parsed.`:`Relative target ${binding.specifier} was not found or does not export ${binding.imported}.`});
+      imports.set(binding.local,{target,namespace:binding.namespace?result.unit:undefined,reasonClass:rc,specifier:binding.specifier,callLine:binding.line});
+      if(binding.namespace&&result.unit){const targets=[...result.unit.exports.values()];if(targets.length)for(const value of targets)add({from:`module:${unit.file}`,to:value.id,kind:"imports",source:"tree-sitter",via:"import",callLine:binding.line});else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",callLine:binding.line,reasonClass:"NOT-FOUND",reason:`Module ${binding.specifier} has no resolved exports.`});}
+      else if(target)add({from:`module:${unit.file}`,to:target.id,kind:"imports",source:"tree-sitter",via:"import",callLine:binding.line});
+      else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",callLine:binding.line,reasonClass:rc??"NOT-FOUND",reason:rc==="LIBRARY"?`Bare specifier ${binding.specifier} is a library.`:rc==="NOT-PARSED"?`Relative target ${binding.specifier} was not parsed.`:`Relative target ${binding.specifier} was not found or does not export ${binding.imported}.`});
     }
     const decls=new Map<string,Array<{name:string;symbol?:SymbolRecord;scope:Node|null}>>();
     const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node,exactScope?:Node)=>{let p:Node|null=exactScope??n.parent;let scope:Node|null=exactScope??null;while(p&&!scope){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}p=p.parent;}const a=decls.get(name)??[];a.push({name,symbol,scope});decls.set(name,a);};
