@@ -28,6 +28,8 @@ Array of relation records:
 - `from`, `to`: symbol ids, or the literal `UNRESOLVED` with a `reason` field
 - `kind`: calls | reads | writes | imports
 - `source`: collector name
+- `via` (schema 1.1): optional use path: call | argument | callback | reference | import. A top-level relation uses `module:<file>` as its `from` owner.
+- `reasonClass` (schema 1.1): required when `to` is `UNRESOLVED`; one of `LIBRARY`, `NOT-PARSED`, `NOT-FOUND`, `AMBIGUOUS`, or `UNRESOLVED`. The reason text explains the class.
 
 ### findings.sarif
 SARIF 2.1.0. One result per finding. `ruleId` carries the class and check, for example `BUG-NULL-USE`. `level` is `warning` for POTENTIAL BUG and QUALITY, `error` for an intent FAIL, `note` for INDETERMINATE. Every result carries `locations` with file and line, and a `properties.evidence` string that states the graph facts used.
@@ -44,7 +46,8 @@ One record per run: repo path, run date, tool version, files read count, intent 
 
 ## 3. Graph schema (SQLite)
 
-Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source)`, `relations(from_id, to_id, kind, source)`, `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
+Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source)`, `relations(from_id, to_id, kind, source, via, reason, reason_class)` (schema 1.1), `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
+`schema_info(schema_version)` stores `1.1` for this graph database.
 Indexes: symbols by file; relations by from_id and by to_id.
 The database is a run artifact. It is never edited by hand and never carried between runs.
 

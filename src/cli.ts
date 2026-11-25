@@ -63,7 +63,7 @@ export async function runAudit(options: Options): Promise<string> {
   const filesRead = await listSourceFiles(options.repo);
   const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
   const intent = await parseIntentFiles(options.repo, options.intent);
-  const runDate = new Date().toISOString();
+  const runDate = new Date().toISOString().slice(0, 10);
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
   const extracted = await collectTreeSitter(options.repo, filesRead);
@@ -72,7 +72,7 @@ export async function runAudit(options: Options): Promise<string> {
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
-  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
+  await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.1", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
@@ -102,7 +102,8 @@ export async function runAudit(options: Options): Promise<string> {
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
-  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length };
+  const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);

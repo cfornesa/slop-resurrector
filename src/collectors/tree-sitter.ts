@@ -1,183 +1,152 @@
 import { readFile, stat } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import Parser from "web-tree-sitter";
 
-export type SymbolRecord = {
-  id: string;
-  kind: "function" | "class" | "variable" | "structure";
-  name: string;
-  file: string;
-  startLine: number;
-  endLine: number;
-  signature: string | null;
-  source: string;
-};
-
-export type RelationRecord = {
-  from: string;
-  to: string;
-  kind: "calls" | "reads" | "writes" | "imports";
-  source: string;
-  reason?: string;
-};
-
-type TreeNode = {
-  type: string;
-  text: string;
-  startPosition: { row: number; column: number };
-  endPosition: { row: number };
-  children: TreeNode[];
-  namedChildren: TreeNode[];
-  parent: TreeNode | null;
-};
+export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; source: string };
+export type RelationRecord = { from: string; to: string; kind: "calls" | "reads" | "writes" | "imports"; source: string; via?: "call" | "argument" | "callback" | "reference" | "import"; reason?: string; reasonClass?: "LIBRARY" | "NOT-PARSED" | "NOT-FOUND" | "AMBIGUOUS" | "UNRESOLVED" };
+type Node = { type: string; text: string; startPosition: { row: number; column: number }; endPosition: { row: number }; children: Node[]; namedChildren: Node[]; parent: Node | null; startIndex?: number; endIndex?: number; childForFieldName?: (name: string) => Node | null; descendantsOfType?: (type: string | string[]) => Node[] };
+type ImportBinding = { local: string; imported: string; specifier: string; namespace: boolean; line: number };
+type FileUnit = { file: string; root: Node; nodes: Map<string, SymbolRecord>; symbols: SymbolRecord[]; exports: Map<string, SymbolRecord>; imports: ImportBinding[]; source: string };
 
 const WASM_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../../node_modules/tree-sitter-wasms/out");
 const MAX_SOURCE_BYTES = 128 * 1024;
 const MAX_FILES_PER_RUN = 100;
-const EXTENSIONS: Record<string, string> = {
-  ".js": "tree-sitter-javascript.wasm", ".jsx": "tree-sitter-javascript.wasm", ".mjs": "tree-sitter-javascript.wasm", ".cjs": "tree-sitter-javascript.wasm",
-  ".ts": "tree-sitter-typescript.wasm", ".mts": "tree-sitter-typescript.wasm", ".cts": "tree-sitter-typescript.wasm",
-  ".tsx": "tree-sitter-tsx.wasm", ".py": "tree-sitter-python.wasm"
-};
+const EXTENSIONS: Record<string, string> = { ".js": "tree-sitter-javascript.wasm", ".jsx": "tree-sitter-javascript.wasm", ".mjs": "tree-sitter-javascript.wasm", ".cjs": "tree-sitter-javascript.wasm", ".ts": "tree-sitter-typescript.wasm", ".mts": "tree-sitter-typescript.wasm", ".cts": "tree-sitter-typescript.wasm", ".tsx": "tree-sitter-tsx.wasm", ".py": "tree-sitter-python.wasm" };
+const keyOf = (n: Node): string => `${n.type}:${n.startIndex}:${n.endIndex}`;
+const line = (n: Node): number => n.startPosition.row + 1;
+const field = (n: Node, name: string): Node | null => n.childForFieldName?.(name) ?? null;
+const descendants = (n: Node, types: string[]): Node[] => n.descendantsOfType?.(types) ?? [];
+const idName = (n: Node): string | null => (field(n, "name") ?? field(n, "pattern"))?.text.replace(/^['"]|['"]$/g, "") ?? null;
+const isImport = (n: Node): boolean => ["import_statement", "import_from_statement", "import_declaration", "export_statement"].includes(n.type);
 
-function nodesOfTypes(node: TreeNode, types: string[]): TreeNode[] {
-  const method = (node as unknown as { descendantsOfType: (type: string | string[]) => TreeNode[] }).descendantsOfType;
-  return method.call(node, types);
+function ownerOf(n: Node, nodeSymbols: Map<string, SymbolRecord>, file: string): string {
+  let p: Node | null = n;
+  while (p) { const symbol = nodeSymbols.get(keyOf(p)); if (symbol) return symbol.id; p = p.parent; }
+  return `module:${file}`;
 }
-function firstDescendant(node: TreeNode, test: (current: TreeNode) => boolean): TreeNode | undefined {
-  return nodesOfTypes(node, ["formal_parameters", "parameters", "typed_parameter"]).find(test);
+function exported(n: Node): boolean {
+  let p = n.parent;
+  while (p) { if (p.type === "export_statement") return true; if (["class_declaration", "class_definition", "program", "module"].includes(p.type)) break; p = p.parent; }
+  return false;
 }
-
-function line(node: TreeNode): number { return node.startPosition.row + 1; }
-function column(node: TreeNode): number { return node.startPosition.column; }
-function endLine(node: TreeNode): number { return node.endPosition.row + 1; }
-function nodeName(node: TreeNode): string | null {
-  const field = (node as unknown as { childForFieldName?: (name: string) => TreeNode | null }).childForFieldName;
-  const found = field?.call(node, "name") ?? field?.call(node, "pattern");
-  return found?.text.replace(/^['"]|['"]$/g, "") ?? null;
-}
-function nodeField(node: TreeNode, name: string): TreeNode | null {
-  const field = (node as unknown as { childForFieldName?: (name: string) => TreeNode | null }).childForFieldName;
-  return field?.call(node, name) ?? null;
-}
-function nodeKey(node: TreeNode): string {
-  const indexed = node as unknown as { startIndex?: number; endIndex?: number };
-  return `${node.type}:${indexed.startIndex}:${indexed.endIndex}`;
-}
-function parentSymbol(node: TreeNode, symbolsByNode: Map<string, SymbolRecord>): SymbolRecord | undefined {
-  let current: TreeNode | null = node;
-  while (current) {
-    const symbol = symbolsByNode.get(nodeKey(current));
-    if (symbol) return symbol;
-    current = current.parent;
+function parseImports(root: Node): ImportBinding[] {
+  const result: ImportBinding[] = [];
+  for (const n of descendants(root, ["import_statement", "import_from_statement", "import_declaration"])) {
+    const text = n.text;
+    const spec = text.match(/from\s*["']([^"']+)["']/)?.[1] ?? text.match(/import\s*["']([^"']+)["']/)?.[1] ?? text.match(/^\s*from\s+([.\w]+)\s+import/)?.[1] ?? text.match(/^\s*import\s+([.\w]+)/)?.[1];
+    if (!spec) continue;
+    if (n.type === "import_from_statement") {
+      const names=text.match(/^\s*from\s+[.\w]+\s+import\s+(.+)$/s)?.[1];
+      for(const part of names?.replace(/[{}()]/g,"").split(",")??[]){const bits=part.trim().split(/\s+as\s+/);if(bits[0]&&bits[0]!=="*")result.push({local:bits[1]??bits[0],imported:bits[0],specifier:spec,namespace:false,line:line(n)});}
+      continue;
+    }
+    if (text.startsWith("import ") && !text.startsWith("import(")) {
+      const clause = text.match(/^\s*import\s+(.+?)\s+from\s*["']/s)?.[1];
+      if (clause) {
+        const namespace = clause.match(/\*\s+as\s+(\w+)/); if (namespace) result.push({ local: namespace[1]!, imported: "*", specifier: spec, namespace: true, line: line(n) });
+        const def = clause.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:,|$)/); if (def && def[1] !== "type") result.push({ local: def[1]!, imported: "default", specifier: spec, namespace: false, line: line(n) });
+        const braces = clause.match(/\{([^}]*)\}/)?.[1];
+        for (const part of braces?.split(",") ?? []) { const bits = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/); if (bits[0]) result.push({ local: bits[1] ?? bits[0], imported: bits[0], specifier: spec, namespace: false, line: line(n) }); }
+      }
+    } else {
+      const names = text.match(/\bimport\s+(.+?)\s+from/s)?.[1];
+      for (const part of names?.replace(/[{}()]/g, "").split(",") ?? []) { const bits = part.trim().split(/\s+as\s+/); if (bits[0] && bits[0] !== "*" && bits[0] !== "import") result.push({ local: bits[1] ?? bits[0], imported: bits[0], specifier: spec, namespace: false, line: line(n) }); }
+    }
   }
-  return undefined;
+  return result;
 }
 
 export async function collectTreeSitter(repo: string, files: string[]): Promise<{ symbols: SymbolRecord[]; relations: RelationRecord[]; filesParsed: number; errors: string[] }> {
-  await Parser.init();
-  const parser = new Parser();
-  const languages = new Map<string, Awaited<ReturnType<typeof Parser.Language.load>>>();
-  const symbols: SymbolRecord[] = [];
-  const relations: RelationRecord[] = [];
-  const relationKeys = new Set<string>();
-  const addRelation = (relation: RelationRecord): void => {
-    const key = `${relation.from}\0${relation.to}\0${relation.kind}\0${relation.source}\0${relation.reason ?? ""}`;
-    if (relationKeys.has(key)) return;
-    relationKeys.add(key);
-    relations.push(relation);
-  };
-  const errors: string[] = [];
-  let filesParsed = 0;
-
-  const parsePriority = (file: string): number => {
-    const parts = file.split("/");
-    if (parts.some((part) => ["migration-data", "vendor", "dist", "build", "coverage", ".next"].includes(part) || part.startsWith(".phase"))) return 2;
-    return ["src", "apps", "packages"].includes(parts[0] ?? "") ? 0 : 1;
-  };
-  const orderedFiles = files.slice().sort((a, b) => parsePriority(a) - parsePriority(b) || a.localeCompare(b));
-  for (const file of orderedFiles.slice(MAX_FILES_PER_RUN)) errors.push(`${file}: This file is beyond the ${MAX_FILES_PER_RUN}-file parser limit. It was not parsed.`);
-
-  for (const file of orderedFiles.slice(0, MAX_FILES_PER_RUN)) {
-    const wasm = EXTENSIONS[extname(file).toLowerCase()];
-    if (!wasm) continue;
+  await Parser.init(); const parser = new Parser(); const languages = new Map<string, Awaited<ReturnType<typeof Parser.Language.load>>>();
+  const errors: string[] = []; const ordered = [...files].sort((a, b) => a.localeCompare(b)); const parseOrder = ordered.slice().sort((a,b) => priority(a)-priority(b) || a.localeCompare(b));
+  function priority(file: string): number { const parts=file.split("/"); if(parts.some(p=>["migration-data","vendor","dist","build","coverage",".next"].includes(p)||p.startsWith(".phase"))) return 2; return ["src","apps","packages"].includes(parts[0]??"")?0:1; }
+  const skipped = new Set(parseOrder.slice(MAX_FILES_PER_RUN)); for (const f of skipped) errors.push(`${f}: This file is beyond the ${MAX_FILES_PER_RUN}-file parser limit. It was not parsed.`);
+  const units: FileUnit[] = []; const ids = new Set<string>(); let filesParsed = 0;
+  // Pass one: parse every selected file and keep its declarations and module tables.
+  for (const file of parseOrder.slice(0, MAX_FILES_PER_RUN)) {
+    const wasm = EXTENSIONS[extname(file).toLowerCase()]; if (!wasm) continue;
     try {
-      const sourcePath = join(repo, file);
-      if ((await stat(sourcePath)).size > MAX_SOURCE_BYTES) {
-        errors.push(`${file}: This source file is larger than 128 KiB. It was not parsed.`);
-        continue;
+      const path = join(repo,file); if ((await stat(path)).size > MAX_SOURCE_BYTES) { errors.push(`${file}: This source file is larger than 128 KiB. It was not parsed.`); skipped.add(file); continue; }
+      let lang=languages.get(wasm); if(!lang){lang=await Parser.Language.load(join(WASM_DIR,wasm));languages.set(wasm,lang);} parser.setLanguage(lang);
+      const source=await readFile(path,"utf8"); const tree=parser.parse(source); if(!tree) throw new Error("Parser returned no syntax tree.");
+      const root=tree.rootNode as unknown as Node; const nodeSymbols=new Map<string,SymbolRecord>(); const symbols:SymbolRecord[]=[]; const exports=new Map<string,SymbolRecord>();
+      const types=["function_declaration","generator_function_declaration","function_definition","method_definition","class_declaration","class_definition","interface_declaration","type_alias_declaration","enum_declaration","struct_item","variable_declarator","assignment","arrow_function","function_expression"];
+      for(const n of descendants(root,types)){
+        let kind:SymbolRecord["kind"]|undefined; let name=idName(n);
+        if(["function_declaration","generator_function_declaration","function_definition","method_definition"].includes(n.type))kind="function";
+        else if(["class_declaration","class_definition"].includes(n.type))kind="class";
+        else if(["interface_declaration","type_alias_declaration","enum_declaration","struct_item"].includes(n.type))kind="structure";
+        else if(n.type==="variable_declarator"||n.type==="assignment"){const value=field(n,"value");kind=n.type==="variable_declarator"&&value&&["arrow_function","function_expression"].includes(value.type)?"function":"variable";if(n.type==="assignment")name=n.children[0]?.text??name;}
+        else if(["arrow_function","function_expression"].includes(n.type)){if(n.parent?.type==="variable_declarator")continue;kind="function";name=name??`anonymous-${line(n)}-${n.startPosition.column+1}`;}
+        if(!kind||!name)continue;
+        const fn=n.type==="variable_declarator"?field(n,"value"):n; const params=fn?descendants(fn,["formal_parameters","parameters"])[0]:undefined;
+        const symbol:SymbolRecord={id:`${file}:${line(n)}:${n.startPosition.column}:${name}`,kind,name,file,startLine:line(n),endLine:n.endPosition.row+1,signature:kind==="function"?params?.text??null:null,source:"tree-sitter"};
+        if(ids.has(symbol.id)) { errors.push(`${file}:${line(n)}: Duplicate symbol id ${symbol.id}.`); continue; } ids.add(symbol.id); symbols.push(symbol); nodeSymbols.set(keyOf(n),symbol);
+        if(exported(n))exports.set(name,symbol);
       }
-      const languagePath = join(WASM_DIR, wasm);
-      let language = languages.get(wasm);
-      if (!language) { language = await Parser.Language.load(languagePath); languages.set(wasm, language); }
-      parser.setLanguage(language);
-      const source = await readFile(sourcePath, "utf8");
-      const tree = parser.parse(source);
-      if (!tree) throw new Error("Parser returned no syntax tree.");
-      filesParsed += 1;
-      const root = tree.rootNode as unknown as TreeNode;
-      const symbolsByNode = new Map<string, SymbolRecord>();
-      const local: SymbolRecord[] = [];
-      for (const node of nodesOfTypes(root, ["function_declaration", "generator_function_declaration", "function_definition", "method_definition", "class_declaration", "class_definition", "interface_declaration", "type_alias_declaration", "enum_declaration", "struct_item", "variable_declarator", "assignment", "arrow_function", "function_expression"])) {
-        const type = node.type;
-        let kind: SymbolRecord["kind"] | undefined;
-        let name = nodeName(node);
-        if (["function_declaration", "generator_function_declaration", "function_definition", "method_definition"].includes(type)) kind = "function";
-        else if (["class_declaration", "class_definition"].includes(type)) kind = "class";
-        else if (["interface_declaration", "type_alias_declaration", "enum_declaration", "struct_item"].includes(type)) kind = "structure";
-        else if (type === "variable_declarator" || type === "assignment") {
-          const value = nodeField(node, "value");
-          kind = type === "variable_declarator" && value && ["arrow_function", "function_expression"].includes(value.type) ? "function" : "variable";
-          if (type === "assignment") name = node.children[0]?.text ?? name;
-        }
-        else if (["arrow_function", "function_expression"].includes(type)) {
-          if (node.parent?.type === "variable_declarator") continue;
-          kind = "function";
-          name = name ?? `anonymous-${line(node)}-${(node as unknown as { startPosition: { column: number } }).startPosition.column + 1}`;
-        }
-        if (!kind || !name) continue;
-        const functionNode = type === "variable_declarator" ? nodeField(node, "value") : node;
-        const signature = kind === "function" ? firstDescendant(functionNode ?? node, (child) => /parameters|formal_parameters/.test(child.type))?.text ?? null : null;
-        const record: SymbolRecord = { id: `${file}:${line(node)}:${column(node)}:${name}`, kind, name, file, startLine: line(node), endLine: endLine(node), signature, source: "tree-sitter" };
-        symbols.push(record);
-        local.push(record);
-        symbolsByNode.set(nodeKey(node), record);
-      }
-
-      const definitions = new Map<string, SymbolRecord[]>();
-      for (const symbol of local) {
-        const values = definitions.get(symbol.name) ?? [];
-        values.push(symbol);
-        definitions.set(symbol.name, values);
-      }
-      for (const node of nodesOfTypes(root, ["call_expression", "call", "import_statement", "import_from_statement", "import_declaration", "identifier"])) {
-        const owner = parentSymbol(node.parent ?? node, symbolsByNode);
-        if (node.type === "call_expression" || node.type === "call") {
-          const callee = node.children[0]?.text.replace(/\(.*$/s, "");
-          if (callee && owner) {
-            const candidates = definitions.get(callee) ?? [];
-            addRelation(candidates.length === 1
-              ? { from: owner.id, to: candidates[0]!.id, kind: "calls", source: "tree-sitter" }
-              : { from: owner.id, to: "UNRESOLVED", kind: "calls", source: "tree-sitter", reason: candidates.length ? "The call name has more than one possible target." : `No definition for ${callee} exists in this file.` });
-          }
-        }
-        if (["import_statement", "import_from_statement", "import_declaration"].includes(node.type) && owner) {
-          addRelation({ from: owner.id, to: "UNRESOLVED", kind: "imports", source: "tree-sitter", reason: "The imported module is not resolved by the local extractor." });
-        }
-        if (node.type === "identifier" && owner && !/function|class|method|call/.test(node.parent?.type ?? "")) {
-          const name = node.text;
-          const candidates = definitions.get(name) ?? [];
-          const declaration = node.parent?.type === "variable_declarator" || node.parent?.type === "assignment";
-          if (!declaration && candidates.length === 1 && candidates[0]!.kind === "variable") {
-            addRelation({ from: owner.id, to: candidates[0]!.id, kind: "reads", source: "tree-sitter" });
-          }
-        }
-      }
-      tree.delete();
-    } catch (error) {
-      errors.push(`${file}: ${error instanceof Error ? error.message : "The parser failed."}`);
+      // Python module-level definitions are public exports by convention.
+      if(extname(file)===".py") for(const s of symbols){let p=descendants(root,["function_definition","class_definition"]).find(n=>nodeSymbols.get(keyOf(n))===s);if(p?.parent?.type==="module")exports.set(s.name,s);}
+      // Export lists bind local names to public names. A default export uses the public name "default".
+      for(const n of descendants(root,["export_statement"])){const text=n.text;const list=text.match(/\{([^}]*)\}/)?.[1];if(list&&!/\bfrom\s*["']/.test(text)){for(const part of list.split(",")){const bits=part.trim().replace(/^type\s+/,"").split(/\s+as\s+/);const local=bits[0];const pub=bits[1]??bits[0];const target=symbols.find(s=>s.name===local);if(target&&pub)exports.set(pub,target);}}if(/^\s*export\s+default\s+/.test(text)){const name=(text.match(/(?:function|class)\s+([\w$]+)/)?.[1]??text.match(/^\s*export\s+default\s+([\w$]+)/)?.[1]);const target=symbols.find(s=>s.name===name);if(target)exports.set("default",target);}}
+      units.push({file,root,nodes:nodeSymbols,symbols,exports,imports:parseImports(root),source}); filesParsed++;
+    } catch(e){errors.push(`${file}: ${e instanceof Error?e.message:"The parser failed."}`);skipped.add(file);}
+  }
+  // Pass two: resolve only against complete pass-one tables.
+  const byFile=new Map(units.map(u=>[u.file,u])); const allSymbols=units.flatMap(u=>u.symbols); const relations:RelationRecord[]=[]; const relationKeys=new Set<string>();
+  const add=(r:RelationRecord)=>{const k=[r.from,r.to,r.kind,r.via??"",r.reasonClass??"",r.reason??""].join("\0");if(!relationKeys.has(k)){relationKeys.add(k);relations.push(r);}};
+  const specTarget=(from:string,spec:string):{unit?:FileUnit;status:"FOUND"|"NOT-PARSED"|"NOT-FOUND"|"LIBRARY"}=>{
+    const python=extname(from)===".py";const isRelative=spec.startsWith(".");
+    if(!isRelative&&!python)return {status:"LIBRARY"};
+    let base:string;
+    if(python&&isRelative){const dots=spec.match(/^\.+/)?.[0].length??1;let dir=dirname(join(repo,from));for(let i=1;i<dots;i++)dir=dirname(dir);const tail=spec.slice(dots).replace(/\./g,"/");base=resolve(dir,tail);}
+    else if(python){base=resolve(repo,spec.replace(/\./g,"/"));}
+    else base=resolve(dirname(join(repo,from)),spec);
+    const rel=(p:string)=>p.slice(repo.length+1).split(sep).join("/");
+    const candidates=[base,base.replace(/\.js$/,".ts"),base.replace(/\.js$/,".tsx"),base+".ts",base+".tsx",base+".js",base+".jsx",base+".mjs",join(base,"index.ts"),join(base,"index.tsx"),join(base,"index.js"),base+".py",join(base,"__init__.py")].map(rel);
+    const unit=candidates.map(c=>byFile.get(c)).find(Boolean); if(unit)return {unit,status:"FOUND"};
+    return {status:candidates.some(c=>skipped.has(c))?"NOT-PARSED":"NOT-FOUND"};
+  };
+  const exportedTarget=(u:FileUnit,name:string,seen=new Set<string>()):SymbolRecord|undefined=>{const k=`${u.file}:${name}`;if(seen.has(k))return;seen.add(k);const direct=u.exports.get(name);if(direct)return direct;for(const n of descendants(u.root,["export_statement"])){const m=n.text.match(/\{([^}]*)\}\s*from\s*["']([^"']+)["']/);if(!m)continue;for(const item of m[1]!.split(",")){const bits=item.trim().split(/\s+as\s+/);if((bits[1]??bits[0])===name){const target=specTarget(u.file,m[2]!);if(target.unit)return exportedTarget(target.unit,bits[0]!,seen);}}}return;};
+  for(const unit of units){
+    const imports=new Map<string,{target?:SymbolRecord;namespace?:FileUnit;reasonClass?:RelationRecord["reasonClass"];specifier:string}>();
+    for(const binding of unit.imports){const result=specTarget(unit.file,binding.specifier);let target=result.unit?exportedTarget(result.unit,binding.imported):undefined;const rc=result.status==="LIBRARY"?"LIBRARY":result.status==="NOT-PARSED"?"NOT-PARSED":result.status==="NOT-FOUND"?"NOT-FOUND":target?undefined:"NOT-FOUND";
+      imports.set(binding.local,{target,namespace:binding.namespace?result.unit:undefined,reasonClass:rc,specifier:binding.specifier});
+      if(binding.namespace&&result.unit){const targets=[...result.unit.exports.values()];if(targets.length)for(const value of targets)add({from:`module:${unit.file}`,to:value.id,kind:"imports",source:"tree-sitter",via:"import"});else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",reasonClass:"NOT-FOUND",reason:`Module ${binding.specifier} has no resolved exports.`});}
+      else if(target)add({from:`module:${unit.file}`,to:target.id,kind:"imports",source:"tree-sitter",via:"import"});
+      else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",reasonClass:rc??"NOT-FOUND",reason:rc==="LIBRARY"?`Bare specifier ${binding.specifier} is a library.`:rc==="NOT-PARSED"?`Relative target ${binding.specifier} was not parsed.`:`Relative target ${binding.specifier} was not found or does not export ${binding.imported}.`});
+    }
+    const decls=new Map<string,Array<{name:string;symbol?:SymbolRecord;scope:Node|null}>>();
+    const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node)=>{let p:Node|null=n.parent;let scope:Node|null=null;while(p){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}p=p.parent;}const a=decls.get(name)??[];a.push({name,symbol,scope});decls.set(name,a);};
+    for(const s of unit.symbols){const n=[...unit.nodes].find(([,v])=>v===s)?.[0];const node=descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","class_declaration","class_definition","interface_declaration","type_alias_declaration","enum_declaration","struct_item","variable_declarator","assignment","arrow_function","function_expression"]).find(x=>keyOf(x)===n);if(node&&node.type!=="method_definition")addDecl(s.name,s,node);}
+    // Parameters shadow module and outer names in their function scope.
+    for(const fn of descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","arrow_function","function_expression"])) { const params=field(fn,"parameters")??descendants(fn,["formal_parameters","parameters"])[0];if(params)for(const p of descendants(params,["identifier","typed_parameter","default_parameter","typed_default_parameter"])) {const name=p.type==="identifier"?p.text:idName(p)??p.children[0]?.text;if(name)addDecl(name,undefined,fn);} }
+    const scopeChain=(n:Node):Array<Node|null>=>{const a:Array<Node|null>=[];let p:Node|null=n;while(p){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","class_declaration","class_definition","program","module"].includes(p.type))a.push(p);p=p.parent;}return a;};
+    const resolveName=(name:string,n:Node):{symbol?:SymbolRecord;imp?:typeof imports extends Map<string,infer V>?V:never;ambiguous?:boolean}=>{for(const scope of scopeChain(n)){const found=(decls.get(name)??[]).filter(d=>d.scope===scope);if(found.length){if(found.length>1)return {ambiguous:true};return {symbol:found[0]!.symbol};}}const imp=imports.get(name);return imp?{imp}:{};};
+    for(const n of descendants(unit.root,["call_expression","call"])){
+      const callee=field(n,"function")??n.children[0];if(!callee)continue;const owner=ownerOf(n,unit.nodes,unit.file);let target:SymbolRecord|undefined;let unresolved:RelationRecord|undefined;
+      if(callee.type==="identifier"){const got=resolveName(callee.text,n);if(got.ambiguous)unresolved={from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."};else if(got.imp){target=got.imp.target;if(!target)unresolved={from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:got.imp.reasonClass??"NOT-FOUND",reason:`The imported call target ${callee.text} is not resolved.`};}else target=got.symbol;
+      } else if(["member_expression","attribute"].includes(callee.type)){const obj=field(callee,"object")??callee.children[0];const prop=field(callee,"property")??callee.children.at(-1);const method=prop?.text;const receiver=obj?.text??"";
+        if(receiver==="this"||receiver==="super"){const cls=scopeChain(n).find(s=>s?.type==="class_declaration"||s?.type==="class_definition");const m=cls?descendants(cls,["method_definition","function_definition"]).filter(x=>idName(x)===method):[];if(m.length===1)target=unit.nodes.get(keyOf(m[0]!));else unresolved={from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:"NOT-FOUND",reason:`No unique method ${method} exists in the enclosing class.`};}
+        else {const got=resolveName(receiver,n);if(got.imp?.namespace&&method)target=exportedTarget(got.imp.namespace,method);if(!target)unresolved={from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:"UNRESOLVED",reason:"receiver type is not known"};}
+      } else unresolved={from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:"UNRESOLVED",reason:`The call form ${callee.type} is not resolved.`};
+      if(target)add({from:owner,to:target.id,kind:"calls",source:"tree-sitter",via:"call"});else add(unresolved??{from:owner,to:"UNRESOLVED",kind:"calls",source:"tree-sitter",via:"call",reasonClass:"NOT-FOUND",reason:`No target for ${callee.text} was found in scope.`});
+      const args=field(n,"arguments")??descendants(n,["arguments","argument_list"])[0];
+      if(args)for(const callback of descendants(args,["arrow_function","function_expression"])) {const symbol=unit.nodes.get(keyOf(callback));if(symbol)add({from:owner,to:symbol.id,kind:"reads",source:"tree-sitter",via:"callback"});}
+    }
+    // Record resolved identifier uses. Declarations and import specifier text are not uses.
+    for(const n of descendants(unit.root,["identifier"])){
+      if(isImport(n.parent??n)||["function_declaration","function_definition","class_declaration","class_definition","method_definition","variable_declarator","formal_parameters","parameters"].includes(n.parent?.type??""))continue;
+      const got=resolveName(n.text,n);if(got.ambiguous){add({from:ownerOf(n,unit.nodes,unit.file),to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."});continue;}if(!got.symbol)continue;
+      const owner=ownerOf(n,unit.nodes,unit.file);const parent=n.parent;let via:RelationRecord["via"]="reference";
+      if(parent?.type==="call_expression"||parent?.type==="call")via="call";
+      else if(parent&&["arguments","argument_list"].includes(parent.type))via=got.symbol.kind==="function"?"callback":"argument";
+      else if(parent&&["array","array_expression","array_literal"].includes(parent.type))via="callback";
+      add({from:owner,to:got.symbol.id,kind:"reads",source:"tree-sitter",via});
     }
   }
   parser.delete();
-  return { symbols, relations, filesParsed, errors };
+  const symbols = allSymbols;
+  symbols.sort((a,b)=>a.file.localeCompare(b.file)||a.startLine-b.startLine||a.id.localeCompare(b.id));
+  relations.sort((a,b)=>a.from.localeCompare(b.from)||a.kind.localeCompare(b.kind)||a.to.localeCompare(b.to)||(a.via??"").localeCompare(b.via??"")||(a.reasonClass??"").localeCompare(b.reasonClass??""));
+  return {symbols,relations,filesParsed,errors};
 }
