@@ -14,11 +14,12 @@ export type VerificationFinding = {
   sourceLines: Quote[];
 };
 type RunInfo = { repoName: string; repoPath: string };
+export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string };
 
 const classes = ["QUALITY", "POTENTIAL BUG", "INTENT GAP"] as const;
 const safe = (value: string): string => value.replaceAll("\n", " ").replaceAll("\r", " ");
 
-export async function writeVerificationFile(output: string, sample: VerificationFinding[], runFolders: string[]): Promise<void> {
+export async function writeVerificationFile(output: string, sample: VerificationFinding[], runFolders: string[], drawReport: DrawReport): Promise<void> {
   const runs = await Promise.all(runFolders.map(async (folder) => {
     const run = JSON.parse(await readFile(join(folder, "run.json"), "utf8")) as RunInfo;
     return { folder, repoName: run.repoName, repoPath: run.repoPath };
@@ -52,14 +53,27 @@ export async function writeVerificationFile(output: string, sample: Verification
       "  - Evidence:"
     ].join("\n");
   }).join("\n\n");
-  await writeFile(join(output, "verification-sample.md"), `${instructions}\n\n## Items\n\n${blocks}\n`);
+  const classLines = ["QUALITY: <correct> of 20 (<percent>)", "INDETERMINATE findings of the tool: <count>; marked correct: <count>", "POTENTIAL BUG: <correct> of 10 (<percent>)", "INTENT GAP: <correct> of 10 (<percent>)", "Overall: <correct> of 40 (<percent>)"].join("\n");
+  await writeFile(join(output, "verification-sample.md"), `${instructions}\n\n## Hand check totals\n\n${classLines}\n\n## Items\n\n${blocks}\n`);
   const counts = Object.fromEntries(classes.map((kind) => [kind, sample.filter((item) => item.class === kind).length]));
   const draw = [
     "# Verification sample draw record", "",
     `Per-class counts: QUALITY ${counts.QUALITY}; POTENTIAL BUG ${counts["POTENTIAL BUG"]}; INTENT GAP ${counts["INTENT GAP"]}.`,
+    `QUALITY: <correct> of ${counts.QUALITY} (<percent>)`,
+    "INDETERMINATE findings of the tool: <count>; marked correct: <count>",
+    `POTENTIAL BUG: <correct> of ${counts["POTENTIAL BUG"]} (<percent>)`,
+    `INTENT GAP: <correct> of ${counts["INTENT GAP"]} (<percent>)`,
+    `Overall: <correct> of ${sample.length} (<percent>)`,
     `Subjects: ${subjects.map((run) => `${run.repoName} (${run.repoPath})`).join(", ")}.`,
-    "Ordering rule: sort subjects by repo name, then findings by finding ID within class. Select findings round-robin across subjects until each class has 10. Keep the selected items in class order: QUALITY, POTENTIAL BUG, INTENT GAP.",
-    "No random seed is used."
+    "QUALITY strata (drawn / population / shortfall moved):",
+    ...drawReport.strata.map((stratum) => `- ${stratum.name}: ${stratum.count} / ${stratum.population} / ${stratum.moved}`),
+    "QUALITY shape groups (selected / minimum / population / shortfall):",
+    ...drawReport.shapes.map((shape) => shape.minimum === null
+      ? `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / quota does not apply / ${shape.population} / 0`
+      : `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / ${shape.minimum} / ${shape.population} / ${shape.shortfall}${shape.shortfall ? `; shortfall because population is ${shape.population}` : ""}`),
+    drawReport.transfer,
+    `Rank rule: ${drawReport.rule}`,
+    "Findings stay in class order: QUALITY, POTENTIAL BUG, INTENT GAP."
   ].join("\n");
   await writeFile(join(output, "verification-sample-draw.md"), `${draw}\n`);
 }
