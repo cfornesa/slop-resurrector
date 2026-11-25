@@ -8,11 +8,13 @@
     "node": ">=20"
   },
   "bin": {
-    "slopres": "dist/cli.js"
+    "slopres": "dist/cli.js",
+    "slopres-mcp": "dist/mcp.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "slopres": "node dist/cli.js"
+    "slopres": "node dist/cli.js",
+    "mcp": "node dist/mcp.js"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
@@ -20,8 +22,10 @@
     "typescript": "^5.7.2"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^13.2.0",
     "tree-sitter-wasms": "^0.1.13",
-    "web-tree-sitter": "0.20.8"
+    "web-tree-sitter": "0.20.8",
+    "zod": "^4.6.7"
   }
 }
