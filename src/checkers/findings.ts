@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
+import { readNullUseGuard } from "./guards.js";
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } };
 type Result = { ruleId: string; level: "warning" | "error" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
@@ -82,10 +83,19 @@ export async function createFindings(repo: string, output: string, files: string
       if (declaration) nullable.set(declaration[1]!, symbol.startLine + index);
     });
     for (const [name, declarationLine] of nullable) {
-      const useIndex = body.findIndex((text, index) => index + symbol.startLine > declarationLine && new RegExp(`\\b${name}\\s*(?:\\.|\\()`).test(text));
-      if (useIndex >= 0 && !new RegExp(`if\\s*\\(\\s*${name}\\s*(?:!=|!==|&&|\\))`).test(body.slice(0, useIndex + 1).join("\n"))) {
+      const useSites = body.flatMap((text, index) => {
+        if (index + symbol.startLine <= declarationLine) return [];
+        const matcher = new RegExp(`\\b${name}\\s*(?:\\.|\\()`, "g");
+        return [...text.matchAll(matcher)].map((match) => ({ index, column: match.index ?? 0 }));
+      });
+      for (const { index: useIndex, column } of useSites) {
         const useLine = symbol.startLine + useIndex;
-        results.push(result("BUG-NULL-USE", `POTENTIAL: ${name} can be null or undefined before this use.`, [location(symbol.file, declarationLine), location(symbol.file, useLine)], { verdict: "POTENTIAL", evidence: `The declaration at ${symbol.file}:${declarationLine} includes null or undefined. The property or call use is at ${symbol.file}:${useLine}. Pattern: patterns/BUG-NULL-USE.md.` }));
+        const parsed = await readNullUseGuard(symbol.file, sourceLines.get(symbol.file)?.join("\n") ?? "", symbol.startLine, declarationLine, useLine, name, column);
+        if (parsed.indeterminate) {
+          results.push(result("BUG-NULL-USE", `INDETERMINATE: ${name} use was not checked because ${parsed.indeterminate}.`, [location(symbol.file, declarationLine), location(symbol.file, useLine)], { verdict: "INDETERMINATE", class: "INDETERMINATE", evidence: `Declaration line ${declarationLine}; use line ${useLine}. Guard set read: truthiness, non-null comparisons, typeof checks, instanceof checks, true branches, ternaries, && right sides, while and for bodies, earlier exiting statements, optional chaining, ?? left sides, and non-null assignments in the same block. ${parsed.indeterminate}. Pattern: patterns/BUG-NULL-USE.md.` }));
+        } else if (!parsed.guarded) {
+          results.push(result("BUG-NULL-USE", `POTENTIAL: ${name} can be null or undefined before this use.`, [location(symbol.file, declarationLine), location(symbol.file, useLine)], { verdict: "POTENTIAL", evidence: `The declaration is at ${symbol.file}:${declarationLine}. The use is at ${symbol.file}:${useLine}. The guard set read: truthiness, non-null comparisons, typeof checks, instanceof checks, true branches, ternaries, && right sides, while and for bodies, earlier exiting statements, optional chaining, ?? left sides, and non-null assignments in the same block. No guard in this set covers the path to the use. Pattern: patterns/BUG-NULL-USE.md.` }));
+        }
       }
     }
 
