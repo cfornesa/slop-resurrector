@@ -41,7 +41,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-INT-04: For each checkable statement, the tool shall record a verdict of PASS, FAIL, or INDETERMINATE, with the evidence for the verdict.
 - FR-INT-05: For UNCHECKABLE statements, the verdict shall be INDETERMINATE, with the reason stated. The tool shall not invent a check.
 - FR-INT-06: A METRIC statement shall be judged only against stored measured data with a stated date range. If no data exists, the verdict shall be INDETERMINATE. Example form: page load under 3 seconds on at least 95% of pages; the verdict compares the measured share against 0.95 and shows both numbers.
-- FR-INT-07: Intent gap findings must be human-readable, interpretable and directly actionable. 
+- FR-INT-07: Each finding in the report, in every class (quality, potential bug, intent gap, and spaghetti code), shall carry a layered explanation, in this order. One: what was found, in plain English. Two: what the named concept means, in one or two plain sentences, with no assumed knowledge, and every technical term defined at its first use in the report. Three: why it matters, stated as the concrete harm or cost if the problem is left. Four: the smallest fix, or the smallest next step a reader can take. A reader who knows none of the code terms shall be able to state, after reading, what the problem is and what happens if it stays.
 
 ### Pseudocode
 - FR-PSE-01: The tool shall render each extracted function as Level 1 pseudocode in ASD-STE100 Simplified Technical English: short sentences, one action per sentence, simple words, no idioms.
