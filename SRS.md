@@ -40,17 +40,21 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-INT-04: For each checkable statement, the tool shall record a verdict of PASS, FAIL, or INDETERMINATE, with the evidence for the verdict.
 - FR-INT-05: For UNCHECKABLE statements, the verdict shall be INDETERMINATE, with the reason stated. The tool shall not invent a check.
 - FR-INT-06: A METRIC statement shall be judged only against stored measured data with a stated date range. If no data exists, the verdict shall be INDETERMINATE. Example form: page load under 3 seconds on at least 95% of pages; the verdict compares the measured share against 0.95 and shows both numbers.
+- FR-INT-07: Intent gap findings must be human-readable, interpretable and directly actionable. 
 
 ### Pseudocode
 - FR-PSE-01: The tool shall render each extracted function as Level 1 pseudocode in ASD-STE100 Simplified Technical English: short sentences, one action per sentence, simple words, no idioms.
 - FR-PSE-02: Each Level 1 pseudocode line shall carry the file and line anchor of the code span it renders.
 - FR-PSE-03: Names and numbers in pseudocode shall match the code exactly. No paraphrase may change a name, a number, or a condition.
 - FR-PSE-04: Code constructs the renderer cannot translate shall be marked NOT RESOLVED in place. They shall not be smoothed over.
+- FR-PSE-05: Pseudocode must be interpretable enough to be able to be easily translated into any language, rather than just the language specifically used for a line or block of code.
 
 ### Report
 - FR-REP-01: The tool shall write one static HTML report per run, with no build step and no server required to read it.
 - FR-REP-02: The report shall contain four sections in this order: the gap table (one row per intent statement), quality findings, potential bug findings, and pseudocode.
 - FR-REP-03: The report shall state, on its first screen: the repo name, the run date, the files read, the intent files used, and the counts of PASS, FAIL, and INDETERMINATE verdicts.
+- FR-REP-04 (coverage at 95% accuracy, 2.5% margin of error). coverage figures are computed counts, shown with their raw numbers; any figure that does come from a sample, such as the hand check, shows its sample size and its counts.
+- FR-REP-05: INDETERMINATE counts as not passed in every summary number, and counts as uncovered in coverage. It keeps its own category in every table. FAIL stays reserved for a proven violation.
 
 ### Meta prompts (output only)
 - FR-META-01: The tool shall write repair meta prompts as text files, tailored per agent tool (Codex, Claude Code, OpenCode Go, Mistral Vibe) from templates.
@@ -61,6 +65,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-IF-01: The tool shall run as a CLI: one command takes a repo path and an intent file list and produces a run folder.
 - FR-IF-02: The tool shall expose the same run through an MCP server with tools for: run audit, list findings, get pseudocode for one function, get the gap table.
 - FR-IF-03: Each run shall write its results as versioned JSON contracts (symbol graph, findings in SARIF, run results) in the run folder.
+- FR-IF-04 (user-friendly shell, end of each sprint). the CLI runs in the standard macOS and Linux shells, zsh and bash, with no GUI dependency; and at the close of each filed issue, the CLI still runs end to end.
 
 ## 4. Non-functional requirements
 
