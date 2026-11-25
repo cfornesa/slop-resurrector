@@ -14,7 +14,7 @@ export type VerificationFinding = {
   sourceLines: Quote[];
 };
 type RunInfo = { repoName: string; repoPath: string };
-export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; rule: string };
+export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; rule: string; transfer: string };
 
 const classes = ["QUALITY", "POTENTIAL BUG", "INTENT GAP"] as const;
 const safe = (value: string): string => value.replaceAll("\n", " ").replaceAll("\r", " ");
@@ -67,7 +67,7 @@ export async function writeVerificationFile(output: string, sample: Verification
     `Subjects: ${subjects.map((run) => `${run.repoName} (${run.repoPath})`).join(", ")}.`,
     "QUALITY strata (drawn / population / shortfall moved):",
     ...drawReport.strata.map((stratum) => `- ${stratum.name}: ${stratum.count} / ${stratum.population} / ${stratum.moved}`),
-    "Shortfalls move to the largest QUALITY stratum by population.",
+    drawReport.transfer,
     `Rank rule: ${drawReport.rule}`,
     "Findings stay in class order: QUALITY, POTENTIAL BUG, INTENT GAP."
   ].join("\n");
