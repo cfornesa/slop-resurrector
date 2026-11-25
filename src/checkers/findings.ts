@@ -1,0 +1,105 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
+
+type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } };
+type Result = { ruleId: string; level: "warning" | "error" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
+type ToolStatus = { name: string; status: string; errors?: string[] };
+const SOURCE = "tree-sitter";
+const location = (file: string, startLine: number, endLine?: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, startLine), ...(endLine ? { endLine } : {}) } } });
+const result = (ruleId: string, text: string, places: Location[], properties: Record<string, unknown> = {}): Result => ({ ruleId, level: "warning", message: { text }, locations: places, properties: { class: ruleId.startsWith("BUG-") ? "POTENTIAL BUG" : "QUALITY", ...properties } });
+
+function countArgs(text: string): number {
+  if (!text.trim()) return 0;
+  let depth = 0; let quote = ""; let count = 1;
+  for (const char of text) {
+    if (quote) { if (char === quote) quote = ""; continue; }
+    if (char === "'" || char === '"' || char === "`") { quote = char; continue; }
+    if ("([{<".includes(char)) depth += 1;
+    else if (")]}>".includes(char)) depth -= 1;
+    else if (char === "," && depth === 0) count += 1;
+  }
+  return count;
+}
+
+async function duplicateResults(output: string, files: string[], statuses: ToolStatus[]): Promise<Result[]> {
+  const status = statuses.find((item) => item.name === "jscpd");
+  if (!status || status.status !== "ok") {
+    return files.length ? [result("QUAL-DUPLICATES", `INDETERMINATE: jscpd is ${status?.status ?? "unavailable"}. Duplicate code is not checked.`, [location(files[0]!, 1)], { verdict: "INDETERMINATE", evidence: status?.errors?.join(" ") ?? "No jscpd result exists." })] : [];
+  }
+  const base = join(output, "raw", "jscpd");
+  const found: Result[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.name.endsWith(".json") && !entry.name.includes("stdout")) {
+        const parsed = JSON.parse(await readFile(path, "utf8")) as { duplicates?: Array<Record<string, unknown>> };
+        for (const dup of parsed.duplicates ?? []) {
+          const a = dup.firstFile as Record<string, unknown> | undefined;
+          const b = dup.secondFile as Record<string, unknown> | undefined;
+          const fa = String(a?.name ?? a?.sourceId ?? ""); const fb = String(b?.name ?? b?.sourceId ?? "");
+          const la = Number(a?.startLine ?? 1); const lb = Number(b?.startLine ?? 1);
+          if (fa && fb) found.push(result("QUAL-DUPLICATES", "Duplicate code appears in both locations.", [location(fa, la), location(fb, lb)], { verdict: "FAIL", evidence: "jscpd reported this pair." }));
+        }
+      }
+    }
+  };
+  await walk(base);
+  return found;
+}
+
+export async function createFindings(repo: string, output: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], collectors: ToolStatus[]): Promise<{ version: string; $schema: string; runs: Array<{ tool: { driver: { name: string; rules: Array<{ id: string; shortDescription: { text: string } }> } }; results: Result[] }> }> {
+  const results: Result[] = await duplicateResults(output, files, collectors);
+  const incoming = new Set(relations.filter((r) => r.kind === "calls" && r.to !== "UNRESOLVED").map((r) => r.to));
+  const readTargets = new Set(relations.filter((r) => r.kind === "reads").map((r) => r.to));
+  for (const symbol of symbols) {
+    if (symbol.kind === "function" && !incoming.has(symbol.id)) results.push(result("QUAL-DEAD-CODE", `LIKELY dead code candidate: ${symbol.name} has no incoming call relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { likelihood: "LIKELY", evidence: "The graph has no incoming call relation. No entry point mark exists." }));
+    if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: "The graph has no read relation to this definition." }));
+    if (symbol.kind !== "function") continue;
+    const path = join(repo, symbol.file);
+    const lines = (await readFile(path, "utf8")).split(/\r?\n/);
+    const body = lines.slice(symbol.startLine - 1, symbol.endLine);
+    const bodyText = body.join("\n");
+    const branches = (bodyText.match(/\b(?:if|else\s+if|for|while|switch|case|catch)\b|&&|\|\||\?/g) ?? []).length;
+    const length = symbol.endLine - symbol.startLine + 1;
+    if (length > 50 || branches > 10) results.push(result("QUAL-HOTSPOT", `Hotspot: ${symbol.name} has ${length} lines and ${branches} branch markers.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { lines: length, lineThreshold: 50, branches, branchThreshold: 10, evidence: `The stated thresholds are more than 50 lines or more than 10 branch markers. Measured ${length} lines and ${branches} markers.` }));
+
+    const nullable = new Map<string, number>();
+    body.forEach((lineText, index) => {
+      const declaration = lineText.match(/\b(?:let|const|var)\s+(\w+)\s*:\s*[^=;\n]*(?:\|\s*(?:null|undefined))/);
+      if (declaration) nullable.set(declaration[1]!, symbol.startLine + index);
+    });
+    for (const [name, declarationLine] of nullable) {
+      const useIndex = body.findIndex((text, index) => index + symbol.startLine > declarationLine && new RegExp(`\\b${name}\\s*(?:\\.|\\()`).test(text));
+      if (useIndex >= 0 && !new RegExp(`if\\s*\\(\\s*${name}\\s*(?:!=|!==|&&|\\))`).test(body.slice(0, useIndex + 1).join("\n"))) {
+        const useLine = symbol.startLine + useIndex;
+        results.push(result("BUG-NULL-USE", `POTENTIAL: ${name} can be null or undefined before this use.`, [location(symbol.file, declarationLine), location(symbol.file, useLine)], { verdict: "POTENTIAL", evidence: `The declaration at ${symbol.file}:${declarationLine} includes null or undefined. The property or call use is at ${symbol.file}:${useLine}. Pattern: patterns/BUG-NULL-USE.md.` }));
+      }
+    }
+
+    const open = bodyText.match(/\b(?:open|openSync|createReadStream|createConnection)\s*\(/);
+    if (open && !/\b(?:close|end|destroy)\s*\(/.test(bodyText)) {
+      const lineNo = symbol.startLine + bodyText.slice(0, open.index).split("\n").length - 1;
+      results.push(result("BUG-RESOURCE-NOT-CLOSED", "POTENTIAL: a resource opens and no close call is visible in this function.", [location(symbol.file, lineNo), location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "POTENTIAL", evidence: `An open call appears at ${symbol.file}:${lineNo}. No close, end, or destroy call appears in ${symbol.file}:${symbol.startLine}-${symbol.endLine}. Pattern: patterns/BUG-RESOURCE-NOT-CLOSED.md.` }));
+    }
+
+    const signature = new Map(symbols.filter((item) => item.file === symbol.file && item.kind === "function" && item.signature).map((item) => [item.name, { item, count: countArgs(item.signature!.slice(1, -1)) }]));
+    const callPattern = /\b([A-Za-z_$][\w$]*)\s*\(([^()]*?(?:\([^()]*\)[^()]*)*)\)/g;
+    for (const match of bodyText.matchAll(callPattern)) {
+      const target = signature.get(match[1]!);
+      if (!target || target.count === countArgs(match[2]!) || match[1] === symbol.name) continue;
+      const callLine = symbol.startLine + bodyText.slice(0, match.index).split("\n").length - 1;
+      results.push(result("BUG-CALL-SIGNATURE-MISMATCH", `POTENTIAL: call to ${match[1]} gives ${countArgs(match[2]!)} arguments; its signature has ${target.count}.`, [location(symbol.file, callLine), location(target.item.file, target.item.startLine)], { verdict: "POTENTIAL", evidence: `Call at ${symbol.file}:${callLine}; target signature at ${target.item.file}:${target.item.startLine}. Pattern: patterns/BUG-CALL-SIGNATURE-MISMATCH.md.` }));
+    }
+
+    const throwPattern = /\b(JSON\.parse|readFileSync|writeFileSync|createConnection)\s*\(/g;
+    if (!/\b(?:try|catch)\b/.test(bodyText)) for (const match of bodyText.matchAll(throwPattern)) {
+      const lineNo = symbol.startLine + bodyText.slice(0, match.index).split("\n").length - 1;
+      results.push(result("BUG-THROW-WITHOUT-HANDLER", `POTENTIAL: ${match[1]} can throw and no handler is visible in this function.`, [location(symbol.file, lineNo), location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "POTENTIAL", evidence: `The local pattern set defines ${match[1]} as throwing. No try/catch appears in ${symbol.file}:${symbol.startLine}-${symbol.endLine}. Pattern: patterns/BUG-THROW-WITHOUT-HANDLER.md.` }));
+    }
+  }
+
+  const rules = [...new Set(results.map((item) => item.ruleId))].map((id) => ({ id, shortDescription: { text: id.replaceAll("-", " ") } }));
+  return { version: "2.1.0", $schema: "https://json.schemastore.org/sarif-2.1.0.json", runs: [{ tool: { driver: { name: "slopres", rules } }, results }] };
+}

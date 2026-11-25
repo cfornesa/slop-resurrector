@@ -6,6 +6,7 @@ import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
 import { createGraphStore } from "./graph/store.js";
 import { parseIntentFiles } from "./intent/registry.js";
+import { createFindings } from "./checkers/findings.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -62,10 +63,22 @@ export async function runAudit(options: Options): Promise<string> {
   await mkdir(output, { recursive: true });
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
+  const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intent }, null, 2)}\n`);
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" });
+  await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
+  const graphResults = sarif.runs[0]?.results ?? [];
+  const graphFindings = graphResults.map((item, index) => ({
+    id: `F-${String(index + 1).padStart(4, "0")}`,
+    class: String(item.properties.class ?? "QUALITY"),
+    checkId: item.ruleId,
+    file: item.locations[0]?.physicalLocation.artifactLocation.uri ?? null,
+    startLine: item.locations[0]?.physicalLocation.region.startLine ?? null,
+    endLine: item.locations[0]?.physicalLocation.region.endLine ?? null,
+    evidence: String(item.properties.evidence ?? item.message.text)
+  }));
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings);
   graph.close();
   const run = {
     schemaVersion: "1.0",
