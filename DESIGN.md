@@ -17,34 +17,34 @@ Six parts, one direction of data flow, one contract between each pair of parts.
 
 ### symbols.json
 Array of symbol records:
-- uid=0(root) gid=0(root) groups=0(root): stable string, 
-- : function | class | variable | structure
-- , , , 
-- : string or null
-- : collector name that produced the record
+- `id`: stable string, `file:startLine:name`
+- `kind`: function | class | variable | structure
+- `name`, `file`, `startLine`, `endLine`
+- `signature`: string or null
+- `source`: collector name that produced the record
 
 ### relations.json
 Array of relation records:
-- , : symbol ids, or the literal  with a  field
-- : calls | reads | writes | imports
-- : collector name
+- `from`, `to`: symbol ids, or the literal `UNRESOLVED` with a `reason` field
+- `kind`: calls | reads | writes | imports
+- `source`: collector name
 
 ### findings.sarif
-SARIF 2.1.0. One result per finding.  carries the class and check, for example .  is  for POTENTIAL BUG and QUALITY,  for an intent FAIL,  for INDETERMINATE. Every result carries  with file and line, and a  string that states the graph facts used.
+SARIF 2.1.0. One result per finding. `ruleId` carries the class and check, for example `BUG-NULL-USE`. `level` is `warning` for POTENTIAL BUG and QUALITY, `error` for an intent FAIL, `note` for INDETERMINATE. Every result carries `locations` with file and line, and a `properties.evidence` string that states the graph facts used.
 
 ### intent.json
 Array of statement records:
-- uid=0(root) gid=0(root) groups=0(root), , 
-- : STATIC | TEST | METRIC | UNCHECKABLE
-- : PASS | FAIL | INDETERMINATE
-- : string; for METRIC, the measured value, the threshold, and the data date range
+- `id`, `sourceFile`, `text`
+- `class`: STATIC | TEST | METRIC | UNCHECKABLE
+- `verdict`: PASS | FAIL | INDETERMINATE
+- `evidence`: string; for METRIC, the measured value, the threshold, and the data date range
 
 ### run.json
 One record per run: repo path, run date, tool version, files read count, intent files used, collector results (ok or failed, with error text), model steps used (normally none), verdict counts.
 
 ## 3. Graph schema (SQLite)
 
-Tables: , , , , .
+Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source)`, `relations(from_id, to_id, kind, source)`, `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
 Indexes: symbols by file; relations by from_id and by to_id.
 The database is a run artifact. It is never edited by hand and never carried between runs.
 
@@ -70,15 +70,15 @@ Template-driven, no model. One template per construct: sequence, if, loop, call,
 
 ## 6. Interfaces
 
-CLI: . One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
-MCP server: tools , , , , each a thin read over the same run functions the CLI uses. No separate logic.
+CLI: `slopres audit --repo <path> --intent <file[,file]> --out <folder>`. One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
+MCP server: tools `run_audit`, `list_findings`, `get_pseudocode`, `get_gap_table`, each a thin read over the same run functions the CLI uses. No separate logic.
 
 ## 7. Build and distribution
 
-TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and . A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
+TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and `npm install`. A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
 Rust rule (D6): no Rust in the prototype. A part may be replaced by a Rust component only behind these contracts, and only after a measured bottleneck in the tool's own code is shown with numbers.
 
 ## 8. Test subjects and the hand check
 
 Test subjects, in run order: (1) this project's own repo, with SRS.md as its intent file, so the first gap table is the tool judging its own build; (2) the AugmentrART repo, intent from its AGENTS.md; (3) the My Own Making repo, intent from its AGENTS.md and SRS if present.
-Hand check protocol: draw at least 30 findings spread across the three reports and all three classes. Each item is marked correct or not correct against the code and the intent text, by a person or by a verifying agent under FR-REP-09 and FR-REP-10, with quoted evidence for each mark. The share correct is the ACC-02 number. The sample and its marks are saved in the run folder as . The sample is also written as  under FR-REP-09, in the same run folder, with the repo name on each item and the copy rule in its instructions.
+Hand check protocol: draw at least 30 findings spread across the three reports and all three classes. Each item is marked correct or not correct against the code and the intent text, by a person or by a verifying agent under FR-REP-09 and FR-REP-10, with quoted evidence for each mark. The share correct is the ACC-02 number. The sample and its marks are saved in the run folder as `handcheck.md`. The sample is also written as `handcheck-verify.md` under FR-REP-09, in the same run folder, with the repo name on each item and the copy rule in its instructions.
