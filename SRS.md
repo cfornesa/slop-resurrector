@@ -33,6 +33,16 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-BUG-04: The tool shall report error handling gaps: operations that can throw, with no handler on the path, where the pattern set defines the operation as throwing.
 - FR-BUG-05: Every bug finding shall be labelled POTENTIAL and shall carry its evidence (file, lines, and the graph facts used). No finding shall be stated as a proven bug without a run that shows it.
 
+### Spaghetti code findings
+- FR-SPG-01: The tool shall report specific instances of logical workflow issues across files, each with its pattern from a stated pattern list (starting with call or import cycles across files), its files and lines, and the graph facts used.
+- FR-SPG-02: The tool shall report specific instances of overly verbose code across files, judged by stated numbers only (function length, branch count, nesting depth, and duplicate share), with the number and the limit shown for each instance.
+- FR-SPG-03: The tool shall report other specific instances of spaghetti-type code across files.
+- FR-SPG-04: The tool shall provide specific, actionable change suggestions to improve and detangle logical workflow issues that are found, one template suggestion per finding, naming the smallest change that removes the named pattern.
+- FR-SPG-05: The tool shall provide specific, actionable change suggestions to increase code efficiency and functionality to remedy overly verbose code that are found, stating the computed count the change reduces where one exists and stating no efficiency gain as fact.
+- FR-SPG-06: The tool shall provide specific, actionable change suggestions to detangle other instances of spaghetti-type code that are found, one template suggestion per finding, naming the smallest change that removes the named pattern.
+- FR-SPG-07: The tool shall provide actionable suggestions to increase code efficiency and interpretability based on found logical workflow, verbose code, and other spaghetti-type code issues.
+- FR-SPG-08: All actionable change suggestions must be rooted in the mission of improving the codebase's quality, efficiency and architecture, and each suggestion shall link to a finding ID, its evidence, and one claimed effect (quality, a counted size or step reduction, or a relation change in the graph).
+
 ### Intent gap findings
 - FR-INT-01: The tool shall read intent statements only from files the user names (for example AGENTS.md, CLAUDE.md, an SRS file). It shall not treat unnamed documents as intent.
 - FR-INT-02: Each intent statement shall receive one ID. A statement with an ID in the source file keeps that ID.
