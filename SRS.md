@@ -65,6 +65,7 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-REP-03: The report shall state, on its first screen: the repo name, the run date, the files read, the intent files used, and the counts of PASS, FAIL, and INDETERMINATE verdicts.
 - FR-REP-04 (coverage at 95% accuracy, 2.5% margin of error). coverage figures are computed counts, shown with their raw numbers; any figure that does come from a sample, such as the hand check, shows its sample size and its counts.
 - FR-REP-05: INDETERMINATE counts as not passed in every summary number, and counts as uncovered in coverage. It keeps its own category in every table. FAIL stays reserved for a proven violation.
+- FR-REP-06: Each finding in the report, and each item in a hand check sample, shall show the source text it rests on: the exact line at each anchor, quoted in full when the line is 200 characters or fewer, and quoted in part with the cut marked when the line is longer. A finding that rests on no quotable line shall state why, in place of the quote.
 
 ### Meta prompts (output only)
 - FR-META-01: The tool shall write repair meta prompts as text files, tailored per agent tool (Codex, Claude Code, OpenCode Go, Mistral Vibe) from templates.
