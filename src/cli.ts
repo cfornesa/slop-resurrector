@@ -10,6 +10,7 @@ import { createFindings } from "./checkers/findings.js";
 import { evaluateIntent } from "./checkers/intent.js";
 import { renderPseudocode } from "./render/pseudocode.js";
 import { writeReport } from "./render/report.js";
+import { checkSpaghetti } from "./checkers/spaghetti.js";
 import { writeMetaPrompts } from "./adapters/meta-prompts.js";
 import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
@@ -255,6 +256,7 @@ export async function runAudit(options: Options): Promise<string> {
     modelStepsUsed: [],
     metaPromptFileCount: 0,
     verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 },
+    spaghettiCoverage: {},
     assumptions: [
       "The audit reads JS, TS, and Python source files only.",
       "The run folder is supplied by the user and may be created if absent.",
@@ -267,12 +269,17 @@ export async function runAudit(options: Options): Promise<string> {
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
-  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, dependencyState };
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);
-  const checkerResults = [...(sarif.runs[0]?.results ?? [])];
   sarif.runs[0]?.results.push(...intentResult.results);
+  const spaghetti = await checkSpaghetti(options.repo, filesRead, extracted.symbols, extracted.relations, extracted.errors, dependencyState);
+  run.spaghettiCoverage = spaghetti.coverage;
+  reportData.spaghettiCoverage = spaghetti.coverage;
+  sarif.runs[0]?.results.push(...spaghetti.results);
+  await attachSourceLines(options.repo, spaghetti.results);
+  const checkerResults = [...(sarif.runs[0]?.results ?? [])].filter((item) => item.properties.class !== "INTENT GAP");
   sarif.runs[0]?.tool.driver.rules.push(
     { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
     { id: "INTENT-INDETERMINATE", shortDescription: { text: "Intent statement could not be checked" } }
