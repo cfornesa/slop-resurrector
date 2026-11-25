@@ -66,7 +66,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
         verdict = resolved ? "PASS" : "FAIL";
         evidence = `${lines.filter((line) => line.text === "NOT RESOLVED").length} unmapped lines use NOT RESOLVED with an anchor.`;
       } else {
-        const sourceOnly = /\b(?:await|async|lambda|yield|let|const|var|def|function|class)\b/;
+        const sourceOnly = /\b(?:await|async|lambda|yield|let|const|var|def|function|class|new|this|super|typeof|instanceof|as)\b|=>|`|[{}]/;
         const valid = lines.every((line) => line.text === "NOT RESOLVED" || !sourceOnly.test(line.text));
         verdict = valid ? "PASS" : "FAIL";
         evidence = `${lines.length} pseudocode lines were checked for source-only construct words.`;
