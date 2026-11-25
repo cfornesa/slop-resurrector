@@ -19,6 +19,10 @@ const TERM_DEFINITIONS: Record<string, string> = {
   "call relation": "A call relation is a recorded link that shows one function calling another.",
   reference: "A reference is a recorded use of a named item.",
   function: "A function is a named block of code that runs when the program calls it.",
+  method: "A method is a function that belongs to a class or object.",
+  constructor: "A constructor is a method that creates an object when code uses new with its class.",
+  closure: "A closure is a function value created inside other code.",
+  "member access": "A member access names a property after a dot or inside a member call.",
   "exported function": "An exported function can be used by code in another file.",
   "unparsed file": "An unparsed file is a source file that this run did not read.",
   "entry point mark": "An entry point mark says that code can start from outside the links recorded in the graph.",
@@ -85,6 +89,55 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
     one: "The run found repeated code in two locations.", concept: "The two quoted locations contain the reported repeated code.", terms: ["duplicate code", "jscpd"],
     why: "A later change may need matching edits in both places to keep their behavior aligned.", next: "Review both locations. Share one implementation if both copies must stay in sync.",
   };
+  if (ruleId === "QUAL-DEAD-CODE" && props.verdict === "INDETERMINATE" && typeof props.shape === "string") {
+    const shape = props.shape;
+    const k = typeof props.K === "number" ? ` K is ${props.K}.` : "";
+    const n = typeof props.N === "number" ? ` N is ${props.N}.` : "";
+    if (shape === "exported function") return {
+      one: message, concept: `An exported function can be used from another file. The run did not read every file.${n}`,
+      terms: ["INDETERMINATE", "exported function", "unparsed file", "function"],
+      why: "A caller may exist in a file that the run did not read.", next: "Parse the remaining files, then run this check again.",
+    };
+    if (shape === "method") return typeof props.K === "number" && props.K > 0 ? {
+      one: message, concept: `A method belongs to a class or object. The graph cannot match the named member access to this method.${k}${n}`,
+      terms: ["INDETERMINATE", "method", "graph", "member access", "reference", "unparsed file"],
+      why: "This method may still run through an object whose type the run does not know.", next: "Read each named member access and record its receiver type, then run this check again.",
+    } : {
+      one: message, concept: `A method belongs to a class or object. The run did not read every file.${n}`,
+      terms: ["INDETERMINATE", "method", "unparsed file", "reference"],
+      why: "A caller may exist in a file that the run did not read.", next: "Parse the remaining files, then run this check again.",
+    };
+    if (shape === "constructor") return {
+      one: message, concept: `A constructor creates an object when code uses new with its class. The graph has no recorded construction at this point.${n}`,
+      terms: ["INDETERMINATE", "constructor", "graph", "unparsed file"],
+      why: "Code may create this class where the run cannot see it.", next: "Read the class uses in the remaining files, then run this check again.",
+    };
+    if (shape === "closure-returned") return {
+      one: message, concept: `A closure is a function value created inside other code. This function leaves its host as a return value. The run does not follow what callers do with that value.${n}`,
+      terms: ["INDETERMINATE", "closure", "function", "reference", "unparsed file"],
+      why: "A caller may save or run the returned function, so a dead code claim may be wrong.", next: "Read each caller of the named host and check how it uses the returned function.",
+    };
+    if (shape === "closure-argument") return {
+      one: message, concept: `A closure is a function value created inside other code. This function is an input to a call, but the graph has no recorded callback use.${n}`,
+      terms: ["INDETERMINATE", "closure", "function", "call relation", "unparsed file"],
+      why: "The called code may run this function.", next: "Read the call and record how it uses this function.",
+    };
+    if (shape === "closure-invoked") return {
+      one: message, concept: `A closure is a function value created inside other code. The source calls this function, but the graph has no recorded call.${n}`,
+      terms: ["INDETERMINATE", "closure", "function", "call relation", "unparsed file"],
+      why: "This function may run even though the graph has no call link.", next: "Read the call form and record its target.",
+    };
+    if (shape === "closure-stored") return {
+      one: message, concept: `A closure is a function value created inside other code. This function is stored for later use.${k}${n}`,
+      terms: ["INDETERMINATE", "closure", "function", "reference", "member access", "unparsed file"],
+      why: "Code may read the stored function by its property name, but the run cannot match that read to this value.", next: "Read the named property uses and record which function value they read.",
+    };
+    return {
+      one: message, concept: `A closure is a function value created inside other code. This closure uses a form that the run does not read.${n}`,
+      terms: ["INDETERMINATE", "closure", "function", "unparsed file"],
+      why: "The function may still run through a use that the graph does not record.", next: "Read the named source form and record its use, then run this check again.",
+    };
+  }
   if (ruleId === "QUAL-DEAD-CODE" && props.verdict === "INDETERMINATE") return {
     ...(typeof props.unresolvedLibraryReason === "string" ? {
       one: `The run cannot decide whether ${symbolName(message)} is used by library code because of ${props.unresolvedLibraryReason}.`, concept: "The check did not read the library code that can call this function.", terms: ["INDETERMINATE", "dependency state", "library code", String(props.unresolvedLibraryReason).startsWith("decorator") ? "decorator" : "base class"],
@@ -165,7 +218,7 @@ export function handcheckExplanation(ruleId: string, message: string, properties
   const explanation = explain(ruleId, message, properties, intent);
   const two = layerTwoText(explanation, state);
   usedTerms.splice(0, usedTerms.length, ...state.used);
-  return [explanation.one, two, explanation.why];
+  return [explanation.one, two, explanation.why, explanation.next];
 }
 
 function renderExplanation(explanation: Explanation, state: DefinitionState): string {
