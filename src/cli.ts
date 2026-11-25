@@ -11,6 +11,7 @@ import { evaluateIntent } from "./checkers/intent.js";
 import { renderPseudocode } from "./render/pseudocode.js";
 import { writeReport } from "./render/report.js";
 import { writeMetaPrompts } from "./adapters/meta-prompts.js";
+import { attachSourceLines } from "./evidence/source-lines.js";
 
 type Options = { repo: string; intent: string[]; out: string };
 
@@ -69,6 +70,7 @@ export async function runAudit(options: Options): Promise<string> {
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors);
+  await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.0", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.0", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
@@ -103,6 +105,7 @@ export async function runAudit(options: Options): Promise<string> {
   const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  await attachSourceLines(options.repo, intentResult.results);
   sarif.runs[0]?.results.push(...intentResult.results);
   sarif.runs[0]?.tool.driver.rules.push(
     { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },

@@ -4,6 +4,7 @@ import type { IntentRecord } from "../intent/registry.js";
 import type { PseudocodeFunction } from "./pseudocode.js";
 
 type Finding = { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> };
+type SourceQuote = { file: string; line: number | null; text: string | null; reason?: string };
 type ReportData = { repoName: string; runDate: string; filesRead: string[]; intentFiles: string[]; verdictCounts: { PASS: number; FAIL: number; INDETERMINATE: number }; collectors: Array<{ name: string; status: string; errors?: string[] }>; parsedFiles: number; failedFiles: number };
 
 const esc = (value: unknown): string => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
@@ -12,11 +13,22 @@ const verdictClass = (value: string): string => value === "PASS" ? "pass" : valu
 export async function writeReport(output: string, data: ReportData, intents: IntentRecord[], findings: Finding[], pseudocode: PseudocodeFunction[]): Promise<void> {
   const quality = findings.filter((finding) => finding.properties.class === "QUALITY");
   const bugs = findings.filter((finding) => finding.properties.class === "POTENTIAL BUG");
-  const gapRows = intents.length ? intents.map((item) => `<tr><td>${esc(item.id)}</td><td>${esc(item.text)}</td><td>${esc(item.class)}</td><td class="${verdictClass(item.verdict)}">${esc(item.verdict)}</td><td>${esc(item.evidence)}</td></tr>`).join("") : "<tr><td colspan=\"5\">No intent file was given.</td></tr>";
+  const gapRows = intents.length ? intents.map((item) => {
+    const result = findings.find((finding) => finding.properties.intentId === item.id);
+    const quotes = Array.isArray(result?.properties.sourceLine) ? result.properties.sourceLine as SourceQuote[] : [];
+    const source = quotes.map((quote) => quote.text !== null
+      ? `<p><span class="anchor">${esc(quote.file)}:${quote.line}</span> <q>${esc(quote.text)}</q></p>`
+      : `<p><span class="anchor">${esc(quote.file)}${quote.line === null ? "" : `:${quote.line}`}</span> Source line unavailable: ${esc(quote.reason ?? "No reason was recorded.")}</p>`).join("");
+    return `<tr><td>${esc(item.id)}</td><td>${esc(item.text)}</td><td>${esc(item.class)}</td><td class="${verdictClass(item.verdict)}">${esc(item.verdict)}</td><td><strong>Evidence:</strong> ${esc(item.evidence)}<br><strong>Source line:</strong>${source}</td></tr>`;
+  }).join("") : "<tr><td colspan=\"5\">No intent file was given.</td></tr>";
   const findingRows = (items: Finding[]): string => items.map((item) => {
     const anchors = item.locations.map((loc) => `${loc.physicalLocation.artifactLocation.uri}:${loc.physicalLocation.region.startLine}`).join(", ");
     const evidence = item.properties.evidence ?? item.message.text;
-    return `<li><strong>${esc(item.ruleId)}</strong> — ${esc(item.message.text)} <span class="anchor">${esc(anchors)}</span><p>${esc(evidence)}</p></li>`;
+    const quotes = Array.isArray(item.properties.sourceLine) ? item.properties.sourceLine as SourceQuote[] : [];
+    const source = quotes.map((quote) => quote.text !== null
+      ? `<li><span class="anchor">${esc(quote.file)}:${quote.line}</span> <q>${esc(quote.text)}</q></li>`
+      : `<li><span class="anchor">${esc(quote.file)}${quote.line === null ? "" : `:${quote.line}`}</span> Source line unavailable: ${esc(quote.reason ?? "No reason was recorded.")}</li>`).join("");
+    return `<li><strong>${esc(item.ruleId)}</strong> — ${esc(item.message.text)} <span class="anchor">${esc(anchors)}</span><p><strong>Evidence:</strong> ${esc(evidence)}</p><p><strong>Source line:</strong></p><ul>${source || "<li>Source line unavailable: no source anchor was recorded.</li>"}</ul></li>`;
   }).join("");
   const pseudocodeSections = pseudocode.map((fn) => `<article><h3>${esc(fn.name)}</h3><p>${esc(fn.file)}:${fn.startLine}-${fn.endLine}</p><ol>${fn.lines.map((line) => `<!-- anchor: ${esc(line.anchor)} --><li>${esc(line.text)} <span class="anchor">${esc(line.file)}:${line.line}</span></li>`).join("")}</ol></article>`).join("");
   const collectorRows = data.collectors.map((item) => `<li>${esc(item.name)}: ${esc(item.status)}${item.errors?.length ? ` — ${esc(item.errors.join(" "))}` : ""}</li>`).join("");
