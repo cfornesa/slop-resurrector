@@ -1,1 +1,84 @@
-IyBEZXNpZ24gTm90ZSDigJQgSW50ZXJwcmV0YWJpbGl0eSBFbmdpbmUgUHJvdG90eXBlIChjb2RlbmFtZTogU2xvcCBSZXN1cnJlY3RvcikKClZlcnNpb24gMC4xLCAyMDI2LTExLTI0LiBDb21wYW5pb24gdG8gU1JTLm1kIGluIHRoaXMgZm9sZGVyLiBBdXRob3JpdHk6IGRlY2lzaW9ucyBEMSB0byBENyBpbiB+L3dvcmtzcGFjZS9yZXNlYXJjaF9ub3Rlcy9pbnRlbnQtZ2FwLXZlcmlmaWVyLXRhbS1zYW0tc29tLTIwMjYxMTI0L3JlcG9ydC5tZC4KCiMjIDEuIFNoYXBlCgpTaXggcGFydHMsIG9uZSBkaXJlY3Rpb24gb2YgZGF0YSBmbG93LCBvbmUgY29udHJhY3QgYmV0d2VlbiBlYWNoIHBhaXIgb2YgcGFydHMuCgoxLiAqKkNvbGxlY3RvcnMqKiAoc3VicHJvY2VzcyB3cmFwcGVycyk6IHJ1biB0cmVlLXNpdHRlciBwYXJzaW5nLCBTQ0lQIGluZGV4ZXJzLCBqc2NwZCwgYW5kIE9wZW5ncmVwIGFnYWluc3QgdGhlIHRhcmdldCByZXBvLiBFYWNoIGNvbGxlY3RvciB3cml0ZXMgcmF3IG91dHB1dCBmaWxlcyBpbnRvIHRoZSBydW4gZm9sZGVyLiBDb2xsZWN0b3JzIG5ldmVyIHdyaXRlIHRvIHRoZSBncmFwaCBkaXJlY3RseS4KMi4gKipHcmFwaCBzdG9yZSoqIChTUUxpdGUpOiBvbmUgZGF0YWJhc2UgcGVyIHJ1bi4gSG9sZHMgc3ltYm9scywgcmVsYXRpb25zLCBhbmQgcHJvdmVuYW5jZSAod2hpY2ggY29sbGVjdG9yIHByb2R1Y2VkIGVhY2ggZmFjdCkuCjMuICoqQ2hlY2tlcnMqKjogcmVhZCB0aGUgZ3JhcGggYW5kIHRoZSBpbnRlbnQgcmVnaXN0cnkuIFdyaXRlIGZpbmRpbmdzLiBUaHJlZSBjbGFzc2VzLCBrZXB0IHNlcGFyYXRlIGF0IGV2ZXJ5IGxheWVyOiBRVUFMSVRZLCBQT1RFTlRJQUwgQlVHLCBJTlRFTlQgR0FQLgo0LiAqKkludGVudCByZWdpc3RyeSoqOiBwYXJzZXMgdGhlIHVzZXItbmFtZWQgbWFya2Rvd24gZmlsZXMgaW50byBzdGF0ZW1lbnRzIHdpdGggSURzLCBjbGFzc2VzIChTVEFUSUMsIFRFU1QsIE1FVFJJQywgVU5DSEVDS0FCTEUpLCBhbmQgdmVyZGljdHMuCjUuICoqUmVuZGVyZXIqKjogd3JpdGVzIHRoZSBzdGF0aWMgSFRNTCByZXBvcnQgYW5kIHRoZSBwZXItZnVuY3Rpb24gcHNldWRvY29kZSB2aWV3cyBmcm9tIGZpbmRpbmdzIGFuZCB0aGUgZ3JhcGguCjYuICoqQWRhcHRlcnMqKiAob3V0cHV0IG9ubHkpOiB3cml0ZSBtZXRhIHByb21wdCB0ZXh0IGZpbGVzIHBlciBhZ2VudCB0b29sIGZyb20gdGVtcGxhdGVzLiBObyBhZGFwdGVyIHJ1bnMgYW5vdGhlciB0b29sLgoKIyMgMi4gQ29udHJhY3RzIChhbGwgdmVyc2lvbmVkIEpTT04sIHNjaGVtYSB2ZXJzaW9uIGZpZWxkIGluIGV2ZXJ5IGZpbGUpCgojIyMgc3ltYm9scy5qc29uCkFycmF5IG9mIHN5bWJvbCByZWNvcmRzOgotIGBpZGA6IHN0YWJsZSBzdHJpbmcsIGBmaWxlOnN0YXJ0TGluZTpuYW1lYAotIGBraW5kYDogZnVuY3Rpb24gfCBjbGFzcyB8IHZhcmlhYmxlIHwgc3RydWN0dXJlCi0gYG5hbWVgLCBgZmlsZWAsIGBzdGFydExpbmVgLCBgZW5kTGluZWAKLSBgc2lnbmF0dXJlYDogc3RyaW5nIG9yIG51bGwKLSBgc291cmNlYDogY29sbGVjdG9yIG5hbWUgdGhhdCBwcm9kdWNlZCB0aGUgcmVjb3JkCgojIyMgcmVsYXRpb25zLmpzb24KQXJyYXkgb2YgcmVsYXRpb24gcmVjb3JkczoKLSBgZnJvbWAsIGB0b2A6IHN5bWJvbCBpZHMsIG9yIHRoZSBsaXRlcmFsIGBVTlJFU09MVkVEYCB3aXRoIGEgYHJlYXNvbmAgZmllbGQKLSBga2luZGA6IGNhbGxzIHwgcmVhZHMgfCB3cml0ZXMgfCBpbXBvcnRzCi0gYHNvdXJjZWA6IGNvbGxlY3RvciBuYW1lCgojIyMgZmluZGluZ3Muc2FyaWYKU0FSSUYgMi4xLjAuIE9uZSByZXN1bHQgcGVyIGZpbmRpbmcuIGBydWxlSWRgIGNhcnJpZXMgdGhlIGNsYXNzIGFuZCBjaGVjaywgZm9yIGV4YW1wbGUgYEJVRy1OVUxMLVVTRWAuIGBsZXZlbGAgaXMgYHdhcm5pbmdgIGZvciBQT1RFTlRJQUwgQlVHIGFuZCBRVUFMSVRZLCBgZXJyb3JgIGZvciBhbiBpbnRlbnQgRkFJTCwgYG5vdGVgIGZvciBJTkRFVEVSTUlOQVRFLiBFdmVyeSByZXN1bHQgY2FycmllcyBgbG9jYXRpb25zYCB3aXRoIGZpbGUgYW5kIGxpbmUsIGFuZCBhIGBwcm9wZXJ0aWVzLmV2aWRlbmNlYCBzdHJpbmcgdGhhdCBzdGF0ZXMgdGhlIGdyYXBoIGZhY3RzIHVzZWQuCgojIyMgaW50ZW50Lmpzb24KQXJyYXkgb2Ygc3RhdGVtZW50IHJlY29yZHM6Ci0gYGlkYCwgYHNvdXJjZUZpbGVgLCBgdGV4dGAKLSBgY2xhc3NgOiBTVEFUSUMgfCBURVNUIHwgTUVUUklDIHwgVU5DSEVDS0FCTEUKLSBgdmVyZGljdGA6IFBBU1MgfCBGQUlMIHwgSU5ERVRFUk1JTkFURQotIGBldmlkZW5jZWA6IHN0cmluZzsgZm9yIE1FVFJJQywgdGhlIG1lYXN1cmVkIHZhbHVlLCB0aGUgdGhyZXNob2xkLCBhbmQgdGhlIGRhdGEgZGF0ZSByYW5nZQoKIyMjIHJ1bi5qc29uCk9uZSByZWNvcmQgcGVyIHJ1bjogcmVwbyBwYXRoLCBydW4gZGF0ZSwgdG9vbCB2ZXJzaW9uLCBmaWxlcyByZWFkIGNvdW50LCBpbnRlbnQgZmlsZXMgdXNlZCwgY29sbGVjdG9yIHJlc3VsdHMgKG9rIG9yIGZhaWxlZCwgd2l0aCBlcnJvciB0ZXh0KSwgbW9kZWwgc3RlcHMgdXNlZCAobm9ybWFsbHkgbm9uZSksIHZlcmRpY3QgY291bnRzLgoKIyMgMy4gR3JhcGggc2NoZW1hIChTUUxpdGUpCgpUYWJsZXM6IGBzeW1ib2xzKGlkLCBraW5kLCBuYW1lLCBmaWxlLCBzdGFydF9saW5lLCBlbmRfbGluZSwgc2lnbmF0dXJlLCBzb3VyY2UpYCwgYHJlbGF0aW9ucyhmcm9tX2lkLCB0b19pZCwga2luZCwgc291cmNlKWAsIGBmaW5kaW5ncyhpZCwgY2xhc3MsIGNoZWNrX2lkLCBmaWxlLCBzdGFydF9saW5lLCBlbmRfbGluZSwgZXZpZGVuY2UpYCwgYGludGVudChpZCwgc291cmNlX2ZpbGUsIHRleHQsIGNsYXNzLCB2ZXJkaWN0LCBldmlkZW5jZSlgLCBgcnVucyhpZCwgc3RhcnRlZF9hdCwgcmVwb19wYXRoLCB0b29sX3ZlcnNpb24pYC4KSW5kZXhlczogc3ltYm9scyBieSBmaWxlOyByZWxhdGlvbnMgYnkgZnJvbV9pZCBhbmQgYnkgdG9faWQuClRoZSBkYXRhYmFzZSBpcyBhIHJ1biBhcnRpZmFjdC4gSXQgaXMgbmV2ZXIgZWRpdGVkIGJ5IGhhbmQgYW5kIG5ldmVyIGNhcnJpZWQgYmV0d2VlbiBydW5zLgoKIyMgNC4gQ2hlY2sgcnVsZXMKClZlcmRpY3QgZGlzY2lwbGluZSBhcHBsaWVzIHRvIGV2ZXJ5IGNsYXNzOgotIEEgY2hlY2sgcmV0dXJucyBQQVNTLCBGQUlMLCBvciBJTkRFVEVSTUlOQVRFLiBObyBmb3VydGggc3RhdGUgZXhpc3RzLgotIElOREVURVJNSU5BVEUgaXMgdGVybWluYWwgZm9yIHRoYXQgaXRlbSBpbiB0aGF0IHJ1bi4gSXQgaXMgcmVwb3J0ZWQsIGNvdW50ZWQsIGFuZCBuZXZlciByb3VuZGVkIHRvIFBBU1MuCi0gQSBjaGVja2VyIHRoYXQgY2Fubm90IHJlc29sdmUgaXRzIGlucHV0cyByZXR1cm5zIElOREVURVJNSU5BVEUgd2l0aCB0aGUgcmVhc29uLCBwZXIgRlItRVhULTAzIGFuZCBGUi1JTlQtMDUuCgpDbGFzcyBydWxlczoKLSBRVUFMSVRZIGNoZWNrcyByZWFkIHRoZSBncmFwaCBhbmQgY29sbGVjdG9yIG91dHB1dHMgb25seSAoZHVwbGljYXRlcyBmcm9tIGpzY3BkLCBkZWFkIGNvZGUgZnJvbSB6ZXJvIGluLWRlZ3JlZSBwbHVzIGVudHJ5IHBvaW50IG1hcmtzLCB1bnVzZWQgdmFyaWFibGVzIGZyb20gemVybyByZWFkcywgaG90c3BvdHMgZnJvbSBsaW5lIGFuZCBicmFuY2ggY291bnRzKS4KLSBQT1RFTlRJQUwgQlVHIGNoZWNrcyByZWFkIHRoZSBncmFwaCBwbHVzIGEgc21hbGwgc3RhdGVkIHBhdHRlcm4gc2V0LiBFYWNoIHBhdHRlcm4gaXMgYSBuYW1lZCBmaWxlIGluIHRoZSByZXBvLCBzbyBhIGZpbmRpbmcgY2FuIGNpdGUgdGhlIHBhdHRlcm4gaXQgY2FtZSBmcm9tLiBGaW5kaW5ncyBhcmUgYWx3YXlzIFBPVEVOVElBTCAoRlItQlVHLTA1KS4KLSBJTlRFTlQgR0FQIGNoZWNrcyByZWFkIHRoZSBpbnRlbnQgcmVnaXN0cnkuIFNUQVRJQyBjaGVja3MgYXJlIGdyYXBoIHF1ZXJpZXMgb3IgcGF0dGVybnMuIFRFU1QgY2hlY2tzIHBvaW50IGF0IGEgbmFtZWQgdGVzdCBvciBjb250cmFjdCBhbmQgcmVjb3JkIGl0cyBsYXN0IHJ1biByZXN1bHQgaWYgcHJlc2VudCBpbiB0aGUgcmVwbywgZWxzZSBJTkRFVEVSTUlOQVRFLiBNRVRSSUMgY2hlY2tzIHJlYWQgc3RvcmVkIGRhdGEgZmlsZXMgdGhlIHVzZXIgbmFtZXM7IGFic2VudCBkYXRhIG1lYW5zIElOREVURVJNSU5BVEUgKEZSLUlOVC0wNikuCgojIyA1LiBQc2V1ZG9jb2RlIHJlbmRlcmluZyAoTGV2ZWwgMSkKClRlbXBsYXRlLWRyaXZlbiwgbm8gbW9kZWwuIE9uZSB0ZW1wbGF0ZSBwZXIgY29uc3RydWN0OiBzZXF1ZW5jZSwgaWYsIGxvb3AsIGNhbGwsIHJldHVybiwgYXNzaWdubWVudCwgdHJ5IGFuZCBjYXRjaC4gUnVsZXM6Ci0gT25lIGFjdGlvbiBwZXIgc2VudGVuY2UuIFNob3J0IHNlbnRlbmNlcy4gU2ltcGxlIHdvcmRzLiBObyBpZGlvbXMuIChBU0QtU1RFMTAwLikKLSBOYW1lcywgbnVtYmVycywgYW5kIGNvbmRpdGlvbnMgY29waWVkIGZyb20gdGhlIGNvZGUgZXhhY3RseSAoRlItUFNFLTAzKS4KLSBFYWNoIHNlbnRlbmNlIGNhcnJpZXMgYSBoaWRkZW4gYW5jaG9yIGNvbW1lbnQgd2l0aCBmaWxlIGFuZCBsaW5lLCBzaG93biBpbiB0aGUgcmVwb3J0IGFzIGEgbGluZSByZWZlcmVuY2UgKEZSLVBTRS0wMikuCi0gQW4gdW5tYXBwZWQgY29uc3RydWN0IHJlbmRlcnMgYXMgb25lIGxpbmU6IE5PVCBSRVNPTFZFRCwgd2l0aCB0aGUgYW5jaG9yIChGUi1QU0UtMDQpLgoKIyMgNi4gSW50ZXJmYWNlcwoKQ0xJOiBgc2xvcHJlcyBhdWRpdCAtLXJlcG8gPHBhdGg+IC0taW50ZW50IDxmaWxlWyxmaWxlXT4gLS1vdXQgPGZvbGRlcj5gLiBPbmUgY29tbWFuZCwgb25lIHJ1biBmb2xkZXIsIGV4aXQgY29kZSAwIG9uIGEgY29tcGxldGVkIHJ1biBldmVuIHdoZW4gZmluZGluZ3MgZXhpc3Q7IGV4aXQgY29kZSAyIHdoZW4gYSBjb2xsZWN0b3IgZmFpbHMgYW5kIGNvdmVyYWdlIGlzIHJlZHVjZWQgKE5GUi0wNiksIHdpdGggdGhlIGZhaWx1cmUgc3RhdGVkIGluIHJ1bi5qc29uIGFuZCBpbiB0aGUgcmVwb3J0LgpNQ1Agc2VydmVyOiB0b29scyBgcnVuX2F1ZGl0YCwgYGxpc3RfZmluZGluZ3NgLCBgZ2V0X3BzZXVkb2NvZGVgLCBgZ2V0X2dhcF90YWJsZWAsIGVhY2ggYSB0aGluIHJlYWQgb3ZlciB0aGUgc2FtZSBydW4gZnVuY3Rpb25zIHRoZSBDTEkgdXNlcy4gTm8gc2VwYXJhdGUgbG9naWMuCgojIyA3LiBCdWlsZCBhbmQgZGlzdHJpYnV0aW9uCgpUeXBlU2NyaXB0IG9uIE5vZGUgMjAgb3IgbGF0ZXIuIEdyYW1tYXJzIHZpYSB3ZWItdHJlZS1zaXR0ZXIgV0FTTSBmaWxlcyBidW5kbGVkIGluIHRoZSBwYWNrYWdlIChubyBuYXRpdmUgYnVpbGQgb24gdGhlIHVzZXIgbWFjaGluZSkuIERpc3RyaWJ1dGlvbiBmb3IgdGhlIHByb3RvdHlwZSBpcyBhIHJlcG8gY2xvbmUgYW5kIGBucG0gaW5zdGFsbGAuIEEgY29tcGlsZWQgc2luZ2xlIGJpbmFyeSAoQnVuIGNvbXBpbGUpIGlzIGEgcHJvZHVjdC1zdGFnZSBzdGVwLCBvbiB0aGUgQ2xhdWRlIENvZGUgcHJlY2VkZW50LCBhbmQgaXMgbm90IHBhcnQgb2YgdGhlIHByb3RvdHlwZSBhY2NlcHRhbmNlLgpSdXN0IHJ1bGUgKEQ2KTogbm8gUnVzdCBpbiB0aGUgcHJvdG90eXBlLiBBIHBhcnQgbWF5IGJlIHJlcGxhY2VkIGJ5IGEgUnVzdCBjb21wb25lbnQgb25seSBiZWhpbmQgdGhlc2UgY29udHJhY3RzLCBhbmQgb25seSBhZnRlciBhIG1lYXN1cmVkIGJvdHRsZW5lY2sgaW4gdGhlIHRvb2wncyBvd24gY29kZSBpcyBzaG93biB3aXRoIG51bWJlcnMuCgojIyA4LiBUZXN0IHN1YmplY3RzIGFuZCB0aGUgaGFuZCBjaGVjawoKVGVzdCBzdWJqZWN0cywgaW4gcnVuIG9yZGVyOiAoMSkgdGhpcyBwcm9qZWN0J3Mgb3duIHJlcG8sIHdpdGggU1JTLm1kIGFzIGl0cyBpbnRlbnQgZmlsZSwgc28gdGhlIGZpcnN0IGdhcCB0YWJsZSBpcyB0aGUgdG9vbCBqdWRnaW5nIGl0cyBvd24gYnVpbGQ7ICgyKSB0aGUgQXVnbWVudHJBUlQgcmVwbywgaW50ZW50IGZyb20gaXRzIEFHRU5UUy5tZDsgKDMpIHRoZSBNeSBPd24gTWFraW5nIHJlcG8sIGludGVudCBmcm9tIGl0cyBBR0VOVFMubWQgYW5kIFNSUyBpZiBwcmVzZW50LgpIYW5kIGNoZWNrIHByb3RvY29sOiBkcmF3IGF0IGxlYXN0IDMwIGZpbmRpbmdzIHNwcmVhZCBhY3Jvc3MgdGhlIHRocmVlIHJlcG9ydHMgYW5kIGFsbCB0aHJlZSBjbGFzc2VzLiBFYWNoIGl0ZW0gaXMgbWFya2VkIGNvcnJlY3Qgb3Igbm90IGNvcnJlY3QgYWdhaW5zdCB0aGUgY29kZSBhbmQgdGhlIGludGVudCB0ZXh0LCBieSBhIHBlcnNvbiBvciBieSBhIHZlcmlmeWluZyBhZ2VudCB1bmRlciBGUi1SRVAtMDkgYW5kIEZSLVJFUC0xMCwgd2l0aCBxdW90ZWQgZXZpZGVuY2UgZm9yIGVhY2ggbWFyay4gVGhlIHNoYXJlIGNvcnJlY3QgaXMgdGhlIEFDQy0wMiBudW1iZXIuIFRoZSBzYW1wbGUgYW5kIGl0cyBtYXJrcyBhcmUgc2F2ZWQgaW4gdGhlIHJ1biBmb2xkZXIgYXMgYGhhbmRjaGVjay5tZGAuIFRoZSBzYW1wbGUgaXMgYWxzbyB3cml0dGVuIGFzIGBoYW5kY2hlY2stdmVyaWZ5Lm1kYCB1bmRlciBGUi1SRVAtMDksIGluIHRoZSBzYW1lIHJ1biBmb2xkZXIsIHdpdGggdGhlIHJlcG8gbmFtZSBvbiBlYWNoIGl0ZW0gYW5kIHRoZSBjb3B5IHJ1bGUgaW4gaXRzIGluc3RydWN0aW9ucy4K
+# Design Note — Interpretability Engine Prototype (codename: Slop Resurrector)
+
+Version 0.1, 2026-11-24. Companion to SRS.md in this folder. Authority: decisions D1 to D7 in ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+
+## 1. Shape
+
+Six parts, one direction of data flow, one contract between each pair of parts.
+
+1. **Collectors** (subprocess wrappers): run tree-sitter parsing, SCIP indexers, jscpd, and Opengrep against the target repo. Each collector writes raw output files into the run folder. Collectors never write to the graph directly.
+2. **Graph store** (SQLite): one database per run. Holds symbols, relations, and provenance (which collector produced each fact).
+3. **Checkers**: read the graph and the intent registry. Write findings. Three classes, kept separate at every layer: QUALITY, POTENTIAL BUG, INTENT GAP.
+4. **Intent registry**: parses the user-named markdown files into statements with IDs, classes (STATIC, TEST, METRIC, UNCHECKABLE), and verdicts.
+5. **Renderer**: writes the static HTML report and the per-function pseudocode views from findings and the graph.
+6. **Adapters** (output only): write meta prompt text files per agent tool from templates. No adapter runs another tool.
+
+## 2. Contracts (all versioned JSON, schema version field in every file)
+
+### symbols.json
+Array of symbol records:
+- uid=0(root) gid=0(root) groups=0(root): stable string, 
+- : function | class | variable | structure
+- , , , 
+- : string or null
+- : collector name that produced the record
+
+### relations.json
+Array of relation records:
+- , : symbol ids, or the literal  with a  field
+- : calls | reads | writes | imports
+- : collector name
+
+### findings.sarif
+SARIF 2.1.0. One result per finding.  carries the class and check, for example .  is  for POTENTIAL BUG and QUALITY,  for an intent FAIL,  for INDETERMINATE. Every result carries  with file and line, and a  string that states the graph facts used.
+
+### intent.json
+Array of statement records:
+- uid=0(root) gid=0(root) groups=0(root), , 
+- : STATIC | TEST | METRIC | UNCHECKABLE
+- : PASS | FAIL | INDETERMINATE
+- : string; for METRIC, the measured value, the threshold, and the data date range
+
+### run.json
+One record per run: repo path, run date, tool version, files read count, intent files used, collector results (ok or failed, with error text), model steps used (normally none), verdict counts.
+
+## 3. Graph schema (SQLite)
+
+Tables: , , , , .
+Indexes: symbols by file; relations by from_id and by to_id.
+The database is a run artifact. It is never edited by hand and never carried between runs.
+
+## 4. Check rules
+
+Verdict discipline applies to every class:
+- A check returns PASS, FAIL, or INDETERMINATE. No fourth state exists.
+- INDETERMINATE is terminal for that item in that run. It is reported, counted, and never rounded to PASS.
+- A checker that cannot resolve its inputs returns INDETERMINATE with the reason, per FR-EXT-03 and FR-INT-05.
+
+Class rules:
+- QUALITY checks read the graph and collector outputs only (duplicates from jscpd, dead code from zero in-degree plus entry point marks, unused variables from zero reads, hotspots from line and branch counts).
+- POTENTIAL BUG checks read the graph plus a small stated pattern set. Each pattern is a named file in the repo, so a finding can cite the pattern it came from. Findings are always POTENTIAL (FR-BUG-05).
+- INTENT GAP checks read the intent registry. STATIC checks are graph queries or patterns. TEST checks point at a named test or contract and record its last run result if present in the repo, else INDETERMINATE. METRIC checks read stored data files the user names; absent data means INDETERMINATE (FR-INT-06).
+
+## 5. Pseudocode rendering (Level 1)
+
+Template-driven, no model. One template per construct: sequence, if, loop, call, return, assignment, try and catch. Rules:
+- One action per sentence. Short sentences. Simple words. No idioms. (ASD-STE100.)
+- Names, numbers, and conditions copied from the code exactly (FR-PSE-03).
+- Each sentence carries a hidden anchor comment with file and line, shown in the report as a line reference (FR-PSE-02).
+- An unmapped construct renders as one line: NOT RESOLVED, with the anchor (FR-PSE-04).
+
+## 6. Interfaces
+
+CLI: . One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
+MCP server: tools , , , , each a thin read over the same run functions the CLI uses. No separate logic.
+
+## 7. Build and distribution
+
+TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and . A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
+Rust rule (D6): no Rust in the prototype. A part may be replaced by a Rust component only behind these contracts, and only after a measured bottleneck in the tool's own code is shown with numbers.
+
+## 8. Test subjects and the hand check
+
+Test subjects, in run order: (1) this project's own repo, with SRS.md as its intent file, so the first gap table is the tool judging its own build; (2) the AugmentrART repo, intent from its AGENTS.md; (3) the My Own Making repo, intent from its AGENTS.md and SRS if present.
+Hand check protocol: draw at least 30 findings spread across the three reports and all three classes. Each item is marked correct or not correct against the code and the intent text, by a person or by a verifying agent under FR-REP-09 and FR-REP-10, with quoted evidence for each mark. The share correct is the ACC-02 number. The sample and its marks are saved in the run folder as . The sample is also written as  under FR-REP-09, in the same run folder, with the repo name on each item and the copy rule in its instructions.
