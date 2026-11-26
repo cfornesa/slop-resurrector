@@ -287,6 +287,18 @@ export async function runAudit(options: Options): Promise<string> {
   for (const [index, item] of (sarif.runs[0]?.results ?? []).entries()) {
     item.properties.findingId = `F-${String(index + 1).padStart(4, "0")}`;
   }
+  const hotspotIds = new Map<string, string>();
+  for (const item of sarif.runs[0]?.results ?? []) {
+    if (item.ruleId !== "QUAL-HOTSPOT") continue;
+    const place = item.locations[0]?.physicalLocation;
+    if (place) hotspotIds.set(`${place.artifactLocation.uri}\0${place.region.startLine}`, String(item.properties.findingId));
+  }
+  for (const item of spaghetti.results) {
+    if (!["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES"].includes(item.ruleId)) continue;
+    const place = item.locations[0]?.physicalLocation;
+    const hotspotId = place ? hotspotIds.get(`${place.artifactLocation.uri}\0${place.region.startLine}`) : undefined;
+    if (hotspotId) item.properties.evidence = `${String(item.properties.evidence)} This function is also reported as ${hotspotId} (hotspot, limit 50 lines or 10 branch markers)`;
+  }
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
