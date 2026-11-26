@@ -37,6 +37,9 @@ const TERM_DEFINITIONS: Record<string, string> = {
   undefined: "Undefined means that no value is available at that point.",
   signature: "A signature lists the inputs that a function can receive.",
   parameter: "A parameter is a named input listed by a function.",
+  "function record": "A function record is the data that the run stores for one function.",
+  writer: "A writer is a function that changes the value of a variable.",
+  "resolved write": "A resolved write is a recorded link from a function to a variable that it changes.",
   "call site": "A call site is the place in code that starts a function.",
   verdict: "A verdict is the result assigned by a check.",
   check: "A check is a named rule or test that compares evidence with a requirement.",
@@ -66,6 +69,7 @@ const TERM_DEFINITIONS: Record<string, string> = {
   "resolved import": "A resolved import is a recorded link from one file to a file that the run parsed.",
   "import edge": "An import edge is a recorded link from one file to another file that it imports.",
   "resolved call": "A resolved call is a recorded link from one function to another function.",
+  "module-level variable": "A module-level variable is a named value declared outside every function in one source file.",
   "cycle": "A cycle is a path of links that returns to its starting file or function.",
   "library code": "Library code is code supplied by a package that the subject uses.",
   decorator: "A decorator is a marker that can change or extend a function when it is defined.",
@@ -104,6 +108,22 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
   if (ruleId === "SPG-CYCLE-CALL" && props.verdict === "INDETERMINATE") return {
     one: message, concept: "The call check uses resolved calls between parsed functions. An unresolved call or an unparsed file can hide a cycle.", terms: ["INDETERMINATE", "resolved call", "function", "unparsed file", "dependency state"],
     why: "The run cannot decide whether the functions form a cycle while these links are missing.", next: "Resolve the listed calls or parse the remaining files, then run this check again.",
+  };
+  if (ruleId === "SPG-PARAMS" && props.verdict === "INDETERMINATE") return {
+    one: message, concept: "A parameter is a named input that a function can receive when code calls it. The run could not count every function input.", terms: ["SPAGHETTI CODE", "parameter", "function", "INDETERMINATE"],
+    why: "A function with many inputs can be harder to call and change safely.", next: "Parse the listed files or provide the missing parameter count, then run this check again.",
+  };
+  if (ruleId === "SPG-SHARED-STATE" && props.verdict === "INDETERMINATE") return {
+    one: message, concept: "A module-level variable is a named value declared outside every function in one source file. A resolved write is a recorded change to that value.", terms: ["SPAGHETTI CODE", "module-level variable", "resolved write", "INDETERMINATE"],
+    why: "A missing write link can hide another function that changes the value.", next: "Parse the listed files or resolve the listed writes, then run this check again.",
+  };
+  if (ruleId === "SPG-PARAMS") return {
+    one: `${String(props.symbol ?? "This function")} has ${String(props.parameterCount)} parameters. The limit is more than ${String(props.limit ?? 5)}.`, concept: "A parameter is a named input that a function can receive when code calls it. The count comes from the function record.", terms: ["SPAGHETTI CODE", "parameter", "function", "function record", "threshold"],
+    why: "Many inputs make a function harder to call and change safely.", next: "Group related inputs into one value, or split the function into smaller tasks.",
+  };
+  if (ruleId === "SPG-SHARED-STATE") return {
+    one: `${String(props.symbol ?? "This module-level variable")} is written by ${String(props.writerCount)} functions. The limit is ${String(props.limit ?? 3)} functions. A write through a member is not counted.`, concept: "A module-level variable is a named value declared outside every function in one source file. A writer is a function with a resolved write relation to that value.", terms: ["SPAGHETTI CODE", "module-level variable", "writer", "resolved write", "threshold"],
+    why: "Changes from many functions make it harder to know which value a later step will read.", next: "Keep the value inside one function, or make each writer update it through one named function.",
   };
   if (ruleId === "SPG-CYCLE-IMPORT") return {
     one: message, concept: "The finding shows one shortest cycle in a strongly connected group. A strongly connected group is a set of files where each file can reach every other file by following resolved imports. A cycle returns to its starting file.", terms: ["SPAGHETTI CODE", "strongly connected group", "resolved import", "cycle"],
@@ -332,7 +352,7 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <main><section id="gap-table"><h2>Gap table</h2><table><thead><tr><th>ID</th><th>Intent statement</th><th>Class</th><th>Verdict</th><th>Evidence and explanation</th></tr></thead><tbody>${gapRows}</tbody></table></section>
 <section id="quality-findings"><h2>Quality findings</h2><ul>${findingRows(quality) || "<li>No quality findings.</li>"}</ul></section>
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>
-<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, SPG-VERBOSE-NESTING, and SPG-VERBOSE-DUPLICATE.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING", "SPG-VERBOSE-DUPLICATE"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}. Files measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFilesMeasured)}. Functions measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFunctionsMeasured)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
+<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, SPG-VERBOSE-NESTING, SPG-VERBOSE-DUPLICATE, SPG-PARAMS, and SPG-SHARED-STATE.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING", "SPG-VERBOSE-DUPLICATE", "SPG-PARAMS", "SPG-SHARED-STATE"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}. Files measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFilesMeasured)}. Functions measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFunctionsMeasured)}. Functions measured for parameter counts: ${esc(data.spaghettiCoverage.parameterFunctionsMeasured)}. Functions without parameter counts: ${esc(data.spaghettiCoverage.parameterFunctionsWithoutCount)}. Module-level variables measured: ${esc(data.spaghettiCoverage.sharedStateVariablesMeasured)}. Unresolved write relations: ${esc(data.spaghettiCoverage.writeRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
 <section id="pseudocode"><h2>Pseudocode</h2>${pseudocodeSections || "<p>No functions were extracted.</p>"}</section></main></body></html>`;
   await writeFile(join(output, "report.html"), html);
 }

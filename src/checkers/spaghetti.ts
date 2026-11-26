@@ -16,6 +16,9 @@ export type SpaghettiCoverage = {
   importEdgesResolved: number; importEdgesUnresolved: number;
   callRelationsResolved: number; callRelationsUnresolved: number;
   duplicateFilesMeasured: number; duplicateFunctionsMeasured: number;
+  parameterFunctionsMeasured: number; sharedStateVariablesMeasured: number;
+  parameterFunctionsWithoutCount: number; sharedStateVariablesWithoutWriterCoverage: number;
+  writeRelationsUnresolved: number;
 };
 
 const location = (file: string, line: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, line) } } });
@@ -82,11 +85,15 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
     callRelationsResolved: calls.filter((relation) => relation.to !== "UNRESOLVED").length,
     callRelationsUnresolved: calls.filter((relation) => relation.to === "UNRESOLVED").length,
     duplicateFilesMeasured: 0, duplicateFunctionsMeasured: 0,
+    parameterFunctionsMeasured: 0, sharedStateVariablesMeasured: 0,
+    parameterFunctionsWithoutCount: 0, sharedStateVariablesWithoutWriterCoverage: 0,
+    writeRelationsUnresolved: 0,
   };
   // Some parsed files have no symbols. Count them from the parser's successful total in the caller's file list.
   const parsedNames = new Set(symbols.map((symbol) => symbol.file));
   coverage.filesParsed = files.filter((file) => !failedFiles.includes(file) && (parsedNames.has(file) || !errors.some((error) => error.startsWith(`${file}:`)))).length;
   const results: SpaghettiResult[] = [];
+  const otherPatternResults: SpaghettiResult[] = [];
   const moduleEdges = imports.filter((relation) => relation.to !== "UNRESOLVED").map((relation) => ({ from: fileOf(relation.from), to: fileOf(relation.to), line: relation.callLine ?? 1, relation }));
   const parsedFiles = files.filter((file) => !failedFiles.includes(file));
   for (const group of components(parsedFiles, moduleEdges)) {
@@ -108,6 +115,35 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
   coverage.duplicateFilesMeasured = new Set(duplicateMeasures.filter((item) => item.nonBlankLines > 0).map((item) => item.symbol.file)).size;
   coverage.duplicateFunctionsMeasured = duplicateMeasures.filter((item) => item.nonBlankLines > 0).length;
   const dependencyReason = `Dependency state: JavaScript ${dependencyState.javascript.state}; Python ${dependencyState.python.state}.`;
+  const variableSymbols = symbols.filter((symbol) => symbol.kind === "variable" && !functions.some((fn) => fn.file === symbol.file && symbol.startLine >= fn.startLine && symbol.startLine <= fn.endLine));
+  const measuredParams = functions.filter((symbol) => typeof symbol.max === "number" || (symbol.max === null && symbol.required !== undefined));
+  coverage.parameterFunctionsMeasured = measuredParams.length;
+  coverage.parameterFunctionsWithoutCount = functions.length - measuredParams.length;
+  coverage.sharedStateVariablesMeasured = variableSymbols.length;
+  coverage.writeRelationsUnresolved = relations.filter((relation) => relation.kind === "writes" && relation.to === "UNRESOLVED").length;
+  const functionById = new Map(functions.map((symbol) => [symbol.id, symbol]));
+  const writesByVariable = new Map(variableSymbols.map((symbol) => [symbol.id, new Set(relations.filter((relation) => relation.kind === "writes" && relation.to === symbol.id && functionById.has(relation.from)).map((relation) => relation.from))]));
+  coverage.sharedStateVariablesWithoutWriterCoverage = failedFiles.length ? variableSymbols.length : 0;
+  for (const symbol of measuredParams) {
+    const count = symbol.max === null ? symbol.required : symbol.max;
+    if (count === undefined || count <= SPAGHETTI_LIMITS.parameters) continue;
+    const evidence = `${symbol.file}:${symbol.startLine} declares ${symbol.name} with ${count} parameters. Limit: more than ${SPAGHETTI_LIMITS.parameters}. Signature: ${symbol.signature ?? "not recorded"}.`;
+    otherPatternResults.push(finding(SPAGHETTI_RULES.params, `${symbol.name} has ${count} parameters; the limit is more than ${SPAGHETTI_LIMITS.parameters}.`, [location(symbol.file, symbol.startLine)], { symbol: symbol.name, measure: "parameter count", limit: SPAGHETTI_LIMITS.parameters, parameterCount: count, signature: symbol.signature, evidence }));
+  }
+  for (const symbol of variableSymbols) {
+    const writers = [...(writesByVariable.get(symbol.id) ?? [])].map((id) => functionById.get(id)!).sort((a, b) => a.file.localeCompare(b.file) || a.startLine - b.startLine || a.name.localeCompare(b.name));
+    if (writers.length < SPAGHETTI_LIMITS.sharedStateWriters) continue;
+    const writerFacts = writers.map((writer) => `${writer.name} (${writer.file}:${writer.startLine})`).join(", ");
+    const evidence = `Module-level variable ${symbol.name} is declared at ${symbol.file}:${symbol.startLine}. Resolved function writers: ${writerFacts}. A write through a member is not counted.`;
+    otherPatternResults.push(finding(SPAGHETTI_RULES.sharedState, `${symbol.name} is written by ${writers.length} functions. A write through a member is not counted.`, [location(symbol.file, symbol.startLine), ...writers.map((writer) => location(writer.file, writer.startLine))], { symbol: symbol.name, measure: "distinct function writers", limit: SPAGHETTI_LIMITS.sharedStateWriters, writerCount: writers.length, writers: writers.map((writer) => ({ name: writer.name, file: writer.file, line: writer.startLine })), evidence }));
+  }
+  const addOtherCoverage = (ruleId: string, evidence: string): void => {
+    if (!coverage.filesFailed && (ruleId !== SPAGHETTI_RULES.params || !coverage.parameterFunctionsWithoutCount) && (ruleId !== SPAGHETTI_RULES.sharedState || !coverage.writeRelationsUnresolved)) return;
+    otherPatternResults.push(finding(ruleId, `INDETERMINATE: ${ruleId} has reduced coverage. ${evidence}`, [], { verdict: "INDETERMINATE", coverage: true, graphFacts: evidence, evidence, sourceLine: [{ file: "", line: null, text: null, reason: "Coverage finding uses parser counts. It has no source anchor." }] }, true));
+  };
+  const baseCounts = `Files in scope: ${coverage.filesInScope}; files parsed: ${coverage.filesParsed}; files failed: ${coverage.filesFailed}.`;
+  addOtherCoverage(SPAGHETTI_RULES.params, `${baseCounts} Functions measured: ${coverage.parameterFunctionsMeasured}; functions without parameter counts: ${coverage.parameterFunctionsWithoutCount}.`);
+  addOtherCoverage(SPAGHETTI_RULES.sharedState, `${baseCounts} Module-level variables measured: ${coverage.sharedStateVariablesMeasured}; variables with incomplete writer coverage: ${coverage.sharedStateVariablesWithoutWriterCoverage}; unresolved write relations: ${coverage.writeRelationsUnresolved}.`);
   const functionIds = new Set(functions.map((symbol) => symbol.id));
   const callEdges = calls.filter((relation) => relation.to !== "UNRESOLVED" && functionIds.has(relation.from) && functionIds.has(relation.to));
   for (const group of components(functions.map((symbol) => symbol.id), callEdges)) {
@@ -179,5 +215,6 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
       sourceLine: [{ file: "", line: null, text: null, reason: "Coverage finding uses parser counts. It has no source anchor." }],
     }, true));
   }
+  results.push(...otherPatternResults);
   return { results, coverage };
 }
