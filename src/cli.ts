@@ -49,7 +49,7 @@ function parseArgs(args: string[]): Options {
 
 class HelpRequest extends Error {}
 
-type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; spaghettiStrata?: Array<{ name: string; count: number; population: number; ranks: string; applicable: boolean; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string; spaghettiTransfer?: string };
+type DrawReport = { strata: Array<{ name: string; count: number; population: number; indeterminate: number; moved: number }>; spaghettiStrata?: Array<{ name: string; count: number; population: number; indeterminate: number; ranks: string; applicable: boolean; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; quota: boolean; population: number; shortfall: number }>; indeterminateStrata?: Array<{ name: string; count: number; population: number; moved: number }>; populations?: Array<{ class: string; decided: number; indeterminate: number }>; rule: string; transfer: string; spaghettiTransfer?: string };
 async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 20, "POTENTIAL BUG": 10, "INTENT GAP": 10 }, report?: DrawReport): Promise<VerificationFinding[]> {
   if (runFolders.length < 3) throw new Error("Give all three subject run folders for a verification sample.");
   const reports = await Promise.all(runFolders.map(async (folder) => {
@@ -77,7 +77,7 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
   const selectedQuality = new Set<string>();
   const shapeByKey = new Map<string, string>();
   const resultKey = (item: VerificationFinding): string => `${item.subjectRepoName}\0${item.findingId}`;
-  const poolsFor = (predicate: (item: { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }>; properties: Record<string, unknown> }, repoName: string) => boolean): VerificationFinding[][] => reports.map((subject) => subject.results.filter((item) => predicate(item, subject.run.repoName)).map((item) => {
+  const poolsFor = (predicate: (item: { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }>; properties: Record<string, unknown> }, repoName: string) => boolean, indeterminate = false): VerificationFinding[][] => reports.map((subject) => subject.results.filter((item) => (item.properties.verdict === "INDETERMINATE") === indeterminate && predicate(item, subject.run.repoName)).map((item) => {
     const finding = makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath);
     shapeByKey.set(resultKey(finding), item.ruleId === "QUAL-DEAD-CODE" ? deadShape(item, subject.run.repoName) : unusedShape(item));
     return finding;
@@ -148,7 +148,7 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     { name: "hotspot", count: 4, rule: "QUAL-HOTSPOT", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-HOTSPOT" },
     { name: "duplicate check", count: 2, rule: "QUAL-DUPLICATES", predicate: (item: { ruleId: string }) => item.ruleId === "QUAL-DUPLICATES" }
   ];
-  const qualityPops = strata.map((stratum) => ({ stratum, population: reports.reduce((sum, subject) => sum + subject.results.filter((item) => item.properties.class === "QUALITY" && stratum.predicate(item)).length, 0) }));
+  const qualityPops = strata.map((stratum) => ({ stratum, population: reports.reduce((sum, subject) => sum + subject.results.filter((item) => item.properties.class === "QUALITY" && item.properties.verdict !== "INDETERMINATE" && stratum.predicate(item)).length, 0), indeterminate: reports.reduce((sum, subject) => sum + subject.results.filter((item) => item.properties.class === "QUALITY" && item.properties.verdict === "INDETERMINATE" && stratum.predicate(item)).length, 0) }));
   const shortfall = qualityPops.reduce((sum, entry) => sum + Math.max(0, entry.stratum.count - entry.population), 0);
   const largest = [...qualityPops].sort((a, b) => b.population - a.population)[0]!;
   const movedByName = new Map(qualityPops.map(({ stratum, population }) => [stratum.name, Math.max(0, stratum.count - population)]));
@@ -167,13 +167,13 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     for (const quota of minima) {
       const shapePools = poolsFor((item, repoName) => belongs(item) && (stratum.name === "dead code" ? deadShape(item, repoName) : unusedShape(item)) === quota.shape);
       const shapePopulation = populationOf(shapePools);
-      const minimum = quota.shape === "default parameter" && shapePopulation === 0 ? null : quota.minimum;
+      const minimum = shapePopulation === 0 ? null : quota.minimum;
       const take = Math.min(minimum ?? 0, shapePopulation);
       for (const item of ranked(shapePools, take)) {
         const key = resultKey(item);
         if (!selectedQuality.has(key)) { sample.push(item); selectedQuality.add(key); }
       }
-      shapeReport.push({ stratum: stratum.name, shape: quota.shape, selected: 0, minimum, population: shapePopulation, shortfall: minimum === null ? 0 : Math.max(0, minimum - shapePopulation) });
+      shapeReport.push({ stratum: stratum.name, shape: quota.shape, selected: 0, minimum, quota: true, population: shapePopulation, shortfall: minimum === null ? 0 : Math.max(0, minimum - shapePopulation) });
     }
     const remaining = requested - (sample.length - start);
     if (remaining > 0) fillRanked(pools, remaining, sample, selectedQuality);
@@ -183,9 +183,10 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     for (const shape of shapeNames) if (!shapeReport.some((entry) => entry.stratum === stratum.name && entry.shape === shape)) {
       const shapePools = poolsFor((item, repoName) => belongs(item) && (stratum.name === "dead code" ? deadShape(item, repoName) : unusedShape(item)) === shape);
       const shapePopulation = populationOf(shapePools);
-      shapeReport.push({ stratum: stratum.name, shape, selected: selectedForStratum.filter((item) => shapeByKey.get(resultKey(item)) === shape).length, minimum: null, population: shapePopulation, shortfall: 0 });
+      shapeReport.push({ stratum: stratum.name, shape, selected: selectedForStratum.filter((item) => shapeByKey.get(resultKey(item)) === shape).length, minimum: null, quota: false, population: shapePopulation, shortfall: 0 });
     }
-    strataReport.push({ name: stratum.name, count: sample.length - start, population, moved: movedByName.get(stratum.name)! });
+    const indeterminatePopulation = qualityPops.find((entry) => entry.stratum.name === stratum.name)!.indeterminate;
+    strataReport.push({ name: stratum.name, count: sample.length - start, population, indeterminate: indeterminatePopulation, moved: movedByName.get(stratum.name)! });
   }
   const spaghettiGroups = [
     { name: "workflow", count: 2, rules: ["SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL"] },
@@ -194,50 +195,73 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
   ];
   const spaghettiStart = sample.length;
   const spaghettiReport: NonNullable<DrawReport["spaghettiStrata"]> = [];
-  const spaghettiPopulations = spaghettiGroups.map((group) => ({ group, population: populationOf(poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId))) }));
+  const spaghettiPopulations = spaghettiGroups.map((group) => ({ group, population: populationOf(poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId))), indeterminate: populationOf(poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId), true)) }));
   const spaghettiShortfall = spaghettiPopulations.reduce((sum, entry) => sum + Math.max(0, entry.group.count - entry.population), 0);
   const spaghettiLargest = [...spaghettiPopulations].sort((a, b) => b.population - a.population)[0]!;
   const spaghettiMoved = new Map(spaghettiPopulations.map(({ group, population }) => [group.name, Math.max(0, group.count - population)]));
   const spaghettiFinalCounts = new Map(spaghettiGroups.map((group) => [group.name, group.count]));
   if (spaghettiShortfall > 0) spaghettiFinalCounts.set(spaghettiLargest.group.name, spaghettiLargest.group.count + spaghettiShortfall);
   const selectedSpaghetti = new Set<string>();
-  for (const group of spaghettiGroups) {
+  const spaghettiRuleMinimums = new Set<string>();
+  for (const [groupIndex, group] of spaghettiGroups.entries()) {
     const pools = poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId));
     const population = populationOf(pools);
     const start = sample.length;
     const requested = spaghettiFinalCounts.get(group.name)!;
-    for (const rule of group.rules) {
+    for (const [ruleIndex, rule] of group.rules.entries()) {
       const rulePools = poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && item.ruleId === rule);
       if (populationOf(rulePools) > 0 && sample.length - start < requested) {
-        for (const item of ranked(rulePools, 1)) { const key = resultKey(item); if (!selectedSpaghetti.has(key)) { sample.push(item); selectedSpaghetti.add(key); } }
+        const offset = rulePools.length ? (groupIndex + ruleIndex) % rulePools.length : 0;
+        const rotated = [...rulePools.slice(offset), ...rulePools.slice(0, offset)];
+        for (const item of ranked(rotated, 1)) { const key = resultKey(item); if (!selectedSpaghetti.has(key)) { sample.push(item); selectedSpaghetti.add(key); spaghettiRuleMinimums.add(key); } }
       }
     }
     if (sample.length - start < requested) fillRanked(pools, requested - (sample.length - start), sample, selectedSpaghetti);
     const items = sample.slice(start);
-    const ranks = items.map((item) => { const rulePool = reports.flatMap((subject) => subject.results.filter((candidate) => candidate.ruleId === item.ruleId && candidate.properties.class === "SPAGHETTI CODE").map((candidate) => ({ subject, candidate }))).sort((a, b) => a.subject.run.repoName.localeCompare(b.subject.run.repoName) || String(a.candidate.properties.findingId).localeCompare(String(b.candidate.properties.findingId))); const rank = rulePool.findIndex(({ subject, candidate }) => subject.run.repoName === item.subjectRepoName && String(candidate.properties.findingId) === item.findingId) + 1; return `${item.ruleId} rank ${rank}/${rulePool.length} (${item.findingId})`; }).join(", ");
-    spaghettiReport.push({ name: group.name, count: items.length, population, ranks, applicable: population > 0, moved: spaghettiMoved.get(group.name)! });
+    const rankLines = items.map((item) => { const rulePool = reports.flatMap((subject) => subject.results.filter((candidate) => candidate.ruleId === item.ruleId && candidate.properties.class === "SPAGHETTI CODE" && candidate.properties.verdict !== "INDETERMINATE").map((candidate) => ({ subject, candidate }))).sort((a, b) => a.subject.run.repoName.localeCompare(b.subject.run.repoName) || String(a.candidate.properties.findingId).localeCompare(String(b.candidate.properties.findingId))); const subjectItems = rulePool.filter(({ subject }) => subject.run.repoName === item.subjectRepoName); const rank = subjectItems.findIndex(({ candidate }) => String(candidate.properties.findingId) === item.findingId) + 1; return `${item.ruleId}${spaghettiRuleMinimums.has(resultKey(item)) ? " per-rule minimum" : ""} rank ${rank}/${subjectItems.length} (${item.subjectRepoName}, ${item.findingId})`; });
+    for (const rule of group.rules) if (populationOf(poolsFor((candidate) => candidate.properties.class === "SPAGHETTI CODE" && candidate.ruleId === rule)) === 0) rankLines.push(`${rule} not applicable`);
+    const ranks = rankLines.join(", ");
+    spaghettiReport.push({ name: group.name, count: items.length, population, indeterminate: spaghettiPopulations.find((entry) => entry.group.name === group.name)!.indeterminate, ranks, applicable: population > 0, moved: spaghettiMoved.get(group.name)! });
   }
   const spaghettiItems = sample.splice(spaghettiStart);
   if (report) report.spaghettiStrata = spaghettiReport;
+  const classPopulations: NonNullable<DrawReport["populations"]> = [];
   for (const findingClass of ["POTENTIAL BUG", "INTENT GAP"] as const) {
     const count = sizes[findingClass];
-    const pools = reports.map((subject) => subject.results.filter((item) => item.properties.class === findingClass).map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
+    const pools = reports.map((subject) => subject.results.filter((item) => item.properties.class === findingClass && item.properties.verdict !== "INDETERMINATE").map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
+    const population = populationOf(pools);
+    const indeterminate = populationOf(reports.map((subject) => subject.results.filter((item) => item.properties.class === findingClass && item.properties.verdict === "INDETERMINATE").map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath))));
+    classPopulations.push({ class: findingClass, decided: population, indeterminate });
     let selected = 0;
-    while (selected < count) {
+    while (selected < Math.min(count, population)) {
       let added = false;
       for (const pool of pools) {
         const item = pool.shift();
         if (item) { sample.push(item); selected += 1; added = true; }
-        if (selected === count) break;
+        if (selected === Math.min(count, population)) break;
       }
-      if (!added) throw new Error(`The three reports do not contain ${count} ${findingClass} findings.`);
+      if (!added) break;
     }
-    if (sample.filter((item) => item.class === findingClass).length !== count) throw new Error(`The three reports do not contain ${count} ${findingClass} findings.`);
+    if (sample.filter((item) => item.class === findingClass).length > count) throw new Error(`The three reports contain too many ${findingClass} findings.`);
   }
   sample.push(...spaghettiItems);
-  if (sample.filter((item) => item.class === "SPAGHETTI CODE").length !== 10) throw new Error("The three reports do not contain 10 SPAGHETTI CODE findings in the required strata.");
-  if (sample.filter((item) => item.class === "QUALITY").length !== sizes.QUALITY) throw new Error(`The three reports do not contain ${sizes.QUALITY} QUALITY findings in the required strata.`);
-  if (report) { report.strata = strataReport; report.spaghettiStrata = spaghettiReport; report.shapes = shapeReport; report.spaghettiTransfer = spaghettiShortfall > 0 ? `${spaghettiShortfall} items moved from ${spaghettiPopulations.filter(({ group, population }) => population < group.count).map(({ group }) => group.name).join(", ")} to ${spaghettiLargest.group.name}.` : "No SPAGHETTI CODE stratum shortfall."; report.rule = "Within each shape group and stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects. Then use the same ranks across the stratum for remaining slots and skip any selected item."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
+  const indeterminateStrata = [{ name: "QUAL-", count: 3 }, { name: "BUG-", count: 2 }, { name: "INTENT-", count: 2 }, { name: "SPG-", count: 3 }].map((stratum) => ({ ...stratum, pools: poolsFor((item) => item.ruleId.startsWith(stratum.name), true) }));
+  const indeterminateTotal = indeterminateStrata.reduce((sum, stratum) => sum + populationOf(stratum.pools), 0);
+  const indeterminateShortfall = indeterminateStrata.reduce((sum, stratum) => sum + Math.max(0, stratum.count - populationOf(stratum.pools)), 0);
+  const indeterminateLargest = [...indeterminateStrata].sort((a, b) => populationOf(b.pools) - populationOf(a.pools))[0]!;
+  const indeterminateCounts = new Map(indeterminateStrata.map((stratum) => [stratum.name, Math.min(stratum.count, populationOf(stratum.pools))]));
+  if (indeterminateShortfall && indeterminateTotal) indeterminateCounts.set(indeterminateLargest.name, indeterminateCounts.get(indeterminateLargest.name)! + indeterminateShortfall);
+  const indeterminateReport: NonNullable<DrawReport["indeterminateStrata"]> = [];
+  const indeterminateSample: VerificationFinding[] = [];
+  for (const stratum of indeterminateStrata) {
+    const population = populationOf(stratum.pools);
+    const count = indeterminateCounts.get(stratum.name)!;
+    const items = ranked(stratum.pools, count);
+    indeterminateSample.push(...items);
+    indeterminateReport.push({ name: stratum.name, count: items.length, population, moved: Math.max(0, count - stratum.count) });
+  }
+  sample.push(...indeterminateSample);
+  if (report) { report.strata = strataReport; report.spaghettiStrata = spaghettiReport; report.shapes = shapeReport; report.populations = [ { class: "QUALITY", decided: qualityPops.reduce((n, x) => n + x.population, 0), indeterminate: qualityPops.reduce((n, x) => n + x.indeterminate, 0) }, ...classPopulations, { class: "SPAGHETTI CODE", decided: spaghettiPopulations.reduce((n, x) => n + x.population, 0), indeterminate: spaghettiPopulations.reduce((n, x) => n + x.indeterminate, 0) } ]; report.indeterminateStrata = indeterminateReport; report.spaghettiTransfer = spaghettiShortfall > 0 ? `${spaghettiShortfall} items moved from ${spaghettiPopulations.filter(({ group, population }) => population < group.count).map(({ group }) => group.name).join(", ")} to ${spaghettiLargest.group.name}.` : "No SPAGHETTI CODE stratum shortfall."; report.rule = "Within each shape group and stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects. Then use the same ranks across the stratum for remaining slots and skip any selected item."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
   return sample;
 }
 
@@ -333,7 +357,7 @@ export async function runAudit(options: Options): Promise<string> {
     if (place) hotspotIds.set(`${place.artifactLocation.uri}\0${place.region.startLine}`, String(item.properties.findingId));
   }
   for (const item of spaghetti.results) {
-    if (item.properties.verdict !== "INDETERMINATE") item.properties.verdict = "POTENTIAL";
+    // Measured SPAGHETTI findings carry no verdict. Coverage findings keep INDETERMINATE.
     if (!["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES"].includes(item.ruleId)) continue;
     const place = item.locations[0]?.physicalLocation;
     const hotspotId = place ? hotspotIds.get(`${place.artifactLocation.uri}\0${place.region.startLine}`) : undefined;
