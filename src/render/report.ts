@@ -6,7 +6,7 @@ import type { DependencyState } from "../collectors/dependency-state.js";
 
 type Finding = { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> };
 type SourceQuote = { file: string; line: number | null; text: string | null; reason?: string };
-type ReportData = { repoName: string; runDate: string; filesRead: string[]; intentFiles: string[]; verdictCounts: { PASS: number; FAIL: number; INDETERMINATE: number }; collectors: Array<{ name: string; status: string; errors?: string[] }>; parsedFiles: number; failedFiles: number; notParsedImports?: number; dependencyState: DependencyState };
+type ReportData = { repoName: string; runDate: string; filesRead: string[]; intentFiles: string[]; verdictCounts: { PASS: number; FAIL: number; INDETERMINATE: number }; collectors: Array<{ name: string; status: string; errors?: string[] }>; parsedFiles: number; failedFiles: number; notParsedImports?: number; spaghettiCoverage?: Record<string, number>; dependencyState: DependencyState };
 type Explanation = { one: string; concept: string; terms: string[]; why: string; next: string };
 type DefinitionState = { used: Set<string> };
 
@@ -55,6 +55,12 @@ const TERM_DEFINITIONS: Record<string, string> = {
   "error handling": "Error handling is code that responds when an operation fails.",
   operation: "An operation is a step that the program performs.",
   "dependency state": "A dependency state lists the packages that the subject declares and shows which package files are present.",
+  "SPAGHETTI CODE": "SPAGHETTI CODE is the report class for a named code pattern that can make code harder to follow or change.",
+  "strongly connected group": "A strongly connected group is a set of files or functions where each item can reach every other item by following the recorded links.",
+  "resolved import": "A resolved import is a recorded link from one file to a file that the run parsed.",
+  "import edge": "An import edge is a recorded link from one file to another file that it imports.",
+  "resolved call": "A resolved call is a recorded link from one function to another function.",
+  "cycle": "A cycle is a path of links that returns to its starting file or function.",
   "library code": "Library code is code supplied by a package that the subject uses.",
   decorator: "A decorator is a marker that can change or extend a function when it is defined.",
   "base class": "A base class is a class that gives behavior to a class that extends it.",
@@ -84,6 +90,22 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
   if (ruleId === "QUAL-DUPLICATES" && props.verdict === "INDETERMINATE") return {
       one: "The run did not check for repeated code because the required local tool was unavailable.", concept: "The run has no result for this check.", terms: ["collector", "jscpd", "duplicate code", "INDETERMINATE"],
     why: "This run cannot show whether repeated code is present.", next: "Install or configure jscpd, then rerun this audit.",
+  };
+  if (ruleId === "SPG-CYCLE-IMPORT" && props.verdict === "INDETERMINATE") return {
+    one: message, concept: "The import check uses resolved imports between parsed files. An unresolved import or an unparsed file can hide a cycle.", terms: ["INDETERMINATE", "resolved import", "unparsed file", "dependency state"],
+    why: "The run cannot decide whether the files form a cycle while these links are missing.", next: "Resolve the listed imports or parse the remaining files, then run this check again.",
+  };
+  if (ruleId === "SPG-CYCLE-CALL" && props.verdict === "INDETERMINATE") return {
+    one: message, concept: "The call check uses resolved calls between parsed functions. An unresolved call or an unparsed file can hide a cycle.", terms: ["INDETERMINATE", "resolved call", "function", "unparsed file", "dependency state"],
+    why: "The run cannot decide whether the functions form a cycle while these links are missing.", next: "Resolve the listed calls or parse the remaining files, then run this check again.",
+  };
+  if (ruleId === "SPG-CYCLE-IMPORT") return {
+    one: message, concept: "The finding shows one shortest cycle in a strongly connected group. A strongly connected group is a set of files where each file can reach every other file by following resolved imports. A cycle returns to its starting file.", terms: ["SPAGHETTI CODE", "strongly connected group", "resolved import", "cycle"],
+    why: "A change to one file can affect the other files in the cycle, so the files are harder to change and check separately.", next: "Remove one import from the reported cycle, or move the shared item to a file outside the cycle.",
+  };
+  if (ruleId === "SPG-CYCLE-CALL") return {
+    one: message, concept: "The finding shows a strongly connected group of functions in more than one file. A function is a named block of code that runs when the program calls it. A cycle returns to its starting function.", terms: ["SPAGHETTI CODE", "strongly connected group", "function", "resolved call", "cycle"],
+    why: "A change to one function can affect the other functions in the cycle, so the flow is harder to follow and test.", next: "Remove one call from the reported cycle, or move the shared work to a function outside the cycle.",
   };
   if (ruleId === "QUAL-DUPLICATES") return {
     one: "The run found repeated code in two locations.", concept: "The two quoted locations contain the reported repeated code.", terms: ["duplicate code", "jscpd"],
@@ -270,7 +292,7 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <main><section id="gap-table"><h2>Gap table</h2><table><thead><tr><th>ID</th><th>Intent statement</th><th>Class</th><th>Verdict</th><th>Evidence and explanation</th></tr></thead><tbody>${gapRows}</tbody></table></section>
 <section id="quality-findings"><h2>Quality findings</h2><ul>${findingRows(quality) || "<li>No quality findings.</li>"}</ul></section>
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>
-${spaghetti.length ? `<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><ul>${findingRows(spaghetti)}</ul></section>` : ""}
+<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT and SPG-CYCLE-CALL.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
 <section id="pseudocode"><h2>Pseudocode</h2>${pseudocodeSections || "<p>No functions were extracted.</p>"}</section></main></body></html>`;
   await writeFile(join(output, "report.html"), html);
 }
