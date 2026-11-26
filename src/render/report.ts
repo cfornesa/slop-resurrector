@@ -49,6 +49,8 @@ const TERM_DEFINITIONS: Record<string, string> = {
   collector: "A collector is a local tool that gathers one kind of evidence for the run.",
   jscpd: "jscpd is a local tool that searches files for repeated code.",
   "duplicate code": "Duplicate code is the same or very similar code repeated in more than one place.",
+  duplicate: "A duplicate is a block of code that appears in more than one place.",
+  window: "A window is a group of six lines that the detector checks as one unit.",
   "branch count": "A branch count is the number of decision points measured in the function.",
   branch: "A branch is a point in code that can send work down a different path.",
   nesting: "Nesting is the number of control levels around a line of code.",
@@ -111,6 +113,16 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
     one: message, concept: "The finding shows a strongly connected group of functions in more than one file. A function is a named block of code that runs when the program calls it. A cycle returns to its starting function.", terms: ["SPAGHETTI CODE", "strongly connected group", "function", "resolved call", "cycle"],
     why: "A change to one function can affect the other functions in the cycle, so the flow is harder to follow and test.", next: "Remove one call from the reported cycle, or move the shared work to a function outside the cycle.",
   };
+  if (ruleId === "SPG-VERBOSE-DUPLICATE") {
+    if (props.verdict === "INDETERMINATE") return {
+      one: message, concept: "A duplicate is a block of code that appears in more than one place. The run could not read every source file, so it could not measure every function.", terms: ["SPAGHETTI CODE", "duplicate", "function", "INDETERMINATE"],
+      why: "A source file that the run could not read may hold a function above the limit.", next: "Read the remaining source files, then run this check again.",
+    };
+    return {
+      one: message, concept: "The detector marks lines covered by matching six-line windows. D is the marked line count. B is the non-blank line count. The share is D divided by B.", terms: ["SPAGHETTI CODE", "duplicate", "function", "window", "threshold"],
+      why: "A later change may need matching edits in each repeated place to keep the code aligned.", next: "Review the listed places. Share one implementation if they must stay in sync.",
+    };
+  }
   if (["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING"].includes(ruleId)) {
     if (props.verdict === "INDETERMINATE") return {
       one: message, concept: "The run could not measure every function because some source files or metrics were not available.", terms: ["SPAGHETTI CODE", "function", "INDETERMINATE"],
@@ -320,7 +332,7 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <main><section id="gap-table"><h2>Gap table</h2><table><thead><tr><th>ID</th><th>Intent statement</th><th>Class</th><th>Verdict</th><th>Evidence and explanation</th></tr></thead><tbody>${gapRows}</tbody></table></section>
 <section id="quality-findings"><h2>Quality findings</h2><ul>${findingRows(quality) || "<li>No quality findings.</li>"}</ul></section>
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>
-<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, and SPG-VERBOSE-NESTING.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
+<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, SPG-VERBOSE-NESTING, and SPG-VERBOSE-DUPLICATE.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING", "SPG-VERBOSE-DUPLICATE"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}. Files measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFilesMeasured)}. Functions measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFunctionsMeasured)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
 <section id="pseudocode"><h2>Pseudocode</h2>${pseudocodeSections || "<p>No functions were extracted.</p>"}</section></main></body></html>`;
   await writeFile(join(output, "report.html"), html);
 }
