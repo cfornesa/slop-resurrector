@@ -265,6 +265,9 @@ export async function runAudit(options: Options): Promise<string> {
       "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
       "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure.",
       "The duplicate-share detector compares eligible lines across parsed files. B counts all non-blank source lines in each measured function, including comment lines.",
+      "SPG-PARAMS uses the function symbol max count, or required when max is null. A missing count reduces coverage.",
+      "SPG-SHARED-STATE counts resolved writes from distinct function symbols to variables outside every function range. Writes through a member are not counted.",
+      "SPG-PARAMS and SPG-SHARED-STATE add one INDETERMINATE finding per rule when parser inputs are incomplete.",
       "Dependency marking applies to BUG-CALL-SIGNATURE-MISMATCH library calls and QUAL-DEAD-CODE methods of library base classes or decorated functions. Other quality, bug, and intent STATIC checks are not marked."
     ]
   };
