@@ -3,6 +3,11 @@ import { join } from "node:path";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 import type { DependencyState } from "../collectors/dependency-state.js";
 import { SPAGHETTI_CLASS, SPAGHETTI_LIMITS, SPAGHETTI_PATTERN_FILES, SPAGHETTI_RULES } from "./spaghetti-limits.js";
+import { measureDuplicateShare } from "./duplicate-share.js";
+
+const DUPLICATE_RULE = "SPG-VERBOSE-DUPLICATE";
+const DUPLICATE_SHARE_LIMIT = 0.5;
+const DUPLICATE_MIN_LINES = 10;
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } };
 export type SpaghettiResult = { ruleId: string; level: "warning" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
@@ -10,6 +15,7 @@ export type SpaghettiCoverage = {
   filesInScope: number; filesParsed: number; filesFailed: number;
   importEdgesResolved: number; importEdgesUnresolved: number;
   callRelationsResolved: number; callRelationsUnresolved: number;
+  duplicateFilesMeasured: number; duplicateFunctionsMeasured: number;
 };
 
 const location = (file: string, line: number): Location => ({ physicalLocation: { artifactLocation: { uri: file.replaceAll("\\", "/") }, region: { startLine: Math.max(1, line) } } });
@@ -62,7 +68,7 @@ function shortestCycle(group: string[], edges: Array<{ from: string; to: string;
 }
 
 function finding(ruleId: string, message: string, places: Location[], properties: Record<string, unknown>, coverage = false): SpaghettiResult {
-  return { ruleId, level: coverage ? "note" : "warning", message: { text: message }, locations: places, properties: { class: SPAGHETTI_CLASS, pattern: SPAGHETTI_PATTERN_FILES[ruleId], ...properties } };
+  return { ruleId, level: coverage ? "note" : "warning", message: { text: message }, locations: places, properties: { class: SPAGHETTI_CLASS, pattern: ruleId === DUPLICATE_RULE ? "patterns/SPG-VERBOSE-DUPLICATE.md" : SPAGHETTI_PATTERN_FILES[ruleId], ...properties } };
 }
 
 export async function checkSpaghetti(repo: string, files: string[], symbols: SymbolRecord[], relations: RelationRecord[], errors: string[], dependencyState: DependencyState): Promise<{ results: SpaghettiResult[]; coverage: SpaghettiCoverage }> {
@@ -75,6 +81,7 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
     importEdgesUnresolved: imports.filter((relation) => relation.to === "UNRESOLVED").length,
     callRelationsResolved: calls.filter((relation) => relation.to !== "UNRESOLVED").length,
     callRelationsUnresolved: calls.filter((relation) => relation.to === "UNRESOLVED").length,
+    duplicateFilesMeasured: 0, duplicateFunctionsMeasured: 0,
   };
   // Some parsed files have no symbols. Count them from the parser's successful total in the caller's file list.
   const parsedNames = new Set(symbols.map((symbol) => symbol.file));
@@ -97,6 +104,9 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
   }
 
   const functions = symbols.filter((symbol) => symbol.kind === "function");
+  const duplicateMeasures = await measureDuplicateShare(repo, parsedFiles, functions);
+  coverage.duplicateFilesMeasured = new Set(duplicateMeasures.filter((item) => item.nonBlankLines > 0).map((item) => item.symbol.file)).size;
+  coverage.duplicateFunctionsMeasured = duplicateMeasures.filter((item) => item.nonBlankLines > 0).length;
   const dependencyReason = `Dependency state: JavaScript ${dependencyState.javascript.state}; Python ${dependencyState.python.state}.`;
   const functionIds = new Set(functions.map((symbol) => symbol.id));
   const callEdges = calls.filter((relation) => relation.to !== "UNRESOLVED" && functionIds.has(relation.from) && functionIds.has(relation.to));
@@ -151,5 +161,23 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
   addVerboseCoverage(SPAGHETTI_RULES.verboseLength, "function length", "symbol line range", SPAGHETTI_LIMITS.length, "symbol line range", 0);
   addVerboseCoverage(SPAGHETTI_RULES.verboseBranches, "branch count", "branch", SPAGHETTI_LIMITS.branches, "syntax tree metrics", missingMetrics);
   addVerboseCoverage(SPAGHETTI_RULES.verboseNesting, "nesting depth", "nesting", SPAGHETTI_LIMITS.nesting, "syntax tree metrics", missingMetrics);
+  for (const item of duplicateMeasures) {
+    if (item.nonBlankLines < DUPLICATE_MIN_LINES || item.share <= DUPLICATE_SHARE_LIMIT) continue;
+    const share = `${(item.share * 100).toFixed(1)}%`;
+    const places = [{ file: item.symbol.file, line: item.symbol.startLine }, ...item.largestRun].map((place) => location(place.file, place.line));
+    const otherPlaces = item.largestRun.length ? item.largestRun.map((place) => `${place.file}:${place.line}`).join(", ") : "No other place was recorded.";
+    const evidence = `D: ${item.duplicatedLines} duplicated lines. B: ${item.nonBlankLines} non-blank lines. Share: ${share}. Limit: more than 50%. Other places of the largest repeated run: ${otherPlaces}`;
+    results.push(finding(DUPLICATE_RULE, `${item.symbol.name} has ${item.duplicatedLines} of ${item.nonBlankLines} non-blank lines in repeated blocks (${share}); the limit is more than 50%.`, places, {
+      symbol: item.symbol.name, measure: "duplicate share", D: item.duplicatedLines, B: item.nonBlankLines, share: item.share, limit: DUPLICATE_SHARE_LIMIT,
+      method: "6-line windows of trimmed non-blank, non-comment lines longer than 3 characters", largestRepeatedRun: otherPlaces, evidence,
+    }));
+  }
+  if (coverage.filesFailed > 0) {
+    const evidence = `Files with measured functions: ${coverage.duplicateFilesMeasured}. Files measured: ${coverage.duplicateFilesMeasured}. Files in scope: ${coverage.filesInScope}. Functions measured: ${coverage.duplicateFunctionsMeasured}. Files not parsed: ${coverage.filesFailed}.`;
+    results.push(finding(DUPLICATE_RULE, `INDETERMINATE: ${DUPLICATE_RULE} has reduced coverage. ${evidence} Unparsed files may hold functions that this check could not measure.`, [], {
+      verdict: "INDETERMINATE", coverage: true, measure: "duplicate share", limit: DUPLICATE_SHARE_LIMIT, method: "local 6-line window detector", graphFacts: evidence, evidence,
+      sourceLine: [{ file: "", line: null, text: null, reason: "Coverage finding uses parser counts. It has no source anchor." }],
+    }, true));
+  }
   return { results, coverage };
 }

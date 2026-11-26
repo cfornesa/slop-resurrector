@@ -263,8 +263,9 @@ export async function runAudit(options: Options): Promise<string> {
       "No intent files means an empty intent registry.",
       "Only the named markdown files are parsed as intent.",
       "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
-      "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure."
-      ,"Dependency marking applies to BUG-CALL-SIGNATURE-MISMATCH library calls and QUAL-DEAD-CODE methods of library base classes or decorated functions. Other quality, bug, and intent STATIC checks are not marked."
+      "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure.",
+      "The duplicate-share detector compares eligible lines across parsed files. B counts all non-blank source lines in each measured function, including comment lines.",
+      "Dependency marking applies to BUG-CALL-SIGNATURE-MISMATCH library calls and QUAL-DEAD-CODE methods of library base classes or decorated functions. Other quality, bug, and intent STATIC checks are not marked."
     ]
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
