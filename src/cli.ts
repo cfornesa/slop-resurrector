@@ -12,6 +12,7 @@ import { renderPseudocode } from "./render/pseudocode.js";
 import { writeReport } from "./render/report.js";
 import { checkSpaghetti } from "./checkers/spaghetti.js";
 import { writeMetaPrompts } from "./adapters/meta-prompts.js";
+import { createSuggestions } from "./suggest/suggestions.js";
 import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
 import { makeVerificationFinding, verificationClasses, writeVerificationFile, type VerificationFinding } from "./adapters/verification-file.js";
@@ -298,11 +299,14 @@ export async function runAudit(options: Options): Promise<string> {
     if (place) hotspotIds.set(`${place.artifactLocation.uri}\0${place.region.startLine}`, String(item.properties.findingId));
   }
   for (const item of spaghetti.results) {
+    if (item.properties.verdict !== "INDETERMINATE") item.properties.verdict = "POTENTIAL";
     if (!["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES"].includes(item.ruleId)) continue;
     const place = item.locations[0]?.physicalLocation;
     const hotspotId = place ? hotspotIds.get(`${place.artifactLocation.uri}\0${place.region.startLine}`) : undefined;
     if (hotspotId) item.properties.evidence = `${String(item.properties.evidence)} This function is also reported as ${hotspotId} (hotspot, limit 50 lines or 10 branch markers)`;
   }
+  const suggestionData = await createSuggestions(options.repo, spaghetti.results as Array<{ ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> }>, extracted.symbols, extracted.relations);
+  await writeFile(join(output, "suggestions.json"), `${JSON.stringify({ schemaVersion: "1.0", suggestions: suggestionData.suggestions }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);

@@ -8,6 +8,8 @@ type Node = { type: string; text: string; startPosition: { row: number; column: 
 type ImportBinding = { local: string; imported: string; specifier: string; namespace: boolean; line: number };
 type FileUnit = { file: string; root: Node; nodes: Map<string, SymbolRecord>; symbols: SymbolRecord[]; exports: Map<string, SymbolRecord>; imports: ImportBinding[]; source: string };
 
+export type TopLevelBlock = { startLine: number; endLine: number; lines: number; branches: number; maxNesting: number; text: string };
+
 const WASM_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../../node_modules/tree-sitter-wasms/out");
 const MAX_SOURCE_BYTES = 128 * 1024;
 const MAX_FILES_PER_RUN = 100;
@@ -43,6 +45,47 @@ function functionMetrics(fn: Node, file: string): { branches: number; maxNesting
   const body = field(fn, "body");
   if (body) visit(body, 0);
   return { branches, maxNesting };
+}
+
+/** Return the direct body blocks for one function symbol. */
+export async function getTopLevelBlocks(repo: string, symbol: SymbolRecord): Promise<TopLevelBlock[]> {
+  const wasm = EXTENSIONS[extname(symbol.file).toLowerCase()];
+  if (!wasm) return [];
+  await Parser.init();
+  const parser = new Parser();
+  try {
+    parser.setLanguage(await Parser.Language.load(join(WASM_DIR, wasm)));
+    const tree = parser.parse(await readFile(join(repo, symbol.file), "utf8"));
+    if (!tree) return [];
+    const root = tree.rootNode as unknown as Node;
+    const candidates = descendants(root, ["function_declaration", "generator_function_declaration", "function_definition", "method_definition", "arrow_function", "function_expression"]);
+    let fn = candidates.find((node) => line(node) === symbol.startLine && (field(node, "name")?.text ?? symbol.name) === symbol.name);
+    if (!fn) {
+      const declarator = descendants(root, ["variable_declarator"]).find((node) => line(node) === symbol.startLine && field(node, "name")?.text === symbol.name);
+      fn = declarator ? field(declarator, "value") as Node | undefined : undefined;
+    }
+    if (!fn) return [];
+    const body = field(fn, "body");
+    if (!body) return [];
+    const python = extname(symbol.file).toLowerCase() === ".py";
+    const branchTypes = new Set(python ? ["if_statement", "elif_clause", "for_statement", "while_statement", "except_clause", "except_group_clause", "case_clause", "conditional_expression"] : ["if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "switch_case", "catch_clause", "ternary_expression"]);
+    const nestingTypes = new Set(python ? ["if_statement", "for_statement", "while_statement", "try_statement", "match_statement"] : ["if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement", "switch_statement", "try_statement"]);
+    const functions = new Set(python ? ["function_definition", "lambda", "class_definition"] : ["function_declaration", "function_expression", "generator_function", "generator_function_declaration", "arrow_function", "method_definition", "function_signature"]);
+    return body.namedChildren.map((block) => {
+      let branches = 0, maxNesting = 0;
+      const visit = (node: Node, depth: number): void => {
+        if (functions.has(node.type)) return;
+        if (branchTypes.has(node.type)) branches++;
+        const adds = nestingTypes.has(node.type) && !(node.type === "if_statement" && node.parent?.type === "else_clause");
+        const next = adds ? depth + 1 : depth;
+        if (adds) maxNesting = Math.max(maxNesting, next);
+        for (const child of node.namedChildren) visit(child, next);
+      };
+      visit(block, 0);
+      const startLine = line(block), endLine = block.endPosition.row + 1;
+      return { startLine, endLine, lines: endLine - startLine + 1, branches, maxNesting, text: block.text };
+    }).sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
+  } finally { parser.delete(); }
 }
 
 function ownerOf(n: Node, nodeSymbols: Map<string, SymbolRecord>, file: string): string {

@@ -335,13 +335,21 @@ export async function writeReport(output: string, data: ReportData, intents: Int
     const layers = renderExplanation(explanation, definitions);
     const nestedLayers = layers.match(/<p><strong>Layer [1-4][\s\S]*?<\/p>/g) ?? [];
     const layered = nestedLayers.map((layer) => `<li>${layer}</li>`).join("");
+    const effect = item.properties.effect && typeof item.properties.effect === "object" ? `<span><strong>Effect:</strong> ${esc(JSON.stringify(item.properties.effect))}</span>` : "";
     const suggestion = typeof item.properties.suggestion === "string" && item.properties.suggestion.trim()
-      ? `<li><strong>Suggestion:</strong> ${esc(item.properties.suggestion)}</li>`
-      : `<li><strong>Suggestion:</strong> See Layer 4, the smallest next step.</li>`;
+      ? `<li class="suggestion-line"><strong>Suggestion:</strong> ${esc(item.properties.suggestion)} ${effect}</li>`
+      : `<li class="suggestion-line"><strong>Suggestion:</strong> See Layer 4, the smallest next step.</li>`;
     const anchorItems = item.locations.map((loc) => `<li>${esc(loc.physicalLocation.artifactLocation.uri)}:${loc.physicalLocation.region.startLine}</li>`).join("");
     return `<li><strong>${esc(findingId)} — ${esc(item.message.text)}</strong><ul><li><strong>Class:</strong> ${esc(findingClass)}</li><li><strong>Anchors:</strong><ul>${anchorItems || "<li>No source anchor was recorded.</li>"}</ul></li><li><strong>Evidence:</strong> ${esc(evidence)}</li><li><strong>Quoted source text:</strong><ul>${source || "<li>No quotable source line was recorded.</li>"}</ul></li><li><strong>Layered explanation:</strong><ul>${layered}</ul></li>${suggestion}</ul></li>`;
   }).join("");
   const pseudocodeSections = pseudocode.map((fn) => `<article><h3>${esc(fn.name)}</h3><p>${esc(fn.file)}:${fn.startLine}-${fn.endLine}</p><ol>${fn.lines.map((line) => `<!-- anchor: ${esc(line.anchor)} --><li>${esc(line.text)} <span class="anchor">${esc(line.file)}:${line.line}</span></li>`).join("")}</ol></article>`).join("");
+  const suggestions = spaghetti.filter((item) => typeof item.properties.suggestionId === "string").map((item) => {
+    const effect = item.properties.effect as { kind?: string; before?: number; after?: number } | undefined;
+    const reduction = effect?.kind === "count" ? Math.max(0, Number(effect.before) - Number(effect.after)) : 0;
+    const file = item.locations[0]?.physicalLocation.artifactLocation.uri ?? "UNRESOLVED";
+    return { file, id: String(item.properties.findingId ?? "UNRESOLVED-FINDING-ID"), suggestionId: String(item.properties.suggestionId), text: String(item.properties.suggestion), reduction };
+  }).sort((a, b) => a.file.localeCompare(b.file) || b.reduction - a.reduction || a.id.localeCompare(b.id));
+  const suggestionsByFile = [...new Set(suggestions.map((item) => item.file))].map((file) => `<li><strong>${esc(file)}</strong><ul>${suggestions.filter((item) => item.file === file).map((item) => `<li>${esc(item.id)} (${esc(item.suggestionId)}): ${esc(item.text)}</li>`).join("")}</ul></li>`).join("");
   const collectorRows = data.collectors.map((item) => `<li>${esc(item.name)}: ${esc(item.status)}${item.errors?.length ? ` — ${esc(item.errors.join(" "))}` : ""}</li>`).join("");
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Slop Resurrector report</title>
@@ -354,5 +362,6 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>
 <section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, SPG-VERBOSE-NESTING, SPG-VERBOSE-DUPLICATE, SPG-PARAMS, and SPG-SHARED-STATE.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING", "SPG-VERBOSE-DUPLICATE", "SPG-PARAMS", "SPG-SHARED-STATE"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}. Files measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFilesMeasured)}. Functions measured for duplicates: ${esc(data.spaghettiCoverage.duplicateFunctionsMeasured)}. Functions measured for parameter counts: ${esc(data.spaghettiCoverage.parameterFunctionsMeasured)}. Functions without parameter counts: ${esc(data.spaghettiCoverage.parameterFunctionsWithoutCount)}. Module-level variables measured: ${esc(data.spaghettiCoverage.sharedStateVariablesMeasured)}. Unresolved write relations: ${esc(data.spaghettiCoverage.writeRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
 <section id="pseudocode"><h2>Pseudocode</h2>${pseudocodeSections || "<p>No functions were extracted.</p>"}</section></main></body></html>`;
-  await writeFile(join(output, "report.html"), html);
+  const rollup = `<h3>Suggestions by file</h3><p>Count reductions are listed per suggestion. They are not added together.</p><ul>${suggestionsByFile || "<li>No suggestions.</li>"}</ul>`;
+  await writeFile(join(output, "report.html"), html.replace("<section id=\"spaghetti-code-findings\"><h2>Spaghetti code findings</h2>", `<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2>${rollup}`));
 }
