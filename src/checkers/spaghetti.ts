@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 import type { DependencyState } from "../collectors/dependency-state.js";
-import { SPAGHETTI_CLASS, SPAGHETTI_PATTERN_FILES, SPAGHETTI_RULES } from "./spaghetti-limits.js";
+import { SPAGHETTI_CLASS, SPAGHETTI_LIMITS, SPAGHETTI_PATTERN_FILES, SPAGHETTI_RULES } from "./spaghetti-limits.js";
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } };
 export type SpaghettiResult = { ruleId: string; level: "warning" | "note"; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
@@ -97,6 +97,7 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
   }
 
   const functions = symbols.filter((symbol) => symbol.kind === "function");
+  const dependencyReason = `Dependency state: JavaScript ${dependencyState.javascript.state}; Python ${dependencyState.python.state}.`;
   const functionIds = new Set(functions.map((symbol) => symbol.id));
   const callEdges = calls.filter((relation) => relation.to !== "UNRESOLVED" && functionIds.has(relation.from) && functionIds.has(relation.to));
   for (const group of components(functions.map((symbol) => symbol.id), callEdges)) {
@@ -111,7 +112,6 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
 
   const unresolvedImportReasons = imports.filter((relation) => relation.to === "UNRESOLVED").flatMap((relation) => relation.reason ? [relation.reason] : []);
   const unresolvedCallReasons = calls.filter((relation) => relation.to === "UNRESOLVED").flatMap((relation) => relation.reason ? [relation.reason] : []);
-  const dependencyReason = `Dependency state: JavaScript ${dependencyState.javascript.state}; Python ${dependencyState.python.state}.`;
   const addCoverage = (ruleId: string, unresolved: number, kind: string, reasons: string[]): void => {
     if (!coverage.filesFailed && !unresolved) return;
     const counts = `Files in scope: ${coverage.filesInScope}; files parsed: ${coverage.filesParsed}; files failed: ${coverage.filesFailed}; unresolved ${kind}: ${unresolved}.`;
@@ -122,5 +122,34 @@ export async function checkSpaghetti(repo: string, files: string[], symbols: Sym
   const parseReasons = errors.slice(0, 3);
   addCoverage(SPAGHETTI_RULES.importCycle, coverage.importEdgesUnresolved, "import edges", [...parseReasons, ...unresolvedImportReasons]);
   addCoverage(SPAGHETTI_RULES.callCycle, coverage.callRelationsUnresolved, "call relations", [...parseReasons, ...unresolvedCallReasons]);
+  for (const symbol of functions) {
+    const length = symbol.endLine - symbol.startLine + 1;
+    const metrics = symbol.metrics;
+    const checks: Array<{ ruleId: string; measure: string; value: number; limit: number; unit: string }> = [
+      { ruleId: SPAGHETTI_RULES.verboseLength, measure: "function length", value: length, limit: SPAGHETTI_LIMITS.length, unit: "lines" },
+      { ruleId: SPAGHETTI_RULES.verboseBranches, measure: "branch count", value: metrics?.branches ?? 0, limit: SPAGHETTI_LIMITS.branches, unit: "branches" },
+      { ruleId: SPAGHETTI_RULES.verboseNesting, measure: "nesting depth", value: metrics?.maxNesting ?? 0, limit: SPAGHETTI_LIMITS.nesting, unit: "levels" },
+    ];
+    for (const check of checks) {
+      if (check.value <= check.limit) continue;
+      const evidence = `${symbol.name} has ${check.value} ${check.unit}. The limit is ${check.limit} ${check.unit}.`;
+      results.push(finding(check.ruleId, `${symbol.name} has ${check.value} ${check.unit}; the limit is ${check.limit}.`, [location(symbol.file, symbol.startLine)], {
+        symbol: symbol.name, measure: check.measure, limit: check.limit, method: check.ruleId === SPAGHETTI_RULES.verboseLength ? "symbol line range" : "syntax tree metrics", [check.ruleId === SPAGHETTI_RULES.verboseLength ? "lines" : check.ruleId === SPAGHETTI_RULES.verboseBranches ? "branches" : "maxNesting"]: check.value, evidence,
+      }));
+    }
+  }
+  const missingMetrics = functions.filter((symbol) => symbol.metrics === null).length;
+  const addVerboseCoverage = (ruleId: string, measure: string, metricName: string, limit: number, method: string, absent: number): void => {
+    if (!coverage.filesFailed && !absent) return;
+    const reason = `${coverage.filesFailed} source files were not parsed. They may hold functions that this check could not measure.${absent ? ` ${absent} measured functions have no ${metricName} metric.` : ""}`;
+    const evidence = `Files in scope: ${coverage.filesInScope}; files parsed: ${coverage.filesParsed}; files failed: ${coverage.filesFailed}; functions measured: ${functions.length}; functions without ${metricName}: ${absent}. ${dependencyReason} ${reason}`;
+    results.push(finding(ruleId, `INDETERMINATE: ${ruleId} has reduced coverage. ${evidence}`, [], {
+      verdict: "INDETERMINATE", coverage: true, measure, limit, method, graphFacts: evidence, evidence,
+      sourceLine: [{ file: "", line: null, text: null, reason: "Coverage finding uses parser and metric counts. It has no source anchor." }],
+    }, true));
+  };
+  addVerboseCoverage(SPAGHETTI_RULES.verboseLength, "function length", "symbol line range", SPAGHETTI_LIMITS.length, "symbol line range", 0);
+  addVerboseCoverage(SPAGHETTI_RULES.verboseBranches, "branch count", "branch", SPAGHETTI_LIMITS.branches, "syntax tree metrics", missingMetrics);
+  addVerboseCoverage(SPAGHETTI_RULES.verboseNesting, "nesting depth", "nesting", SPAGHETTI_LIMITS.nesting, "syntax tree metrics", missingMetrics);
   return { results, coverage };
 }

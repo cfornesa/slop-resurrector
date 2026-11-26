@@ -50,6 +50,10 @@ const TERM_DEFINITIONS: Record<string, string> = {
   jscpd: "jscpd is a local tool that searches files for repeated code.",
   "duplicate code": "Duplicate code is the same or very similar code repeated in more than one place.",
   "branch count": "A branch count is the number of decision points measured in the function.",
+  branch: "A branch is a point in code that can send work down a different path.",
+  nesting: "Nesting is the number of control levels around a line of code.",
+  "syntax tree": "A syntax tree is a map of code parts and their parent and child parts.",
+  symbol: "A symbol is a named item in code, such as a function.",
   resource: "A resource is something the program opens and must later close, such as a file or connection.",
   "close action": "A close action releases an opened resource after the program uses it.",
   "error handling": "Error handling is code that responds when an operation fails.",
@@ -107,6 +111,30 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
     one: message, concept: "The finding shows a strongly connected group of functions in more than one file. A function is a named block of code that runs when the program calls it. A cycle returns to its starting function.", terms: ["SPAGHETTI CODE", "strongly connected group", "function", "resolved call", "cycle"],
     why: "A change to one function can affect the other functions in the cycle, so the flow is harder to follow and test.", next: "Remove one call from the reported cycle, or move the shared work to a function outside the cycle.",
   };
+  if (["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING"].includes(ruleId)) {
+    if (props.verdict === "INDETERMINATE") return {
+      one: message, concept: "The run could not measure every function because some source files or metrics were not available.", terms: ["SPAGHETTI CODE", "function", "INDETERMINATE"],
+      why: "An unmeasured function may be above the stated limit.", next: "Parse the listed files or provide the missing metric, then run this check again.",
+    };
+    const symbol = String(props.symbol ?? "This function");
+    const measure = String(props.measure ?? "measure");
+    const limit = String(props.limit ?? "the stated limit");
+    if (ruleId === "SPG-VERBOSE-LENGTH") return {
+      one: `${symbol} has ${String(props.lines)} lines. The limit is ${limit} lines.`,
+      concept: "Function length is the number of source lines in the symbol line range.", terms: ["SPAGHETTI CODE", "function", "symbol", "threshold"],
+      why: "A long function holds many steps. A reader must keep all of them in mind.", next: "Split the function at one complete task, then check the new functions.",
+    };
+    if (ruleId === "SPG-VERBOSE-BRANCHES") return {
+      one: `${symbol} has ${String(props.branches)} branches. The limit is ${limit} branches.`,
+      concept: "A branch is a point in code that can send work down a different path. The syntax tree counts the listed decision nodes.", terms: ["SPAGHETTI CODE", "branch", "branch count", "syntax tree", "threshold"],
+      why: "Each branch is one more path a reader must follow.", next: "Move one complete decision block to a small function, then check the branch count again.",
+    };
+    return {
+      one: `${symbol} has ${String(props.maxNesting)} levels of nesting. The limit is ${limit} levels.`,
+      concept: "Nesting is the number of control levels around a line of code. The syntax tree records the greatest level in the function.", terms: ["SPAGHETTI CODE", "nesting", "syntax tree", "threshold"],
+      why: "Each level adds one more condition a reader must hold while reading the inner line.", next: "Move the inner block to a small function or return early, then check the nesting again.",
+    };
+  }
   if (ruleId === "QUAL-DUPLICATES") return {
     one: "The run found repeated code in two locations.", concept: "The two quoted locations contain the reported repeated code.", terms: ["duplicate code", "jscpd"],
     why: "A later change may need matching edits in both places to keep their behavior aligned.", next: "Review both locations. Share one implementation if both copies must stay in sync.",
@@ -292,7 +320,7 @@ export async function writeReport(output: string, data: ReportData, intents: Int
 <main><section id="gap-table"><h2>Gap table</h2><table><thead><tr><th>ID</th><th>Intent statement</th><th>Class</th><th>Verdict</th><th>Evidence and explanation</th></tr></thead><tbody>${gapRows}</tbody></table></section>
 <section id="quality-findings"><h2>Quality findings</h2><ul>${findingRows(quality) || "<li>No quality findings.</li>"}</ul></section>
 <section id="potential-bug-findings"><h2>Potential bug findings</h2><ul>${findingRows(bugs) || "<li>No potential bug findings.</li>"}</ul></section>
-<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT and SPG-CYCLE-CALL.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
+<section id="spaghetti-code-findings"><h2>Spaghetti code findings</h2><p>Rules: SPG-CYCLE-IMPORT, SPG-CYCLE-CALL, SPG-VERBOSE-LENGTH, SPG-VERBOSE-BRANCHES, and SPG-VERBOSE-NESTING.</p><p>Findings by rule: ${["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING"].map((rule) => `${rule}: ${spaghetti.filter((item) => item.ruleId === rule).length}`).join("; ")}.</p>${data.spaghettiCoverage ? `<p>Files in scope: ${esc(data.spaghettiCoverage.filesInScope)}. Files parsed: ${esc(data.spaghettiCoverage.filesParsed)}. Files failed: ${esc(data.spaghettiCoverage.filesFailed)}. Import edges resolved: ${esc(data.spaghettiCoverage.importEdgesResolved)}. Import edges unresolved: ${esc(data.spaghettiCoverage.importEdgesUnresolved)}. Call relations resolved: ${esc(data.spaghettiCoverage.callRelationsResolved)}. Call relations unresolved: ${esc(data.spaghettiCoverage.callRelationsUnresolved)}.</p>` : ""}<ul>${findingRows(spaghetti) || "<li>No spaghetti code findings.</li>"}</ul></section>
 <section id="pseudocode"><h2>Pseudocode</h2>${pseudocodeSections || "<p>No functions were extracted.</p>"}</section></main></body></html>`;
   await writeFile(join(output, "report.html"), html);
 }
