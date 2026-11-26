@@ -12,11 +12,15 @@ export type VerificationFinding = {
   claim: string;
   anchors: string[];
   sourceLines: Quote[];
+  suggestion?: string;
+  effect?: unknown;
+  explanation: string[];
+  verdict: string;
 };
 type RunInfo = { repoName: string; repoPath: string };
-export type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string };
+export type DrawReport = { spaghettiStrata?: Array<{ name: string; count: number; population: number; ranks: string; applicable: boolean; moved: number }>; strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string; spaghettiTransfer?: string };
 
-const classes = ["QUALITY", "POTENTIAL BUG", "INTENT GAP"] as const;
+const classes = ["QUALITY", "POTENTIAL BUG", "INTENT GAP", "SPAGHETTI CODE"] as const;
 const safe = (value: string): string => value.replaceAll("\n", " ").replaceAll("\r", " ");
 
 export async function writeVerificationFile(output: string, sample: VerificationFinding[], runFolders: string[], drawReport: DrawReport): Promise<void> {
@@ -29,6 +33,7 @@ export async function writeVerificationFile(output: string, sample: Verification
   const instructions = [
     "Read the code at each anchor in the repo named in the item.",
     "Mark each item correct or not correct.",
+    "For each SPAGHETTI CODE item, also mark the suggestion on its own line.",
     "Quote the code or fact that decides it.",
     "Change no code.",
     "Write the marks into a copy of the file, leaving the original unchanged.",
@@ -47,23 +52,28 @@ export async function writeVerificationFile(output: string, sample: Verification
       `  - Finding ID: ${safe(item.findingId)}`,
       `  - Class: ${safe(item.class)}`,
       `  - Anchors: ${item.anchors.map(safe).join(", ") || "No source anchor was recorded."}`,
-      `  - Claim: ${safe(item.claim)}`,
+      `  - Finding: ${safe(item.claim)}`,
+      ...(item.class === "SPAGHETTI CODE" ? [`  - Suggestion: ${safe(item.suggestion ?? "")}`, `  - Effect: ${safe(JSON.stringify(item.effect ?? ""))}`, ...item.explanation.map((line, layer) => `  - Layer ${layer + 1}: ${safe(line)}`)] : []),
       "  - Quoted source text:", source,
       "  - Verdict:",
-      "  - Evidence:"
+      "  - Evidence:",
+      ...(item.class === "SPAGHETTI CODE" ? ["  - Suggestion mark:"] : [])
     ].join("\n");
   }).join("\n\n");
-  const classLines = ["QUALITY: <correct> of 20 (<percent>)", "INDETERMINATE findings of the tool: <count>; marked correct: <count>", "POTENTIAL BUG: <correct> of 10 (<percent>)", "INTENT GAP: <correct> of 10 (<percent>)", "Overall: <correct> of 40 (<percent>)"].join("\n");
+  const counts = Object.fromEntries(classes.map((kind) => [kind, sample.filter((item) => item.class === kind).length])) as Record<(typeof classes)[number], number>;
+  const indeterminate = Object.fromEntries(classes.map((kind) => [kind, sample.filter((item) => item.class === kind && item.verdict === "INDETERMINATE").length])) as Record<(typeof classes)[number], number>;
+  const classLines = [`QUALITY: <correct> of ${counts.QUALITY} (<percent>); INDETERMINATE ${indeterminate.QUALITY}`, `POTENTIAL BUG: <correct> of ${counts["POTENTIAL BUG"]} (<percent>); INDETERMINATE ${indeterminate["POTENTIAL BUG"]}`, `INTENT GAP: <correct> of ${counts["INTENT GAP"]} (<percent>); INDETERMINATE ${indeterminate["INTENT GAP"]}`, `SPAGHETTI CODE: <correct> of ${counts["SPAGHETTI CODE"]} (<percent>); INDETERMINATE ${indeterminate["SPAGHETTI CODE"]}`, `Overall: <correct> of ${sample.length} (<percent>)`].join("\n");
   await writeFile(join(output, "verification-sample.md"), `${instructions}\n\n## Hand check totals\n\n${classLines}\n\n## Items\n\n${blocks}\n`);
-  const counts = Object.fromEntries(classes.map((kind) => [kind, sample.filter((item) => item.class === kind).length]));
   const draw = [
     "# Verification sample draw record", "",
-    `Per-class counts: QUALITY ${counts.QUALITY}; POTENTIAL BUG ${counts["POTENTIAL BUG"]}; INTENT GAP ${counts["INTENT GAP"]}.`,
-    `QUALITY: <correct> of ${counts.QUALITY} (<percent>)`,
-    "INDETERMINATE findings of the tool: <count>; marked correct: <count>",
-    `POTENTIAL BUG: <correct> of ${counts["POTENTIAL BUG"]} (<percent>)`,
-    `INTENT GAP: <correct> of ${counts["INTENT GAP"]} (<percent>)`,
-    `Overall: <correct> of ${sample.length} (<percent>)`,
+    `Per-class counts: QUALITY ${counts.QUALITY}; POTENTIAL BUG ${counts["POTENTIAL BUG"]}; INTENT GAP ${counts["INTENT GAP"]}; SPAGHETTI CODE ${counts["SPAGHETTI CODE"]}.`,
+    `QUALITY: <correct> of ${counts.QUALITY} (<percent>); INDETERMINATE ${indeterminate.QUALITY}` ,
+    `INDETERMINATE: QUALITY ${indeterminate.QUALITY}; POTENTIAL BUG ${indeterminate["POTENTIAL BUG"]}; INTENT GAP ${indeterminate["INTENT GAP"]}; SPAGHETTI CODE ${indeterminate["SPAGHETTI CODE"]}.`,
+    `POTENTIAL BUG: <correct> of ${counts["POTENTIAL BUG"]} (<percent>); INDETERMINATE ${indeterminate["POTENTIAL BUG"]}` ,
+    `INTENT GAP: <correct> of ${counts["INTENT GAP"]} (<percent>); INDETERMINATE ${indeterminate["INTENT GAP"]}` ,
+    `SPAGHETTI CODE: <correct> of ${counts["SPAGHETTI CODE"]} (<percent>); INDETERMINATE ${indeterminate["SPAGHETTI CODE"]}` ,
+    `Overall: <correct> of ${sample.length} (<percent>); INDETERMINATE ${sample.filter((item) => item.verdict === "INDETERMINATE").length}`,
+    ...((drawReport.spaghettiStrata ?? []).map((stratum) => `SPAGHETTI ${stratum.name}: ${stratum.applicable ? `${stratum.count} / ${stratum.population}` : "not applicable"}; moved ${stratum.moved}; ranks: ${stratum.ranks || "none"}`)),
     `Subjects: ${subjects.map((run) => `${run.repoName} (${run.repoPath})`).join(", ")}.`,
     "QUALITY strata (drawn / population / shortfall moved):",
     ...drawReport.strata.map((stratum) => `- ${stratum.name}: ${stratum.count} / ${stratum.population} / ${stratum.moved}`),
@@ -72,8 +82,9 @@ export async function writeVerificationFile(output: string, sample: Verification
       ? `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / quota does not apply / ${shape.population} / 0`
       : `- ${shape.stratum} / ${shape.shape}: ${shape.selected} / ${shape.minimum} / ${shape.population} / ${shape.shortfall}${shape.shortfall ? `; shortfall because population is ${shape.population}` : ""}`),
     drawReport.transfer,
+    drawReport.spaghettiTransfer ?? "No SPAGHETTI CODE stratum shortfall.",
     `Rank rule: ${drawReport.rule}`,
-    "Findings stay in class order: QUALITY, POTENTIAL BUG, INTENT GAP."
+    "Findings stay in class order: QUALITY, POTENTIAL BUG, INTENT GAP, SPAGHETTI CODE."
   ].join("\n");
   await writeFile(join(output, "verification-sample-draw.md"), `${draw}\n`);
 }
@@ -97,7 +108,11 @@ export function makeVerificationFinding(result: { ruleId: string; message: { tex
       const span = region.endLine && region.endLine !== region.startLine ? `-${region.endLine}` : "";
       return `${location.physicalLocation.artifactLocation.uri}:${region.startLine}${span}`;
     }),
-    sourceLines
+    sourceLines,
+    suggestion: typeof result.properties.suggestion === "string" ? result.properties.suggestion : undefined,
+    effect: result.properties.effect,
+    explanation: className === "SPAGHETTI CODE" ? layers : [],
+    verdict: String(result.properties.verdict ?? "INDETERMINATE")
   };
 }
 

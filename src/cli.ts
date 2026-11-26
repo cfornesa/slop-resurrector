@@ -49,7 +49,7 @@ function parseArgs(args: string[]): Options {
 
 class HelpRequest extends Error {}
 
-type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string };
+type DrawReport = { strata: Array<{ name: string; count: number; population: number; moved: number }>; spaghettiStrata?: Array<{ name: string; count: number; population: number; ranks: string; applicable: boolean; moved: number }>; shapes: Array<{ stratum: string; shape: string; selected: number; minimum: number | null; population: number; shortfall: number }>; rule: string; transfer: string; spaghettiTransfer?: string };
 async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 20, "POTENTIAL BUG": 10, "INTENT GAP": 10 }, report?: DrawReport): Promise<VerificationFinding[]> {
   if (runFolders.length < 3) throw new Error("Give all three subject run folders for a verification sample.");
   const reports = await Promise.all(runFolders.map(async (folder) => {
@@ -187,6 +187,38 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     }
     strataReport.push({ name: stratum.name, count: sample.length - start, population, moved: movedByName.get(stratum.name)! });
   }
+  const spaghettiGroups = [
+    { name: "workflow", count: 2, rules: ["SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL"] },
+    { name: "verbose", count: 5, rules: ["SPG-VERBOSE-LENGTH", "SPG-VERBOSE-BRANCHES", "SPG-VERBOSE-NESTING", "SPG-VERBOSE-DUPLICATE"] },
+    { name: "other", count: 3, rules: ["SPG-PARAMS", "SPG-SHARED-STATE"] }
+  ];
+  const spaghettiStart = sample.length;
+  const spaghettiReport: NonNullable<DrawReport["spaghettiStrata"]> = [];
+  const spaghettiPopulations = spaghettiGroups.map((group) => ({ group, population: populationOf(poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId))) }));
+  const spaghettiShortfall = spaghettiPopulations.reduce((sum, entry) => sum + Math.max(0, entry.group.count - entry.population), 0);
+  const spaghettiLargest = [...spaghettiPopulations].sort((a, b) => b.population - a.population)[0]!;
+  const spaghettiMoved = new Map(spaghettiPopulations.map(({ group, population }) => [group.name, Math.max(0, group.count - population)]));
+  const spaghettiFinalCounts = new Map(spaghettiGroups.map((group) => [group.name, group.count]));
+  if (spaghettiShortfall > 0) spaghettiFinalCounts.set(spaghettiLargest.group.name, spaghettiLargest.group.count + spaghettiShortfall);
+  const selectedSpaghetti = new Set<string>();
+  for (const group of spaghettiGroups) {
+    const pools = poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && group.rules.includes(item.ruleId));
+    const population = populationOf(pools);
+    const start = sample.length;
+    const requested = spaghettiFinalCounts.get(group.name)!;
+    for (const rule of group.rules) {
+      const rulePools = poolsFor((item) => item.properties.class === "SPAGHETTI CODE" && item.ruleId === rule);
+      if (populationOf(rulePools) > 0 && sample.length - start < requested) {
+        for (const item of ranked(rulePools, 1)) { const key = resultKey(item); if (!selectedSpaghetti.has(key)) { sample.push(item); selectedSpaghetti.add(key); } }
+      }
+    }
+    if (sample.length - start < requested) fillRanked(pools, requested - (sample.length - start), sample, selectedSpaghetti);
+    const items = sample.slice(start);
+    const ranks = items.map((item) => { const rulePool = reports.flatMap((subject) => subject.results.filter((candidate) => candidate.ruleId === item.ruleId && candidate.properties.class === "SPAGHETTI CODE").map((candidate) => ({ subject, candidate }))).sort((a, b) => a.subject.run.repoName.localeCompare(b.subject.run.repoName) || String(a.candidate.properties.findingId).localeCompare(String(b.candidate.properties.findingId))); const rank = rulePool.findIndex(({ subject, candidate }) => subject.run.repoName === item.subjectRepoName && String(candidate.properties.findingId) === item.findingId) + 1; return `${item.ruleId} rank ${rank}/${rulePool.length} (${item.findingId})`; }).join(", ");
+    spaghettiReport.push({ name: group.name, count: items.length, population, ranks, applicable: population > 0, moved: spaghettiMoved.get(group.name)! });
+  }
+  const spaghettiItems = sample.splice(spaghettiStart);
+  if (report) report.spaghettiStrata = spaghettiReport;
   for (const findingClass of ["POTENTIAL BUG", "INTENT GAP"] as const) {
     const count = sizes[findingClass];
     const pools = reports.map((subject) => subject.results.filter((item) => item.properties.class === findingClass).map((item) => makeVerificationFinding(item, subject.run.repoName, subject.run.repoPath)).sort((a, b) => a.findingId.localeCompare(b.findingId)));
@@ -202,8 +234,10 @@ async function drawVerificationSample(runFolders: string[], sizes = { QUALITY: 2
     }
     if (sample.filter((item) => item.class === findingClass).length !== count) throw new Error(`The three reports do not contain ${count} ${findingClass} findings.`);
   }
+  sample.push(...spaghettiItems);
+  if (sample.filter((item) => item.class === "SPAGHETTI CODE").length !== 10) throw new Error("The three reports do not contain 10 SPAGHETTI CODE findings in the required strata.");
   if (sample.filter((item) => item.class === "QUALITY").length !== sizes.QUALITY) throw new Error(`The three reports do not contain ${sizes.QUALITY} QUALITY findings in the required strata.`);
-  if (report) { report.strata = strataReport; report.shapes = shapeReport; report.rule = "Within each shape group and stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects. Then use the same ranks across the stratum for remaining slots and skip any selected item."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
+  if (report) { report.strata = strataReport; report.spaghettiStrata = spaghettiReport; report.shapes = shapeReport; report.spaghettiTransfer = spaghettiShortfall > 0 ? `${spaghettiShortfall} items moved from ${spaghettiPopulations.filter(({ group, population }) => population < group.count).map(({ group }) => group.name).join(", ")} to ${spaghettiLargest.group.name}.` : "No SPAGHETTI CODE stratum shortfall."; report.rule = "Within each shape group and stratum, sort subjects by repo name and findings by finding ID. For k items from m findings in a subject, select rank floor((2i+1) * m / (2k)); round-robin over subjects. Then use the same ranks across the stratum for remaining slots and skip any selected item."; report.transfer = shortfall > 0 ? `${shortfall} items moved from ${qualityPops.filter(({ stratum, population }) => population < stratum.count).map(({ stratum }) => stratum.name).join(", ")} to ${largest.stratum.name}.` : "No stratum shortfall."; }
   return sample;
 }
 
@@ -315,6 +349,7 @@ export async function runAudit(options: Options): Promise<string> {
     const verdict = item.properties.verdict;
     if (verdict === "PASS" || verdict === "FAIL" || verdict === "INDETERMINATE") verdictCounts[verdict] += 1;
   }
+  verdictCounts.INDETERMINATE += spaghetti.results.filter((item) => item.properties.verdict === "INDETERMINATE").length;
   run.verdictCounts = verdictCounts;
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   await writeReport(output, { ...reportData, verdictCounts: run.verdictCounts }, intentResult.records, sarif.runs[0]?.results ?? [], pseudocode);
