@@ -14,7 +14,7 @@ export function boundResult(verdict: CheckResult["verdict"], detail: string, sea
 }
 
 type Node = { parent: Node | null; type: string; text: string; namedChildren: Node[]; childForFieldName(name: string): Node | null; hasError(): boolean };
-export type Inventory = { file: string; imports: string[]; calls: string[]; hidden: string[]; writes: string[]; names: string[]; launches?: string[]; companionImports?: string[]; pointsWrites?: boolean; repoWrite?: boolean; clocks?: string[] };
+export type Inventory = { file: string; imports: string[]; calls: string[]; hidden: string[]; writes: string[]; names: string[]; launches?: string[]; companionImports?: string[]; companionLoads?: Array<{ spec: string; names: string[] }>; pointsWrites?: boolean; repoWrite?: boolean; clocks?: string[] };
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const field = (n: Node, name: string) => n.childForFieldName(name);
 const literal = (n: Node | null): string | undefined => n?.type === "string" ? n.text.slice(1, -1) : undefined;
@@ -37,17 +37,24 @@ export async function inventory(root: string, entries: string[]): Promise<Invent
           const spec = literal(field(n, "source"));
           if (spec) {
             row.imports.push(spec);
-            if (spec.includes("/play/")) {
-              const clause = n.namedChildren.find(c => c.type === "import_clause");
+            if (spec.includes("/play/") && !/^(?:import|export) type\b/.test(n.text)) {
+              const clause = n.namedChildren.find(c => c.type === "import_clause" || c.type === "export_clause");
+              const names: string[] = [];
               const collect = (c: Node): void => {
-                if (c.type === "import_specifier") {
+                if (c.type === "import_specifier" || c.type === "export_specifier") {
                   const name = field(c, "name")?.text ?? "";
-                  if (!/^import type\b/.test(n.text) && !/^type\b/.test(c.text)) (row.companionImports ??= []).push(name);
+                  if (!/^type\b/.test(c.text)) names.push(name);
+                  return;
                 }
-                if (c.type === "namespace_import" || (c.type === "identifier" && c.parent?.type === "import_clause")) (row.companionImports ??= []).push("*");
+                if (c.type === "namespace_import" || (c.type === "identifier" && c.parent?.type === "import_clause")) names.push("*");
                 for (const child of c.namedChildren) collect(child);
               };
               if (clause) collect(clause);
+              else names.push("*");
+              if (names.length) {
+                (row.companionLoads ??= []).push({ spec, names });
+                (row.companionImports ??= []).push(...names);
+              }
             }
           }
         }
@@ -64,7 +71,10 @@ export async function inventory(root: string, entries: string[]): Promise<Invent
           if (fn === "import") {
             const args = field(n, "arguments");
             const spec = literal(args?.namedChildren[0] ?? null);
-            if (spec) row.imports.push(spec); else row.hidden.push("computed import");
+            if (spec) {
+              row.imports.push(spec);
+              if (spec.includes("/play/")) (row.companionLoads ??= []).push({ spec, names: ["*"] });
+            } else row.hidden.push("computed import");
           }
           if (/^(?:writeFile|appendFile|mkdir|rm|unlink|rename|copyFile|createWriteStream)(?:Sync)?$/.test(fn)) row.writes.push(fn);
           if (/^(?:process|globalThis)\[/.test(fn)) row.hidden.push(fn);
@@ -95,7 +105,7 @@ const agentNames = ["codex", "claude", "opencode", "vibe"];
 const networkModule = (s: string) => /^(?:node:)?(?:https?|http2|net|tls|dgram)$|^(?:axios|node-fetch|undici|openai|@anthropic-ai\/sdk)(?:\/|$)/.test(s);
 const starts = (r: Inventory) => r.calls.filter(c => /^(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|.*\.connect)$/.test(c));
 const companionEntries = ["src/play/cli.ts"];
-const auditEntries = ["src/cli.ts", "src/mcp.ts", "src/play/cli.ts"];
+const auditEntries = ["src/cli.ts", "src/mcp.ts"];
 const note = (verdict: CheckResult["verdict"], detail: string, searched: string, outside: string) => boundResult(verdict, detail, searched, outside);
 type Mode = "clean" | "inside" | "outside";
 export type Subject = { mode?: Mode; rows?: Inventory[]; control?: boolean; points?: typeof compute; audit?: (root: string, out: string, names: string[]) => Promise<void> };
@@ -271,8 +281,9 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
       } else if (id === "NFR-02" || id === "FR-PLY-01") {
         if (id === "FR-PLY-01") {
           const rows = await inventory(context.repo, ["src/cli.ts", "src/mcp.ts"]);
-          for (const r of rows) for (const spec of r.imports.filter(s => s.includes("/play/"))) {
-            if (!spec.endsWith("/progress.js") || r.companionImports?.some(n => !["compare", "compute"].includes(n))) verdict = "INDETERMINATE";
+          for (const r of rows) {
+            if (r.companionLoads?.some(load => !load.spec.endsWith("/progress.js") || load.names.some(n => !["compare", "compute"].includes(n))) ||
+                r.names.some(n => ["statePath", "readEvents", "SLOPRES_PLAY_HOME"].includes(n))) verdict = "FAIL";
           }
           if (rows.some(r => r.hidden.length)) verdict = "INDETERMINATE";
         }
@@ -294,12 +305,14 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
         const findings = async (dir: string) => {
           const sarif = JSON.parse(await readFile(join(dir, "findings.sarif"), "utf8"));
           const gaps = JSON.parse(await readFile(join(dir, "gap-table.json"), "utf8"));
-          return JSON.stringify([sarif.runs[0].results, gaps.statements.map((s: { id: string; verdict: string }) => [s.id, s.verdict])]);
+          const symbols = JSON.parse(await readFile(join(dir, "symbols.json"), "utf8")).symbols;
+          const relations = JSON.parse(await readFile(join(dir, "relations.json"), "utf8")).relations;
+          return JSON.stringify([sarif.runs[0].results, gaps.statements.map((s: { id: string; verdict: string }) => [s.id, s.verdict]), symbols, relations]);
         };
         // Evidence text is excluded from findings for NFR-02.
         const a = JSON.parse(await findings(join(dir, "one"))), b = JSON.parse(await findings(join(dir, "two")));
         const normalize = (results: Array<{ ruleId: string; message: unknown; locations: unknown; properties: Record<string, unknown> }>) => results.map(r => [r.ruleId, r.message, r.locations, r.properties]);
-        if (JSON.stringify(normalize(a[0])) !== JSON.stringify(normalize(b[0])) || JSON.stringify(a[1]) !== JSON.stringify(b[1])) verdict = "FAIL";
+        if (JSON.stringify(normalize(a[0])) !== JSON.stringify(normalize(b[0])) || JSON.stringify(a.slice(1)) !== JSON.stringify(b.slice(1))) verdict = "FAIL";
         if (id === "NFR-02") {
           const rows = await inventory(context.repo, auditEntries);
           if (rows.some(r => r.hidden.length || r.imports.some(networkModule) ||
