@@ -1,6 +1,6 @@
 # Gamified layer design (codename: Slop Resurrector)
 
-Status: design only. No code exists for this layer. Date: Dec 24, 2026. Read at main tip `6dca0758970df2e182a150520b3ec1cfb18c1bed`.
+Status: design only. No code exists for this layer. Owner ruling, Dec 24, 2026: the CLI surface (section 5) and the draft SRS amendment (appendix) are accepted. This ruling is not a build go. Date: Dec 24, 2026. Read at main tip `6dca0758970df2e182a150520b3ec1cfb18c1bed`.
 
 Owner direction, in substance: stay true to the first intent of the tool. Work with real codebases made by vibe coding. Help the user understand them and improve them in a more game-like way, so the user learns AI and coding skills. A game with planted faults is not the ask. The engine is the foundation.
 
@@ -224,6 +224,8 @@ None of these stops the loop. Each has a layer answer that uses fields that exis
 
 **Changes if.** The owner or a profile 1 reader cannot finish one item in the CLI without help. Then build B on the same event log and matching module.
 
+**Ruling.** The owner accepted choice A, the CLI companion, on Dec 24, 2026.
+
 **Ramifications.** The terminal is not friendly for profile 1, so the first slice serves profiles 2 and 3 best. `report.html` stays the reading surface and does not change. The logic lives apart from the screen code, so B can reuse it. An MCP tool set can be added later; it is not in this design.
 
 ## 6. Honesty rules
@@ -274,7 +276,7 @@ This design is not:
 - a runner of any agent tool (Decision D5);
 - a game with planted faults, scenes, characters or quizzes.
 
-The SRS does not describe a companion that keeps state. A separate owner ruling must add it before a build. The draft text is in the appendix. It is not applied.
+The SRS does not describe a companion that keeps state. It must be added before a build. The owner accepted the draft text in the appendix on Dec 24, 2026. It is not applied.
 
 ## 8. First build slice
 
@@ -333,7 +335,7 @@ Kill lines. Any one stops the slice and returns it to design.
 
 ## Appendix: SRS amendment, DRAFT, not applied
 
-Needs a separate owner ruling.
+The owner accepted this text on Dec 24, 2026. `SRS.md` is not edited. Applying it is separate work.
 
 > **Section 2, add to scope:** one local companion command that reads run folders and keeps user decisions on the user's machine.
 >
