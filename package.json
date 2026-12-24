@@ -13,6 +13,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "game": "node game/serve.mjs",
+    "validate:game": "node game/validate-quests.mjs",
     "slopres": "node dist/cli.js",
     "mcp": "node dist/mcp.js"
   },
