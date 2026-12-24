@@ -206,18 +206,18 @@ If a run does not match A1 to A3, the build reports the difference. It does not 
 | Companion | Made-up run records: a move after a dispute, and a failed second file |
 | Run output | A record set with one empty evidence string |
 
-## 9. Rulings needed
+## 9. Owner rulings
 
-None of these is decided here.
+Ruling, Dec 24, 2026: all nine recommendations are accepted, as recommended.
 
-| No. | Question | Options | Recommendation |
-| --- | --- | --- | --- |
-| 1 | The diagnosis said a link should name a test with a stored result. This design runs the fixture inside the audit. Which? | (a) Fixture in the audit, grade D. (b) Stored test result, grade C, bound to source hashes. | (a). It cannot go stale and it stores no file. |
-| 2 | May a statement with no limit in its words ("shall report X") PASS on fixtures? | (a) Yes, with the cases shown. (b) No, it stays INDETERMINATE. | (a). With (b), most C1 PASS verdicts go back to INDETERMINATE. FAIL verdicts stand under both. |
-| 3 | FR-QUAL-02: is a read reference a use, and what is an entry point mark? | (a) Judge the words as written: FAIL. (b) Accept a read as a use and define the mark, then change the SRS in its own lane. | (a) now. The DESIGN reading may be right, but the SRS does not say it. If a read counts as a use but no mark is defined, it is INDETERMINATE. |
-| 4 | FR-PLY-04: may a deleted file count as resolved? | (a) SRS: no. (b) GAMIFIED-DESIGN: yes, and the SRS says so. | (b). The FAIL stands under both, because of the second file case. |
-| 5 | May a purpose or mission clause pass with its unchecked state shown, as a person clause does? This affects FR-SPG-07 and FR-SPG-08, and FR-SPG-04 and FR-SPG-05 after a repair. | (a) No. (b) Yes. | (a). FR-SPG-07 is all purpose. |
-| 6 | FR-IF-04: how to treat Linux and the issue closes? | (a) Stay INDETERMINATE. (b) PASS on this machine's shells, with the rest shown as not checked. | (a). Linux is a claim about the code, not about a person. |
-| 7 | FR-REP-07: which words are technical terms? | (a) Stay INDETERMINATE. (b) The owner names a closed list, and the check tests it. | (a) until a list exists. |
-| 8 | FR-EXT-04: which checks rest on unresolved library code? | (a) Stay INDETERMINATE. (b) The owner names the list. | (a) until a list exists. |
-| 9 | FR-QUAL-01: may canned collector output pass it? | (a) No. It needs a run where jscpd works. (b) Yes. | (a). A canned result tests no detection. A later entry can give a verdict where jscpd is installed. |
+| No. | Accepted ruling |
+| --- | --- |
+| 1 | Run fixtures inside the audit, grade D. Do not use stored test results. |
+| 2 | An open-ended "shall report X" statement may PASS on fixtures. Show the cases. |
+| 3 | Judge FR-QUAL-02 on the SRS words as written. It FAILs for now. |
+| 4 | A deleted file may count as resolved for FR-PLY-04. The SRS amendment is a separate later lane. |
+| 5 | A purpose or mission clause may not PASS unchecked. |
+| 6 | FR-IF-04 stays INDETERMINATE. |
+| 7 | FR-REP-07 stays INDETERMINATE until a closed list of technical terms exists. |
+| 8 | FR-EXT-04 stays INDETERMINATE until the library-dependent checks are listed. |
+| 9 | Canned collector output may not PASS FR-QUAL-01. |
