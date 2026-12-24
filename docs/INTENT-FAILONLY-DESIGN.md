@@ -1,6 +1,6 @@
 # Design: FAIL-only checks for FR-EXT-03 and FR-PSE-03
 
-Status: PROPOSED. No ruling is made. No code is changed. Pin: `main` at `b8a52faaf4ca3e4d7fc159f8422951327ba9f73f`. Tool version at the pin: 0.8.0. Tracks issue #36. Follows C4 ruling 3 in [INTENT-C4-DESIGN.md](INTENT-C4-DESIGN.md).
+Status: RULED. The owner accepted all five recommendations in section 8 on Dec 24, 2026. No code is changed. Pin: `main` at `b8a52faaf4ca3e4d7fc159f8422951327ba9f73f`. Tool version at the pin: 0.8.0. Tracks issue #36. Follows C4 ruling 3 in [INTENT-C4-DESIGN.md](INTENT-C4-DESIGN.md).
 
 This document authorises no build and no repair.
 
@@ -279,7 +279,7 @@ No new dependency. No SRS change. No repair of the resolver or the renderer. The
 
 If a run does not match B1 to B3, the build reports the difference. It does not change a fixture to match the prediction.
 
-## 8. Open rulings
+## 8. Rulings
 
 | No. | Choice | Options | Recommendation and reason |
 | --- | --- | --- | --- |
@@ -290,3 +290,7 @@ If a run does not match B1 to B3, the build reports the difference. It does not 
 | 5 | The JavaScript case in FR-EXT-03 | (a) Include it. (b) Python only. | (a). The probed defect class is duplicate definitions, not one language. It adds one small file. |
 
 With ruling 1 (b), the counts stay as at the pin. With ruling 4 (b), the FR-PSE-03 pattern as designed is not valid. FR-PSE-03 would then stay INDETERMINATE: plain 50 (38, 12, 34), sample 53 (41, 12, 31).
+
+### Ruling record
+
+> Owner rulings, Dec 24, 2026: all five accepted as recommended. 1(a) the checks run in the audit, as registry entries. 2(b) FAIL-only until a repair, with a PASS form ruled separately after. 3(c) the two repairs are decided later. 4(a) a false line followed by NOT RESOLVED still earns FAIL. 5(a) the JavaScript case is included.
