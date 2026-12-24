@@ -28,7 +28,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
 
   const self = packageJson.name === "slop-resurrector";
   const context = { repo, output, records, sampleAvailable, findings: existing as Array<ExistingResult & { locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
-  const ordered = phase === "output" ? [...records.filter(r => r.id !== "FR-INT-05"), ...records.filter(r => r.id === "FR-INT-05")] : records;
+  const ordered = phase === "output" ? [...records.filter(r => r.id !== "FR-INT-05" && r.id !== "FR-INT-04"), ...records.filter(r => r.id === "FR-INT-04"), ...records.filter(r => r.id === "FR-INT-05")] : records;
   for (const record of ordered) {
     const registered = self && record.sourceFile === "SRS.md" ? intentChecks.find(c => c.id === record.id) : undefined;
     if (phase === "source" && registered?.phase === "output") continue;

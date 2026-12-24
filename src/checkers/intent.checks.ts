@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
+import { evidenceCheck, evidenceIds } from "./evidence-checks.js";
 import { evaluateIntent } from "./intent.js";
 import { parseIntentFiles, type IntentRecord } from "../intent/registry.js";
 import { compare, compute } from "../play/progress.js";
@@ -54,7 +55,7 @@ test("B6 each registered check fails on a broken input", async () => temporary(a
   await write(root, "report.html", "<html></html>");
   await write(root, "verification-sample.md", "- Item 1\n  - Evidence:\n");
   await write(root, "findings.sarif", JSON.stringify({ runs: [{ results: [{ properties: {}, locations: [] }] }] }));
-  for (const check of intentChecks) {
+  for (const check of intentChecks.filter(c => !c.grade)) {
     const original = originals.find(r => r.id === check.id)!;
     const verdict = await runRegisteredCheck(context(root), original, true, check.phase);
     assert.equal(verdict?.verdict, "FAIL", check.id);
@@ -67,13 +68,64 @@ test("B7 a tool version change pays no points", () => {
     evidence: "count", anchors: ["a.ts:1"], runFindingId: "F-1", suggestion: null, effect: null,
     pseudo: [], matches: [], prompts: {} };
   const first: Run = { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/repo",
-    toolVersion: "0.1.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
+    toolVersion: "0.2.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
     collectors: [], dependencyState: {}, filesRead: ["a.ts"], failedFiles: [],
     unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
-  const second: Run = { ...first, seq: 4, toolVersion: "0.2.0", runFolder: "/second", items: [] };
+  const second: Run = { ...first, seq: 4, toolVersion: "0.3.0", runFolder: "/second", items: [] };
   assert.equal(compare(first, second).comparable, false);
   const progress = compute([first, { type: "judged", seq: 2, decidedAt: "now", runSeq: 1,
     matchKey: "x", ordinal: 1, call: "confirm", reason: "checked", actTool: null }, second]);
   assert.equal(progress.points, 1);
   assert.equal(progress.ledger.filter(e => e.kind === "resolved").length, 0);
+});
+
+test("A5 each C1 check has a PASS and a FAIL case", async () => {
+  const failures = new Set(["FR-EXT-01", "FR-QUAL-02", "FR-BUG-01", "FR-BUG-02", "FR-BUG-03", "FR-BUG-04",
+    "FR-SPG-04", "FR-SPG-05", "FR-PLY-04", "FR-PLY-06"]);
+  const ctx = { ...context(resolve(".")), records: [{ ...record("FR-INT-04", ""), evidence: "A verdict was recorded." }] };
+  for (const id of evidenceIds) {
+    const real = await evidenceCheck(id, ctx);
+    const expected = failures.has(id) ? "FAIL" : "PASS";
+    assert.equal(real.verdict, expected, id + ": " + real.evidence);
+    const other = await evidenceCheck(id, ctx, async () => [{ name: "stand-in", ok: expected === "FAIL", gave: "other verdict" }]);
+    assert.equal(other.verdict, expected === "FAIL" ? "PASS" : "FAIL", id);
+  }
+});
+
+test("A6 a changed word in a C1 statement is indeterminate", async () => {
+  const originals = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const original = originals.find(r => r.id === "FR-EXT-01")!;
+  const changed = { ...original, text: original.text.replace("every function", "each function") };
+  assert.notEqual(changed.text, original.text);
+  assert.equal((await runRegisteredCheck(context(resolve(".")), changed, true, "source"))?.verdict, "INDETERMINATE");
+});
+
+test("A7 foreign and copied roots do not run C1 checks", async () => temporary(async root => {
+  await cp(resolve("."), join(root, "copy"), { recursive: true, filter: path =>
+    !["node_modules", ".git", "dist", "runs"].includes(path.split("/").at(-1) ?? "") });
+  await write(root, "package.json", '{"name":"foreign"}');
+  const originals = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const records = originals.filter(r => evidenceIds.some(id => id === r.id));
+  const foreign = await evaluateIntent(root, root, [], structuredClone(records), [], []);
+  assert.ok(foreign.records.every(r => r.verdict === "INDETERMINATE"));
+  const copy = join(root, "copy");
+  for (const r of records) {
+    const check = intentChecks.find(c => c.id === r.id)!;
+    const verdict = await runRegisteredCheck(context(copy), r, true, check.phase);
+    assert.equal(verdict?.verdict, "INDETERMINATE", r.id);
+    assert.match(verdict!.evidence, /package root/);
+  }
+}));
+
+test("A8 a thrown check is indeterminate", async () => {
+  const originals = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const original = originals.find(r => r.id === "FR-EXT-01")!;
+  const check = intentChecks.find(c => c.id === original.id)!;
+  const run = check.run;
+  try {
+    check.run = async () => { throw new Error("fixture error"); };
+    const verdict = await runRegisteredCheck(context(resolve(".")), original, true, "source");
+    assert.equal(verdict?.verdict, "INDETERMINATE");
+    assert.match(verdict!.evidence, /fixture error/);
+  } finally { check.run = run; }
 });
