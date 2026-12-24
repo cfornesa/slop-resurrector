@@ -129,3 +129,64 @@ test("A8 a thrown check is indeterminate", async () => {
     assert.match(verdict!.evidence, /fixture error/);
   } finally { check.run = run; }
 });
+
+import { absenceCheck, boundResult, inventory } from "./absence-checks.js";
+import { execFileSync } from "node:child_process";
+
+const absenceIds = ["FR-PLY-05", "FR-PLY-07", "FR-META-03", "FR-PLY-02", "FR-INT-01", "FR-PLY-01", "NFR-02"];
+
+test("C4 three cases for each absence check", async () => {
+  for (const id of absenceIds) for (const [mode, expected] of [
+    ["clean", "PASS"], ["inside", "FAIL"], ["outside", "PASS"]
+  ] as const) {
+    const result = await absenceCheck(id, context(resolve(".")), { mode });
+    assert.equal(result.verdict, expected, id + " " + mode + ": " + result.evidence);
+    if (mode === "outside") assert.match(result.evidence, /plant/i);
+  }
+});
+
+test("C4 every verdict has a bound note", async () => {
+  for (const id of absenceIds) for (const mode of ["clean", "inside", "outside"] as const) {
+    const r = await absenceCheck(id, context(resolve(".")), { mode });
+    assert.match(r.evidence, /Bounded search\. Searched: .+\. Not searched: .+\. A PASS holds inside this bound only\./);
+  }
+  assert.match(boundResult("INDETERMINATE", "No input.", "a", "b").evidence, /Searched: a\. Not searched: b/);
+});
+
+test("C4 a hiding construct is indeterminate", async () => {
+  await temporary(async root => {
+    await mkdir(join(root, "src"));
+    await write(root, "src/a.ts", "const name = 'x'; import(name);");
+    const rows = await inventory(root, ["src/a.ts"]);
+    const r = await absenceCheck("FR-PLY-07", context(root), { rows });
+    assert.equal(r.verdict, "INDETERMINATE");
+  });
+});
+
+test("C4 a missing control is indeterminate", async () => {
+  for (const id of absenceIds)
+    assert.equal((await absenceCheck(id, context(resolve(".")), { mode: "clean", control: false })).verdict, "INDETERMINATE");
+});
+
+test("C4 a changed word and a foreign root do not run checks", async () => {
+  const records = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  for (const id of absenceIds) {
+    const r = records.find(r => r.id === id)!;
+    const changed = { ...r, text: r.text + " Changed." };
+    assert.equal((await runRegisteredCheck(context(resolve(".")), changed, true, "source"))?.verdict, "INDETERMINATE");
+    assert.equal(await runRegisteredCheck(context(resolve(".")), r, false, "source"), undefined);
+  }
+});
+
+test("C4 companion version change gives no points", () => {
+  const first: Run = { type: "run-imported", seq: 1, importedAt: "", repoPath: "/fixture",
+    toolVersion: "0.3.0", runDate: "", runFolder: "/one", intentFiles: ["SRS.md"], collectors: [],
+    dependencyState: {}, filesRead: ["a.ts"], failedFiles: [], unresolvedCounts: { imports: 0, calls: 0 },
+    intentVerdicts: [], items: [{ matchKey: "x", ordinal: 1, ruleId: "X", class: "SPAGHETTI CODE", verdict: null,
+      likelihood: null, file: "a.ts", scope: "f", message: "", quote: "", evidence: "", anchors: [],
+      runFindingId: "", suggestion: null, effect: null, pseudo: [], matches: [], prompts: {} }] };
+  const second = { ...first, seq: 3, toolVersion: "0.4.0", runFolder: "/two", items: [] };
+  assert.equal(compare(first, second).comparable, false);
+  assert.equal(compute([first, { type: "judged", seq: 2, decidedAt: "", runSeq: 1, matchKey: "x",
+    ordinal: 1, call: "confirm", reason: "", actTool: null }, second]).points, 1);
+});
