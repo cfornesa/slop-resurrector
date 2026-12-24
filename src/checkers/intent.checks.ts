@@ -52,7 +52,7 @@ test("B6 each registered check fails on a broken input", async () => temporary(a
   await write(root, "package.json", '{"scripts":{"play":"wrong"}}');
   await mkdir(join(root, "src/play"), { recursive: true });
   for (const file of ["cli.ts", "import.ts", "state.ts"]) await write(root, "src/play/" + file, "");
-  await write(root, "report.html", "<html></html>");
+  await write(root, "report.html", "<html><body><p>" + "word ".repeat(26) + "end.</p></body></html>");
   await write(root, "verification-sample.md", "- Item 1\n  - Evidence:\n");
   await write(root, "findings.sarif", JSON.stringify({ runs: [{ results: [{ properties: {}, locations: [] }] }] }));
   for (const check of intentChecks.filter(c => !c.grade)) {
@@ -258,4 +258,45 @@ test("C3 E8 a failed intent read is recorded", async () => temporary(async root 
   const run = JSON.parse(await readFile(join(out, "run.json"), "utf8"));
   assert.equal(run.collectors.find((c: { name: string }) => c.name === "intent").status, "failed");
   assert.match(await readFile(join(out, "report.html"), "utf8"), /Cannot read missing.md/);
+}));
+
+test("N5 NFR-05 cannot pass a clean report", async () => temporary(async root => {
+  const r = (await parseIntentFiles(resolve("."), ["SRS.md"])).find(r => r.id === "NFR-05")!;
+  await write(root, "report.html", "<html><body><p>A short sentence.</p></body></html>");
+  const checked = await runRegisteredCheck(context(root), r, true, "output");
+  assert.equal(checked?.verdict, "INDETERMINATE");
+  assert.match(checked!.evidence, /report.html only/);
+}));
+
+test("N6 quoted source and statement text do not fail NFR-05", async () => temporary(async root => {
+  const r = (await parseIntentFiles(resolve("."), ["SRS.md"])).find(r => r.id === "NFR-05")!;
+  const long = "word ".repeat(26) + "end.";
+  await write(root, "report.html", `<html><body><p><q>${long}</q></p><section id="gap-table"><table><tr><td>ID</td><td>${long}</td></tr></table></section></body></html>`);
+  assert.equal((await runRegisteredCheck(context(root), r, true, "output"))?.verdict, "INDETERMINATE");
+}));
+
+test("N7 NFR-05 uses the current statement fingerprint", async () => {
+  const r = (await parseIntentFiles(resolve("."), ["SRS.md"])).find(r => r.id === "NFR-05")!;
+  const check = intentChecks.find(c => c.id === r.id)!;
+  assert.equal(check.fingerprint, (await import("./intent-checks.js")).fingerprint(r.text));
+  assert.equal((await runRegisteredCheck(context("."), { ...r, text: r.text + " Changed." }, true, "output"))?.verdict, "INDETERMINATE");
+});
+
+test("N8 importing a new tool version pays no points", async () => temporary(async root => {
+  const { readRun } = await import("../play/import.js");
+  for (const [folder, version] of [["one", "0.5.0"], ["two", "0.6.0"]]) {
+    const path = join(root, folder!);
+    await mkdir(path);
+    await write(path, "run.json", JSON.stringify({ repoPath: root, toolVersion: version, runDate: "",
+      intentFiles: ["SRS.md"], collectors: [], dependencyState: {}, filesRead: [] }));
+    for (const [name, value] of [
+      ["findings.sarif", { runs: [{ results: [] }] }], ["symbols.json", { symbols: [] }],
+      ["pseudocode.json", { functions: [] }], ["gap-table.json", { statements: [] }],
+      ["suggestions.json", { suggestions: [] }], ["relations.json", { relations: [] }]
+    ] as const) await write(path, name, JSON.stringify(value));
+  }
+  const first = readRun(join(root, "one"), 1);
+  const second = readRun(join(root, "two"), 2);
+  assert.equal(compare(first, second).comparable, false);
+  assert.equal(compute([first, second]).points, 0);
 }));

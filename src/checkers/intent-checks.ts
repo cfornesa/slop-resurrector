@@ -103,7 +103,39 @@ async function verification(context: Context): Promise<CheckResult> {
   return result(valid, `The instructions, paths, and ${blocks.length} item fields were checked. Person clauses were not checked. The actions of the verifying agent and the owner were not checked.`);
 }
 
+// The report marks source quotations with q and statements in the second gap-table cell.
+async function sentenceLength(context: Context): Promise<CheckResult> {
+  const html = await read(context.output, "report.html");
+  const scope = "This check searches report.html only. Command line text, prompt files, and the verification file are not searched.";
+  if (!/<body[ >]/i.test(html)) return unknown("The report body is missing. " + scope);
+  const text = html
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "")
+    .replace(/<q\b[^>]*>[\s\S]*?<\/q>/gi, "")
+    .replace(/<section id="gap-table">[\s\S]*?<\/section>/gi, section =>
+      section.replace(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi, row => {
+        let cell = 0;
+        return row.replace(/<td\b[^>]*>[\s\S]*?<\/td>/gi, value => ++cell === 2 ? "" : value);
+      }))
+    .replace(/<\/?(?:p|li|td|th|h[1-6]|div|section|article|header|main|ul|ol|tr|br)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|nbsp);/gi, (entity, name: string) => {
+      const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
+      if (name[0] === "#") {
+        const value = name[1]?.toLowerCase() === "x" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+        return value <= 0x10ffff ? String.fromCodePoint(value) : entity;
+      }
+      return named[name.toLowerCase()] ?? entity;
+    });
+  for (const part of text.split(/[.!?\n]+/)) {
+    const sentence = part.trim().replace(/\s+/g, " ");
+    const count = sentence ? sentence.split(" ").length : 0;
+    if (count > 25) return { verdict: "FAIL", evidence: `The sentence "${sentence}" has ${count} words. ${scope}` };
+  }
+  return unknown("No sentence over 25 words was found. One report cannot prove all output is clean. " + scope);
+}
+
 export const intentChecks: Check[] = [
+  { id: "NFR-05", fingerprint: "f7c3b4790de2a511d1da282a69f579543b2551e5c2c02b2624236c104f1c4d18", clauses: "Report sentence length", phase: "output", needsSample: false, run: sentenceLength },
   { id: "FR-PLY-05", fingerprint: "a7b966448040f67f239e57bbbe33391e5e53bbcfa20baf98fb8a8988228825a2", clauses: "Bounded absence", phase: "source", grade: "D", cases: "FR-PLY-05", run: (context) => absenceCheck("FR-PLY-05", context) },
   { id: "FR-PLY-07", fingerprint: "a2dddf5a155642d0bbb081ea1b4a7a684c979b7ee8c2a21f46d40a8ecc3cd9cd", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-PLY-07", run: (context) => absenceCheck("FR-PLY-07", context) },
   { id: "FR-META-03", fingerprint: "53f7cc4e8416fa7fc94df43113400a18c70620e7da08f4071650f80d5a123d02", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-META-03", run: (context) => absenceCheck("FR-META-03", context) },
