@@ -142,8 +142,7 @@ discovered by node --test before this slice.
 - T12 Build and all named tests passed. The existing test command found no
   additional tests.
 
-P6 remains open for the owner. Read the easy-mode status screen and state
-the six loop steps in your own words.
+P6: PASS. Owner read the easy-mode screens on Dec 24, 2026. Language judged good: friendly but informative, succinct and straightforward.
 
 ## Limits
 

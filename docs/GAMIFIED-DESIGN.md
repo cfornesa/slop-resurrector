@@ -332,6 +332,8 @@ Could a later version judge how well a user works with their own agentic coding 
 
 **Ruling.** The owner accepted choice A, the CLI companion, on Dec 24, 2026.
 
+Owner direction, Dec 24, 2026: CLI first. Desktop, mobile and web surfaces may be added later, in tandem with the companion; screen formatting for those surfaces is a later design pass. The logic stays apart from the screen code so the surfaces can reuse it.
+
 **Ramifications.** The first slice serves profile 1 (the No-Code Beginner) first, within the limits of the terminal surface. `report.html` stays the reading surface and does not change. The logic lives apart from the screen code, so B can reuse it. An MCP tool set can be added later; it is not in this design.
 
 ## 6. Honesty rules
