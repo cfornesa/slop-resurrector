@@ -4,6 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { absenceCheck } from "./absence-checks.js";
 import { evidenceCheck } from "./evidence-checks.js";
+import { compare } from "../play/progress.js";
+import type { Item, Run } from "../play/types.js";
 import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
 
 export type CheckResult = { verdict: IntentVerdict; evidence: string };
@@ -134,6 +136,27 @@ async function sentenceLength(context: Context): Promise<CheckResult> {
   return unknown("No sentence over 25 words was found. One report cannot prove all output is clean. " + scope);
 }
 
+async function resolvedCases() {
+  const item: Item = { matchKey: "key", ordinal: 1, ruleId: "SPG-PARAMS", class: "SPAGHETTI CODE",
+    verdict: null, likelihood: null, file: "a.ts", scope: "f", message: "Finding", quote: "line",
+    evidence: "fact", anchors: ["a.ts:1"], runFindingId: "F-1", suggestion: null, effect: null,
+    pseudo: [], matches: [], prompts: {} };
+  const first: Run = { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/fixture",
+    toolVersion: "0.8.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
+    collectors: [], dependencyState: {}, filesRead: ["a.ts"], failedFiles: [],
+    unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
+  const next: Run = { ...first, seq: 2, runFolder: "/second", items: [] };
+  return [
+    ["file parsed", next, true],
+    ["anchor file deleted", { ...next, filesRead: [], deletedFiles: ["a.ts"] }, true],
+    ["file not parsed", { ...next, filesRead: [], failedFiles: ["a.ts"] }, false],
+    ["file out of scope", { ...next, filesRead: [] }, false]
+  ].map(([name, run, expected]) => {
+    const state = compare(first, run as Run).states[0]?.state;
+    return { name: String(name), ok: (state === "Resolved") === expected, gave: String(state) };
+  });
+}
+
 export const intentChecks: Check[] = [
   { id: "NFR-05", fingerprint: "f7c3b4790de2a511d1da282a69f579543b2551e5c2c02b2624236c104f1c4d18", clauses: "Report sentence length", phase: "output", needsSample: false, run: sentenceLength },
   { id: "FR-PLY-05", fingerprint: "a7b966448040f67f239e57bbbe33391e5e53bbcfa20baf98fb8a8988228825a2", clauses: "Bounded absence", phase: "source", grade: "D", cases: "FR-PLY-05", run: (context) => absenceCheck("FR-PLY-05", context) },
@@ -160,7 +183,7 @@ export const intentChecks: Check[] = [
   { id: "FR-SPG-04", fingerprint: "97c0d3ece23174180e4817f215a33e2a8e4f641315623de4e0f88d03660275e5", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-04", needsSample: false, run: (context) => evidenceCheck("FR-SPG-04", context) },
   { id: "FR-SPG-05", fingerprint: "c52944ea973b5562a41cab43618e8cbcc3a75c61dbcf30ccca69ea0f25b25644", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-05", needsSample: false, run: (context) => evidenceCheck("FR-SPG-05", context) },
   { id: "FR-SPG-06", fingerprint: "545a268cf4a0e22802bb1a06de5d855831f1a7ce70613a9151f937c5fba6f340", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-06", needsSample: false, run: (context) => evidenceCheck("FR-SPG-06", context) },
-  { id: "FR-PLY-04", fingerprint: "e4714cae1eed4d01bdbb55a358018cb62c5f948f26bd42767300539003911588", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-04", needsSample: false, run: (context) => evidenceCheck("FR-PLY-04", context) },
+  { id: "FR-PLY-04", fingerprint: "5dfb42e52890aaaeea1b3613ad9f82bea518b2a57f0639d717fd9f704ba2c30b", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-04", needsSample: false, run: (context) => evidenceCheck("FR-PLY-04", context, resolvedCases) },
   { id: "FR-PLY-06", fingerprint: "854504fb5b121950c6e8647e140433302ff8fbb28824deb418f87deb75a47116", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-06", needsSample: false, run: (context) => evidenceCheck("FR-PLY-06", context) },
   { id: "FR-INT-04", fingerprint: "99c3ba41aefc89698c8288339346c9a7fed255a90759859ba175b93e37d6ea7e", clauses: "Named fixture cases", phase: "output", grade: "R", cases: "FR-INT-04", needsSample: false, run: (context) => evidenceCheck("FR-INT-04", context) },
   { id: "FR-IF-02", fingerprint: "27890c864560f6bf6b0bed2aab4b71ed48e99bcaabeed604257655d9deb24c93", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-IF-02", needsSample: false, run: (context) => evidenceCheck("FR-IF-02", context) },
