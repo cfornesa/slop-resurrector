@@ -289,9 +289,9 @@ Acceptance lines for step 1 should include: 91 statements before the SRS change;
 1. The diagnosis says that no code evidence could decide these lines. That is right for the words as they stand, with one limit: ACC-01 is a claim about runs, and run records of the three subjects could decide it. No rewrite is needed for that. It is not proposed here, because the evidence is outside this repo and a new run would judge today's tool, not the prototype.
 2. VERDICT.md says the runs record `completedEndToEnd: true`. The code at the pin has no such field. A later ACC-01 check could not rest on it.
 
-## 10. Open rulings
+## 10. Rulings
 
-None of these is decided here.
+All eight were ruled on Dec 24, 2026. The record stands below the table.
 
 | No. | Choice | Options | Recommendation |
 | --- | --- | --- | --- |
