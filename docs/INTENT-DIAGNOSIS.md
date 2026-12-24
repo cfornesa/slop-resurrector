@@ -356,10 +356,12 @@ Each statement is quoted in full from the run output, with its ID, source line, 
 | Class | Fix shape | Size | Could move |
 | --- | --- | --- | --- |
 | C1 | A general evidence link: a local map from a requirement ID to named code and named tests. The checker reads the map and a stored test result. Each statement also needs its own link written. | Large | 28 of 37 (9 are not built) |
-| C2 | Repair the classifier so example numbers and words such as "hand check" do not choose the route. Then add a check for each of the 8 statements. The routing repair alone moves none. | Small | 8 |
+| C2 | Repair the classifier so example numbers and words such as "hand check" do not choose the route. Then add a check for each of the 8 statements. The routing repair alone moves none. | Small | 6 of 8 (see the correction below) |
 | C3 | Stop parsing metadata, timing notes and history as statements. Rewrite vague lines with a pass line. | Small | 0 as written |
 | C4 | Scoped absence checks, like the NFR-01 scan, with the scope stated. Use stored test results where a scan cannot work. | Medium | 7 of 13 (2 not built, 4 hard) |
 | C5 | Scope each check to the intent file it belongs to (G8). | Medium | 0 on this repo |
+
+**Correction, after the clause check in [INTENT-FIX-C2-DESIGN.md](INTENT-FIX-C2-DESIGN.md).** This section first said C2 could move 8 and gave a ceiling of 60. Six can move: INT-003, INT-006 and NFR-03 on any self audit, and FR-REP-06, FR-REP-08 and FR-REP-09 only when a verification sample is written. INT-005 and FR-INT-06 cannot. The class of each statement is unchanged.
 
 C4 that could move: FR-INT-01, FR-META-03, FR-PLY-01, FR-PLY-02, FR-PLY-05, FR-PLY-07, NFR-02. INT-007 and the others held back (INT-007, FR-EXT-03, FR-PSE-03, NFR-06) are universal or mix in non-code facts.
 
@@ -369,18 +371,18 @@ A PASS from an evidence link or a scoped scan is weak. It says one named check p
 
 | Order | Work | Gain | Size | Why here |
 | --- | --- | --- | --- | --- |
-| 1 | C2 routing and checks | 8 | Small | Most gain for each unit of size. |
+| 1 | C2 routing and checks | 6 | Small | Most gain for each unit of size. |
 | 2 | C1 evidence link with stored test results | 28 | Large | Largest total gain. Step 3 reuses it. |
 | 3 | C4 scoped absence checks | 7 | Medium | Smaller gain for its size. |
 | 4 | C3 statement clean-up (SRS change, needs an owner ruling) | 0 | Small | Removes noise from the total. It decides nothing. |
 
 Fix the FR-BUG-05 checker error first or with step 1. It gains no count, but it is a false FAIL in the headline number.
 
-**Honest ceiling: 60 of 91 statements** could be decided on this repo as it is now (66%).
+**Honest ceiling: 58 of 91 statements** could be decided on this repo as it is now (64%). 3 of the 58 need a run that writes a verification sample.
 
-- 60 = 17 decided now + 28 C1 built + 8 C2 + 7 C4.
-- It excludes 16 C3 lines, 11 future-work lines with no code, and 4 hard C4 lines.
-- The theoretical upper bound is 75 (91 - 16 C3). It needs all 11 future features built and the 4 hard absences made checkable.
+- 58 = 17 decided now + 28 C1 built + 6 C2 + 7 C4.
+- It excludes 16 C3 lines, 11 future-work lines with no code, 4 hard C4 lines, and 2 C2 lines (INT-005, FR-INT-06).
+- The theoretical upper bound is 75 (91 - 16 C3). It needs all 11 future features built, the 4 hard absences made checkable, and INT-005 and FR-INT-06 made decidable.
 - **91 cannot be reached with the statements as written.** 16 lines hold no decidable claim.
 
 Removing non-requirement lines from the total would raise the decided share without deciding more. Report it as a change of total, not as progress.
