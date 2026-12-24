@@ -331,3 +331,108 @@ test("FR-PLY-04 uses the amended wording and rejects a changed word", async () =
   assert.notEqual(changed.text, original.text);
   assert.equal((await runRegisteredCheck(context("."), changed, true, "source"))?.verdict, "INDETERMINATE");
 });
+
+test("FAIL-only definition patterns and controls", async () => {
+  const { definitionFailOnly } = await import("./evidence-checks.js");
+  const python = { file: "a.py", line: 7, definitions: ["a.py:1:0:f", "a.py:4:0:f"], target: "a.py:1:0:f" };
+  const javascript = { file: "b.js", line: 3, definitions: ["b.js:1:0:f", "b.js:2:0:f"], target: "b.js:1:0:f" };
+  const cases = [
+    ["Python duplicate", [python], "FAIL"],
+    ["JavaScript duplicate", [javascript], "FAIL"],
+    ["sound last target", [{ ...python, target: python.definitions[1]! }], "INDETERMINATE"],
+    ["unresolved", [{ ...python, target: "UNRESOLVED" }], "INDETERMINATE"],
+    ["missing relation", [{ ...python, target: null }], "INDETERMINATE"],
+    ["single definition", [{ ...python, definitions: ["a.py:1:0:f"] }], "INDETERMINATE"],
+    ["TypeScript overload", [{ file: "a.ts", line: 4, definitions: ["a.ts:3:0:f"], target: "a.ts:3:0:f" }], "INDETERMINATE"],
+    ["missing output", [], "INDETERMINATE"]
+  ] as const;
+  for (const [name, input, expected] of cases) {
+    const result = await definitionFailOnly(async () => input.map(c => ({ ...c, definitions: [...c.definitions] })));
+    const only: "FAIL" | "INDETERMINATE" = result.verdict;
+    assert.equal(only, expected, name);
+    assert.notEqual(String(only), "PASS", name);
+  }
+  const failure = await definitionFailOnly(async () => { throw new Error("test failure"); });
+  assert.equal(failure.verdict, "INDETERMINATE");
+  assert.match(failure.evidence, /test failure/);
+  const actual = await definitionFailOnly();
+  assert.equal(actual.verdict, "FAIL");
+  assert.match(actual.evidence, /a.py:1:0:f/);
+  assert.match(actual.evidence, /b.js:1:0:f/);
+});
+
+test("FAIL-only sum patterns and controls", async () => {
+  const { sumFailOnly } = await import("./evidence-checks.js");
+  const cases = [
+    ["missing name", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha +." }, { line: 3, text: "NOT RESOLVED" }] }], "FAIL"],
+    ["missing number", [{ name: "number_case", lines: [{ line: 7, text: "Set total to alpha." }, { line: 8, text: "NOT RESOLVED" }] }], "FAIL"],
+    ["unresolved", [{ name: "name_case", lines: [{ line: 2, text: "NOT RESOLVED" }] }], "INDETERMINATE"],
+    ["name present", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha + beta." }] }], "INDETERMINATE"],
+    ["number present", [{ name: "number_case", lines: [{ line: 7, text: "Set total to alpha + 42." }] }], "INDETERMINATE"],
+    ["token on next line", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha +." }, { line: 3, text: "Return beta." }] }], "INDETERMINATE"],
+    ["missing line", [{ name: "name_case", lines: [] }], "INDETERMINATE"],
+    ["missing function", [], "INDETERMINATE"]
+  ] as const;
+  for (const [name, input, expected] of cases) {
+    const result = await sumFailOnly(async () => input.map(fn => ({ name: fn.name, lines: fn.lines.map(l => ({ ...l })) })));
+    const only: "FAIL" | "INDETERMINATE" = result.verdict;
+    assert.equal(only, expected, name);
+    assert.notEqual(String(only), "PASS", name);
+  }
+  const failure = await sumFailOnly(async () => { throw new Error("test failure"); });
+  assert.equal(failure.verdict, "INDETERMINATE");
+  assert.match(failure.evidence, /test failure/);
+  assert.equal((await sumFailOnly()).verdict, "FAIL");
+});
+
+test("FAIL-only fingerprints, changed wording and repeat evidence", async () => {
+  const { fingerprint } = await import("./intent-checks.js");
+  const records = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  for (const id of ["FR-EXT-03", "FR-PSE-03"]) {
+    const original = records.find(r => r.id === id)!;
+    const check = intentChecks.find(c => c.id === id)!;
+    assert.equal(check.fingerprint, fingerprint(original.text));
+    const changed = await runRegisteredCheck(context(resolve(".")), { ...original, text: original.text + " Changed." }, true, "source");
+    assert.equal(changed?.verdict, "INDETERMINATE");
+    const first = await runRegisteredCheck(context(resolve(".")), original, true, "source");
+    const second = await runRegisteredCheck(context(resolve(".")), original, true, "source");
+    assert.equal(first?.verdict, "FAIL");
+    assert.equal(first?.evidence, second?.evidence);
+  }
+});
+
+test("0.8.0 and 0.9.0 imports pay no points", async () => temporary(async root => {
+  const { readRun } = await import("../play/import.js");
+  for (const [folder, version] of [["one", "0.8.0"], ["two", "0.9.0"]]) {
+    const path = join(root, folder!);
+    await mkdir(path);
+    await write(path, "run.json", JSON.stringify({ repoPath: root, toolVersion: version, runDate: "",
+      intentFiles: ["SRS.md"], collectors: [], dependencyState: {}, filesRead: [] }));
+    for (const [name, value] of [
+      ["findings.sarif", { runs: [{ results: [] }] }], ["symbols.json", { symbols: [] }],
+      ["pseudocode.json", { functions: [] }], ["gap-table.json", { statements: [] }],
+      ["suggestions.json", { suggestions: [] }], ["relations.json", { relations: [] }]
+    ] as const) await write(path, name, JSON.stringify(value));
+  }
+  const first = readRun(join(root, "one"), 1);
+  const second = readRun(join(root, "two"), 2);
+  assert.equal(compare(first, second).comparable, false);
+  assert.equal(compute([first, second]).points, 0);
+}));
+
+test("FAIL-only definition controls use collected symbols", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  const { definitionFailOnly } = await import("./evidence-checks.js");
+  await write(root, "single.py", "def f():\n    return 1\nf()\n");
+  await write(root, "overload.ts", "function f(x: string): string;\nfunction f(x: number): number;\nfunction f(x: string | number) { return x; }\nf(1);\n");
+  const graph = await collectTreeSitter(root, ["single.py", "overload.ts"]);
+  assert.deepEqual(graph.errors, []);
+  for (const [file, line] of [["single.py", 3], ["overload.ts", 4]] as const) {
+    const definitions = graph.symbols.filter(s => s.file === file && s.kind === "function" && s.name === "f").map(s => s.id);
+    const call = graph.relations.find(r => r.kind === "calls" && r.callLine === line && definitions.includes(r.to));
+    assert.equal(definitions.length, 1, file);
+    assert.ok(call, file);
+    const result = await definitionFailOnly(async () => [{ file, line, definitions, target: call.to }]);
+    assert.equal(result.verdict, "INDETERMINATE", file);
+  }
+}));
