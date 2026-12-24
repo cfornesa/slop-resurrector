@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectTreeSitter, type RelationRecord, type SymbolRecord } from "../collectors/tree-sitter.js";
 import { detectDependencyState } from "../collectors/dependency-state.js";
+import { renderPseudocode } from "../render/pseudocode.js";
 import { createFindings } from "./findings.js";
 import { checkSpaghetti } from "./spaghetti.js";
 import { createSuggestions } from "../suggest/suggestions.js";
@@ -17,7 +18,7 @@ export type EvidenceSubject = () => Promise<Observation[]>;
 type Files = Record<string, string>;
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const observation = (name: string, ok: boolean, gave: unknown): Observation => ({ name, ok, gave: String(gave) });
-async function fixture(files: Files, run: (root: string, names: string[], symbols: SymbolRecord[], relations: RelationRecord[]) => Promise<Observation[]>): Promise<Observation[]> {
+async function fixture<T>(files: Files, run: (root: string, names: string[], symbols: SymbolRecord[], relations: RelationRecord[]) => Promise<T>): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), "slop-c1-"));
   try {
     for (const [name, text] of Object.entries(files)) {
@@ -273,3 +274,82 @@ export function evidenceCheck(id: EvidenceId, context: Context, subject: Evidenc
   });
 }
 export const evidenceIds = ids;
+
+type SearchResult = { verdict: "FAIL" | "INDETERMINATE"; evidence: string };
+type SearchCase = { defect: boolean; sentence: string };
+type SearchSubject = () => Promise<SearchCase[]>;
+type DefinitionCase = { file: string; line: number; definitions: string[]; target: string | null };
+type DefinitionSubject = () => Promise<DefinitionCase[]>;
+type SumCase = { name: string; lines: Array<{ line: number; text: string }> };
+type SumSubject = () => Promise<SumCase[]>;
+
+async function failOnlyCheck(subject: SearchSubject, bound: string, reason: string): Promise<SearchResult> {
+  const frame = "Fixture grade D. Defect search, FAIL only. ";
+  const end = " Searched: " + bound + ". Not searched: all other code. This check cannot give PASS.";
+  try {
+    const cases = await subject();
+    const failed = cases.some(c => c.defect);
+    return {
+      verdict: failed ? "FAIL" : "INDETERMINATE",
+      evidence: frame + cases.map(c => c.sentence).join(" ") + " " +
+        (failed ? reason : "No defect was found in these fixtures. This does not show that the statement is true.") + end
+    };
+  } catch (error) {
+    return { verdict: "INDETERMINATE", evidence: frame + "The fixture could not run: " + String(error) + "." + end };
+  }
+}
+
+async function definitionFixture(): Promise<DefinitionCase[]> {
+  return fixture({
+    "a.py": "def f():\n    return 1\n\ndef f():\n    return 2\n\nprint(f())\n",
+    "b.js": "function f() { return 1; }\nfunction f() { return 2; }\nfunction g() { return f(); }\ng();\n"
+  }, async (_root, _names, symbols, relations) => [
+    ...[["a.py", 7], ["b.js", 3]].map(([file, line]) => {
+      const definitions = symbols.filter(s => s.file === file && s.kind === "function" && s.name === "f")
+        .sort((a, b) => a.startLine - b.startLine).map(s => s.id);
+      const call = relations.find(r => r.kind === "calls" && r.callLine === line &&
+        definitions.includes(r.to) && (r.from === "module:" + file ||
+          symbols.some(s => s.id === r.from && s.file === file)));
+      return { file: String(file), line: Number(line), definitions, target: call?.to ?? null };
+    })
+  ]);
+}
+
+export function definitionFailOnly(subject: DefinitionSubject = definitionFixture): Promise<SearchResult> {
+  return failOnlyCheck(async () => (await subject()).map(c => {
+    const defect = c.definitions.length === 2 && c.target === c.definitions[0];
+    const sentence = defect
+      ? "The tool recorded the call on line " + c.line + " to " + c.target + "."
+      : "Fixture " + c.file + " gave target " + (c.target ?? "no relation") + ".";
+    return { defect, sentence: defect ? "Fixture " + c.file + " defines f twice. " +
+      (c.file === "a.py" ? "Python runs the line 4 definition. " : "JavaScript runs the line 2 definition. ") + sentence : sentence };
+  }), "two fixtures that define one name twice", "The tool recorded a wrong target. It did not record UNRESOLVED.");
+}
+
+async function sumFixture(): Promise<SumCase[]> {
+  return fixture({ "c.ts": "export function name_case(alpha: number, beta: number) {\n  const total = alpha +\n    beta;\n  return total;\n}\nexport function number_case(alpha: number) {\n  const total = alpha\n    + 42;\n  return total;\n}\n" },
+    async (root, _names, symbols) => {
+      const functions = await renderPseudocode(root, symbols);
+      return functions.filter(fn => fn.file === "c.ts").map(fn => ({ name: fn.name, lines: fn.lines }));
+    });
+}
+
+export function sumFailOnly(subject: SumSubject = sumFixture): Promise<SearchResult> {
+  return failOnlyCheck(async () => {
+    const functions = await subject();
+    return [
+      { name: "name_case", line: 2, token: "beta", next: 3 },
+      { name: "number_case", line: 7, token: "42", next: 8 }
+    ].map(c => {
+      const lines = functions.find(fn => fn.name === c.name)?.lines ?? [];
+      const line = lines.find(l => l.line === c.line)?.text;
+      const token = new RegExp("\\b" + c.token + "\\b");
+      const defect = Boolean(line?.startsWith("Set total to alpha") && !lines.some(l => token.test(l.text)));
+      const sentence = defect
+        ? "Fixture c.ts splits a sum over lines " + c.line + " and " + c.next + ". Line " + c.line +
+          ' gave "' + line + '". The ' + (c.token === "beta" ? "name" : "number") + " " + c.token + " is not in the pseudocode."
+        : c.name + " line " + c.line + " gave " + (line ?? "no output") + ".";
+      return { defect, sentence };
+    });
+  }, "two sums split over two lines", "The pseudocode does not match the code.");
+}
