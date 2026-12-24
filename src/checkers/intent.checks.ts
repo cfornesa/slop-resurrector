@@ -68,10 +68,10 @@ test("B7 a tool version change pays no points", () => {
     evidence: "count", anchors: ["a.ts:1"], runFindingId: "F-1", suggestion: null, effect: null,
     pseudo: [], matches: [], prompts: {} };
   const first: Run = { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/repo",
-    toolVersion: "0.2.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
+    toolVersion: "0.7.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
     collectors: [], dependencyState: {}, filesRead: ["a.ts"], failedFiles: [],
     unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
-  const second: Run = { ...first, seq: 4, toolVersion: "0.3.0", runFolder: "/second", items: [] };
+  const second: Run = { ...first, seq: 4, toolVersion: "0.8.0", runFolder: "/second", items: [] };
   assert.equal(compare(first, second).comparable, false);
   const progress = compute([first, { type: "judged", seq: 2, decidedAt: "now", runSeq: 1,
     matchKey: "x", ordinal: 1, call: "confirm", reason: "checked", actTool: null }, second]);
@@ -81,10 +81,13 @@ test("B7 a tool version change pays no points", () => {
 
 test("A5 each C1 check has a PASS and a FAIL case", async () => {
   const failures = new Set(["FR-EXT-01", "FR-QUAL-02", "FR-BUG-01", "FR-BUG-02", "FR-BUG-03", "FR-BUG-04",
-    "FR-SPG-04", "FR-SPG-05", "FR-PLY-04", "FR-PLY-06"]);
+    "FR-SPG-04", "FR-SPG-05", "FR-PLY-06"]);
   const ctx = { ...context(resolve(".")), records: [{ ...record("FR-INT-04", ""), evidence: "A verdict was recorded." }] };
   for (const id of evidenceIds) {
-    const real = await evidenceCheck(id, ctx);
+    const real = id === "FR-PLY-04"
+      ? await runRegisteredCheck(ctx, (await parseIntentFiles(resolve("."), ["SRS.md"])).find(r => r.id === id)!, true, "source")
+      : await evidenceCheck(id, ctx);
+    assert.ok(real, id);
     const expected = failures.has(id) ? "FAIL" : "PASS";
     assert.equal(real.verdict, expected, id + ": " + real.evidence);
     const other = await evidenceCheck(id, ctx, async () => [{ name: "stand-in", ok: expected === "FAIL", gave: "other verdict" }]);
@@ -318,4 +321,13 @@ test("FR-PLY-02 distinguishes refusal, other errors and writes", async () => {
     });
     assert.equal(result.verdict, expected);
   }
+});
+
+test("FR-PLY-04 uses the amended wording and rejects a changed word", async () => {
+  const records = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const original = records.find(r => r.id === "FR-PLY-04")!;
+  assert.equal((await runRegisteredCheck(context("."), original, true, "source"))?.verdict, "PASS");
+  const changed = { ...original, text: original.text.replace("deleted", "removed") };
+  assert.notEqual(changed.text, original.text);
+  assert.equal((await runRegisteredCheck(context("."), changed, true, "source"))?.verdict, "INDETERMINATE");
 });

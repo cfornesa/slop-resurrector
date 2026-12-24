@@ -109,7 +109,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - FR-PLY-01: The companion shall read the output files of completed runs and shall not change how an audit runs.
 - FR-PLY-02: The companion shall write only to its own state folder, outside the audited repo.
 - FR-PLY-03: The companion shall let the user confirm, dispute or defer each decided finding.
-- FR-PLY-04: The companion shall report a finding as resolved only when a later comparable run parsed its files and no longer reports it.
+- FR-PLY-04: The companion shall report a finding as resolved only when a later comparable run parsed its files and no longer reports it, or when the user deleted the finding's anchor file before that run.
 - FR-PLY-05: The companion shall give no points for an INDETERMINATE item or for an unconfirmed quality finding.
 - FR-PLY-06: The companion shall record a disputed finding and shall remove it from the scored set.
 - FR-PLY-07: The companion shall make no network call and no model call, and shall not run any agent tool.
@@ -148,6 +148,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - 2026-11-25 — Scope ruling corrected and recorded: CAND-01 is ruled into scope for implementation, and CAND-07 (apply step) and CAND-08 (diff context document) are added to the candidate set and ruled into scope with it, in the form the owner ruled on Nov 25, 2026. The three form a later batch after the Spaghetti set and enter no S1 to S8 scope. CAND-02 to CAND-06 stay unruled. This line corrects the candidate set line below, which held the whole set as unruled. Source: owner ruling, stated in the main chat on Nov 25, 2026 and confirmed in the side chat the same day after a record check.
 - 2026-11-25 — Candidate set CAND-01 to CAND-06 recorded as UNRULED under its own heading, with the editor note. No requirement text changed. Source: owner ideas of Nov 25, 2026; feasibility notes by Muse, accepted for recording only.
 - 2026-12-24 — Exclusion markers added. Seven lines are excluded from the counted set under rulings R1 and R2. NFR-05 rewritten under ruling R6. Source: docs/INTENT-C3-REWRITE-DESIGN.md.
+- 2026-12-24 — FR-PLY-04 amended to count a deleted anchor file as resolved under C1 ruling 4. Source: docs/INTENT-C1-DESIGN.md and issue #39.
 <!-- intent-included -->
 - 2026-11-24 — FR-REP-06 added: each finding and each hand check item shows the source text at its anchors. Source: proposed by Muse; accepted by the owner.
 - 2026-11-24 — FR-EXT-04 added: the subject repo dependency state is detected and recorded, and checks that rest on unresolved library code are INDETERMINATE. Timing: the checker repair batch. Source: proposed by Muse; approved by the owner.
