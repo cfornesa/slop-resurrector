@@ -21,8 +21,10 @@ function statementLines(markdown: string): Array<{ text: string; line: number }>
 }
 
 function classify(text: string): IntentClass {
-  if (/\b(metric|measured|at least\s+\d|under\s+\d|within\s+\d|\d+(?:\.\d+)?\s*(?:%|seconds?|ms|minutes?))\b/i.test(text)) return "METRIC";
-  if (/\b(test|acceptance|hand[- ]check|test run|last run|fixture)\b/i.test(text)) return "TEST";
+  const claim = text.split("Example form:")[0]!;
+  if (/\b(?:at least|under|within)\s+\d|\d+(?:\.\d+)?\s*(?:%|seconds?\b|ms\b|minutes?\b)/i.test(claim)) return "METRIC";
+  if (/\b(?:acceptance test|test run|last run|fixture|tests shall pass)\b/i.test(claim)) return "TEST";
+  if (/^one local companion command that reads run folders/i.test(claim)) return "STATIC";
   if (/\b(shall|must|never|only|no network|no model|CLI|tool shall)\b/i.test(text)) return "STATIC";
   return "UNCHECKABLE";
 }
