@@ -1,6 +1,6 @@
 # Design: C3, lines with no testable claim
 
-Status: PROPOSAL. No ruling is made. No code is changed. No SRS text is changed. Pin: `main` at `7e3a9b59b0cda4ae5fe07cbb2e27e3ec1b98be4f`. Based on [INTENT-DIAGNOSIS.md](INTENT-DIAGNOSIS.md), [INTENT-C1-DESIGN.md](INTENT-C1-DESIGN.md), [INTENT-C4-DESIGN.md](INTENT-C4-DESIGN.md) and [INTENT-C4-PROOF.md](INTENT-C4-PROOF.md).
+Status: RULED. The owner accepted all eight recommendations in section 10 on Dec 24, 2026. No code is changed. No SRS text is changed. Pin: `main` at `7e3a9b59b0cda4ae5fe07cbb2e27e3ec1b98be4f`. Based on [INTENT-DIAGNOSIS.md](INTENT-DIAGNOSIS.md), [INTENT-C1-DESIGN.md](INTENT-C1-DESIGN.md), [INTENT-C4-DESIGN.md](INTENT-C4-DESIGN.md) and [INTENT-C4-PROOF.md](INTENT-C4-PROOF.md).
 
 ## 1. Result first
 
@@ -303,3 +303,16 @@ None of these is decided here.
 | R6 | NFR-05 | (a) Rewrite with 25 words and a check that can only FAIL. (b) The same with 20 words. (c) Stay. | (a). (c) is also honest, because the gain is thin (section 4.3). |
 | R7 | FR-INT-07 and FR-REP-10 | (a) Stay. (b) Rewrite as shown in section 4. | (a). |
 | R8 | ACC-01 to ACC-04 and KILL-01 | (a) Stay. (b) Rewrite. (c) Reclassify as a closed record. | (a). They demand things of the judging, so (c) fails the test in section 3. |
+
+### Ruling record
+
+> Ruling, Dec 24, 2026: all eight recommendations in section 10 are accepted, as recommended.
+
+1. R1: the metadata and history lines (INT-001, INT-002, INT-010, INT-011, INT-012) are reclassified out of the counted set.
+2. R2: the timing and scope notes (INT-008, INT-009) are reclassified out of the counted set.
+3. R3: a line leaves the set by markers in `SRS.md`, with each excluded line listed in the report, under the four rules of section 5.
+4. R4: the exclusion behaviour is written down in `DESIGN.md` only. No new SRS requirement line is added.
+5. R5: INT-004 stays in the set and stays INDETERMINATE.
+6. R6: NFR-05 is rewritten with the 25-word sentence limit, with a check that can only FAIL.
+7. R7: FR-INT-07 and FR-REP-10 stay in the set and stay INDETERMINATE.
+8. R8: ACC-01 to ACC-04 and KILL-01 stay in the set and stay INDETERMINATE.
