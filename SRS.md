@@ -11,6 +11,7 @@ The tool reads a codebase and its explicitly identified markdown intent. It show
 ## 2. Scope of the prototype
 
 In scope: one local CLI, one local HTML report, JS, TS, and Python files, three test subjects (the AugmentrART repo, the My Own Making repo, and this project's own repo).
+one local companion command that reads run folders and keeps user decisions on the user's machine.
 Out of scope: any hosted service, any billing, any public release, any name claim, any orchestration of other agent tools (Decision D5, deferred), any language beyond JS, TS, and Python.
 
 ## 3. Functional requirements
@@ -98,6 +99,15 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - FR-APL-02: The apply step shall write only the changes the user approved, and nothing else. The audit run stays read-only: a run never writes to the repo it audits. No code editor is built; the diff is the review surface. (Owner ruling, Nov 25, 2026.)
 - FR-APL-03: The tool shall export a diff context document in markdown. The document carries the total diffs of the proposed changes, for the user to hand to an agent tool (Claude Code, Codex, Antigravity, or another). The export always carries the total diffs; the user's accept or decline gates only what the tool applies itself under FR-APL-01, never what the export carries. The document states, change by change, which changes the user accepted and which the user did not, so the agent tool can see what the tool already applied and what stands open. (Owner ruling, Nov 25, 2026.)
 
+### Guided improvement (play layer)
+- FR-PLY-01: The companion shall read the output files of completed runs and shall not change how an audit runs.
+- FR-PLY-02: The companion shall write only to its own state folder, outside the audited repo.
+- FR-PLY-03: The companion shall let the user confirm, dispute or defer each decided finding.
+- FR-PLY-04: The companion shall report a finding as resolved only when a later comparable run parsed its files and no longer reports it.
+- FR-PLY-05: The companion shall give no points for an INDETERMINATE item or for an unconfirmed quality finding.
+- FR-PLY-06: The companion shall record a disputed finding and shall remove it from the scored set.
+- FR-PLY-07: The companion shall make no network call and no model call, and shall not run any agent tool.
+
 ## 4. Non-functional requirements
 
 - NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. (Decision D2.)
@@ -119,6 +129,8 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - KILL-01: The prototype fails, and the idea returns to a report, if the hand checked sample is under 50% correct, or if any test subject needs manual repair per repo for its run to finish.
 
 ## 7. Revision history
+
+- 2026-12-24: FR-PLY-01 to FR-PLY-07 added. Source: owner ruling.
 
 - 2026-11-24 — Version 0.1 issued: prototype scope, functional and non-functional requirements, acceptance lines ACC-01 to ACC-04, kill line KILL-01. Source: owner, from decisions D1 to D7 in the Nov 24, 2026 exploration report.
 - 2026-11-24 — FR-INT-07, FR-PSE-05, FR-REP-04, FR-REP-05, and FR-IF-04 added. Source: owner additions.
