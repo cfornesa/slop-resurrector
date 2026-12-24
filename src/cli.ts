@@ -303,7 +303,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.2.0",
+    toolVersion: "0.3.0",
     dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
@@ -406,7 +406,7 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.2.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.3.0" }, graphFindings, graphIntents);
   graph.close();
   return output;
 }

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { evidenceCheck } from "./evidence-checks.js";
 import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
 
-type CheckResult = { verdict: IntentVerdict; evidence: string };
-type Context = { repo: string; output: string; sampleAvailable?: boolean; records: IntentRecord[]; findings: Array<{ properties: Record<string, unknown>; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
-type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
+export type CheckResult = { verdict: IntentVerdict; evidence: string };
+export type Context = { repo: string; output: string; sampleAvailable?: boolean; records: IntentRecord[]; findings: Array<{ properties: Record<string, unknown>; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
+export type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; needsSample?: boolean; grade?: "D" | "R"; cases?: string; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
 const result = (valid: boolean, evidence: string): CheckResult => ({ verdict: valid ? "PASS" : "FAIL", evidence });
 const unknown = (evidence: string): CheckResult => ({ verdict: "INDETERMINATE", evidence });
 export const fingerprint = (text: string): string => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex");
@@ -101,6 +103,28 @@ async function verification(context: Context): Promise<CheckResult> {
 }
 
 export const intentChecks: Check[] = [
+  { id: "FR-EXT-01", fingerprint: "ceb7066b3f0c0370719adf942571efec99c44491c455f3d52a7c53b86a601c50", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-EXT-01", needsSample: false, run: (context) => evidenceCheck("FR-EXT-01", context) },
+  { id: "FR-EXT-02", fingerprint: "0db4ce2f625cf546db1211a2712d0685ca4f1cbf4911135bed6bcfae32246938", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-EXT-02", needsSample: false, run: (context) => evidenceCheck("FR-EXT-02", context) },
+  { id: "FR-QUAL-02", fingerprint: "0b92086f0d448faad95a01d204ec41e24f80e8a558ec5bcfecfbbc740641b947", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-QUAL-02", needsSample: false, run: (context) => evidenceCheck("FR-QUAL-02", context) },
+  { id: "FR-QUAL-03", fingerprint: "254fe247eee3a9053ea26c1f6c268441fa360af3d712292ff335587f04bc7d66", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-QUAL-03", needsSample: false, run: (context) => evidenceCheck("FR-QUAL-03", context) },
+  { id: "FR-QUAL-04", fingerprint: "ee6651e0eb6c8a761893824def698929b9544539aafc69227f7e418e0a9bd502", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-QUAL-04", needsSample: false, run: (context) => evidenceCheck("FR-QUAL-04", context) },
+  { id: "FR-BUG-01", fingerprint: "f03ecfd17468de07b35ee771605f255cd6c5a1f68587e512a52bb3e57df4a38f", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-BUG-01", needsSample: false, run: (context) => evidenceCheck("FR-BUG-01", context) },
+  { id: "FR-BUG-02", fingerprint: "a766c1c8c26d034370645eb3d256b43b052dd493fb46fb969e79805f1c271534", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-BUG-02", needsSample: false, run: (context) => evidenceCheck("FR-BUG-02", context) },
+  { id: "FR-BUG-03", fingerprint: "595a96764432e9c78c08f14b63656e46a747aab77e237f161b39c47819e699d6", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-BUG-03", needsSample: false, run: (context) => evidenceCheck("FR-BUG-03", context) },
+  { id: "FR-BUG-04", fingerprint: "08e7215c4783bda32e50101a7901948e681db5f38ef23b494b56ceab36351f54", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-BUG-04", needsSample: false, run: (context) => evidenceCheck("FR-BUG-04", context) },
+  { id: "FR-META-01", fingerprint: "f337e1c59dfb9a83b75d7245018391eedc2ce6cd48a8992a37a43dfeb428c377", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-META-01", needsSample: false, run: (context) => evidenceCheck("FR-META-01", context) },
+  { id: "FR-META-02", fingerprint: "56cc69fc8dea5d95d232292f61c613d0009d44276422804ca6b9c91bfb0cdf02", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-META-02", needsSample: false, run: (context) => evidenceCheck("FR-META-02", context) },
+  { id: "FR-SPG-01", fingerprint: "50aa7a87ba0e5c9be454682a639d5e3cd668ea49f06662fe14f8ddfdef8b634f", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-01", needsSample: false, run: (context) => evidenceCheck("FR-SPG-01", context) },
+  { id: "FR-SPG-02", fingerprint: "dda1105080b78c6f6e3090e47b91cdaca2c5b38ffd3d3fb77b4d5b6a9cc19809", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-02", needsSample: false, run: (context) => evidenceCheck("FR-SPG-02", context) },
+  { id: "FR-SPG-03", fingerprint: "cb95ca21c8fed440cce3a86c87b606e797c9c96ce86698aa7f6e77bcd4190b18", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-03", needsSample: false, run: (context) => evidenceCheck("FR-SPG-03", context) },
+  { id: "FR-SPG-04", fingerprint: "97c0d3ece23174180e4817f215a33e2a8e4f641315623de4e0f88d03660275e5", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-04", needsSample: false, run: (context) => evidenceCheck("FR-SPG-04", context) },
+  { id: "FR-SPG-05", fingerprint: "c52944ea973b5562a41cab43618e8cbcc3a75c61dbcf30ccca69ea0f25b25644", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-05", needsSample: false, run: (context) => evidenceCheck("FR-SPG-05", context) },
+  { id: "FR-SPG-06", fingerprint: "545a268cf4a0e22802bb1a06de5d855831f1a7ce70613a9151f937c5fba6f340", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-SPG-06", needsSample: false, run: (context) => evidenceCheck("FR-SPG-06", context) },
+  { id: "FR-PLY-04", fingerprint: "e4714cae1eed4d01bdbb55a358018cb62c5f948f26bd42767300539003911588", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-04", needsSample: false, run: (context) => evidenceCheck("FR-PLY-04", context) },
+  { id: "FR-PLY-06", fingerprint: "854504fb5b121950c6e8647e140433302ff8fbb28824deb418f87deb75a47116", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-06", needsSample: false, run: (context) => evidenceCheck("FR-PLY-06", context) },
+  { id: "FR-INT-04", fingerprint: "99c3ba41aefc89698c8288339346c9a7fed255a90759859ba175b93e37d6ea7e", clauses: "Named fixture cases", phase: "output", grade: "R", cases: "FR-INT-04", needsSample: false, run: (context) => evidenceCheck("FR-INT-04", context) },
+  { id: "FR-IF-02", fingerprint: "27890c864560f6bf6b0bed2aab4b71ed48e99bcaabeed604257655d9deb24c93", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-IF-02", needsSample: false, run: (context) => evidenceCheck("FR-IF-02", context) },
+  { id: "FR-PLY-03", fingerprint: "1d522a7218358acca86dab407aada9c756544654ed279d948158c860bc1b9e64", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-PLY-03", needsSample: false, run: (context) => evidenceCheck("FR-PLY-03", context) },
   { id: "INT-003", fingerprint: "e2c8685245c0d983257e46052fd61492deb69c4ce3be8842d912775f080775c7", clauses: "Raw requirement IDs and gap table rows", phase: "source", run: intentIds },
   { id: "INT-006", fingerprint: "630302c0e7808dcd1ad12cb0d7b0e1f17d670035e13bef96560c8f241017da63", clauses: "Local companion command and state", phase: "source", run: companion },
   { id: "FR-REP-06", fingerprint: "1c537daeac209982e2b66232de751e6c7adbd9b03850f394e8bd67e34e2ba764", clauses: "Source quotes and reasons", phase: "output", run: quotes },
@@ -113,8 +137,10 @@ export async function runRegisteredCheck(context: Context, record: IntentRecord,
   const check = intentChecks.find(c => c.id === record.id && c.phase === phase);
   if (!check) return undefined;
   if (fingerprint(record.text) !== check.fingerprint) return unknown("The statement text changed after this check was written.");
-  if (phase === "output" && context.sampleAvailable === false) return unknown("A verification sample from two earlier run folders is required.");
-  return check.run(context, record);
+  if ((check.needsSample ?? (check.phase === "output")) && context.sampleAvailable === false) return unknown("A verification sample from two earlier run folders is required.");
+  if (check.grade && resolve(context.repo) !== resolve(dirname(fileURLToPath(import.meta.url)), "../..")) return unknown("The fixture check requires the running tool package root.");
+  try { return await check.run(context, record); }
+  catch (error) { return unknown("The check could not run: " + String(error)); }
 }
 
 export function checkBugLabels(existing: Array<{ ruleId: string; properties: Record<string, unknown> }>): CheckResult {
