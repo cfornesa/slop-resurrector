@@ -5,6 +5,10 @@ export type IntentClass = "STATIC" | "TEST" | "METRIC" | "UNCHECKABLE";
 export type IntentVerdict = "PASS" | "FAIL" | "INDETERMINATE";
 export type IntentRecord = { id: string; sourceFile: string; sourceLine: number; text: string; class: IntentClass; verdict: IntentVerdict; evidence: string };
 
+export type ExcludedLine = { file: string; line: number; reason: string };
+export type MarkerNote = ExcludedLine & { kind: "ignored" | "open" };
+export type IntentParsing = { excludedLines: ExcludedLine[]; markerNotes: MarkerNote[]; errors: string[] };
+
 const REQUIREMENT_ID = /\b(?:FR-[A-Z]{2,5}-\d{2}|(?:NFR|ACC|KILL)-\d{2})\b/;
 
 function statementLines(markdown: string): Array<{ text: string; line: number }> {
@@ -29,21 +33,53 @@ function classify(text: string): IntentClass {
   return "UNCHECKABLE";
 }
 
-export async function parseIntentFiles(repo: string, names: string[]): Promise<IntentRecord[]> {
+export async function parseIntentFiles(repo: string, names: string[], parsing: IntentParsing = {
+  excludedLines: [], markerNotes: [], errors: []
+}): Promise<IntentRecord[]> {
   const records: IntentRecord[] = [];
   const seen = new Set<string>();
   let nextId = 1;
   for (const input of names) {
     const path = isAbsolute(input) ? input : resolve(repo, input);
-    const source = await readFile(path, "utf8");
+    const sourceFile = relative(resolve(repo), path) || path;
+    let source: string;
+    try {
+      source = await readFile(path, "utf8");
+    } catch (error) {
+      parsing.errors.push(`Cannot read ${sourceFile}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    const rawLines = source.split(/\r?\n/);
+    const excluded = new Set<number>();
+    let opening: { index: number; reason: string } | undefined;
+    for (const [index, raw] of rawLines.entries()) {
+      const start = raw.trim().match(/^<!-- intent-excluded: (.+?) -->$/);
+      if (start && !opening) opening = { index, reason: start[1]! };
+      else if (raw.trim() === "<!-- intent-included -->" && opening) {
+        for (let i = opening.index + 1; i < index; i++) {
+          const bullet = rawLines[i]!.trim().match(/^[-*+]\s+(.*)$/);
+          const text = bullet?.[1]?.replace(/\*\*/g, "");
+          const id = text?.match(REQUIREMENT_ID);
+          if (id?.index === 0) {
+            parsing.markerNotes.push({ file: sourceFile, line: i + 1, reason: opening.reason, kind: "ignored" });
+          } else {
+            excluded.add(i + 1);
+            parsing.excludedLines.push({ file: sourceFile, line: i + 1, reason: opening.reason });
+          }
+        }
+        opening = undefined;
+      }
+    }
+    if (opening) parsing.markerNotes.push({ file: sourceFile, line: opening.index + 1, reason: opening.reason, kind: "open" });
+    // Assign IDs from the original statements before removing any statement.
     for (const statement of statementLines(source)) {
       const { text } = statement;
       const foundId = text.match(REQUIREMENT_ID)?.[0];
       const id = foundId ?? `INT-${String(nextId++).padStart(3, "0")}`;
       if (seen.has(id)) continue;
       seen.add(id);
+      if (excluded.has(statement.line)) continue;
       const statementText = foundId ? text.replace(new RegExp(`^${foundId}\\s*:?\\s*`), "").trim() : text;
-      const sourceFile = relative(resolve(repo), path) || path;
       records.push({ id, sourceFile, sourceLine: statement.line, text: statementText || text, class: classify(text), verdict: "INDETERMINATE", evidence: "Intent checks have not run." });
     }
   }

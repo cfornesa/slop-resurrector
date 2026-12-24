@@ -43,6 +43,17 @@ Owner ruling, Nov 25, 2026: schema 1.3 adds function `metrics` and import `callL
 ### findings.sarif
 SARIF 2.1.0. One result per finding. `ruleId` carries the class and check, for example `BUG-NULL-USE`. `level` is `warning` for POTENTIAL BUG and QUALITY, `error` for an intent FAIL, `note` for INDETERMINATE. Every result carries `locations` with file and line, and a `properties.evidence` string that states the graph facts used.
 
+### Intent exclusion parsing
+
+An opening line has the form `<!-- intent-excluded: <reason> -->`.
+A closing line has the form `<!-- intent-included -->`.
+The parser applies these rules to every named intent file:
+
+1. The run record and report list each excluded line with its file, line number, and reason. The report summary shows the count.
+2. A bullet that starts with a requirement ID stays in the set. The report states that the marker was ignored for it.
+3. A block without a closing marker excludes no lines. The run record and report state that the block is open.
+4. The parser gives INT numbers before it removes statements. The remaining statements keep their numbers.
+
 ### intent.json
 Array of statement records:
 - `id`, `sourceFile`, `text`

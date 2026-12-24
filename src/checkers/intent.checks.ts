@@ -190,3 +190,72 @@ test("C4 companion version change gives no points", () => {
   assert.equal(compute([first, { type: "judged", seq: 2, decidedAt: "", runSeq: 1, matchKey: "x",
     ordinal: 1, call: "confirm", reason: "", actTool: null }, second]).points, 1);
 });
+
+import { runAudit } from "../cli.js";
+import { main as play } from "../play/cli.js";
+import { type IntentParsing } from "../intent/registry.js";
+
+const parsing = (): IntentParsing => ({ excludedLines: [], markerNotes: [], errors: [] });
+
+test("C3 E3 marked lines appear in the run and report", async () => temporary(async root => {
+  const repo = join(root, "repo");
+  const out = join(root, "out");
+  await mkdir(repo);
+  await write(repo, "intent.md", "Before.\n<!-- intent-excluded: history -->\nOld line.\nAnother line.\n<!-- intent-included -->\nAfter.\n");
+  execFileSync("git", ["init", "-q", repo]);
+  const status = () => execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" });
+  const before = status();
+  await runAudit({ repo, intent: ["intent.md"], out });
+  const run = JSON.parse(await readFile(join(out, "run.json"), "utf8"));
+  const report = await readFile(join(out, "report.html"), "utf8");
+  assert.deepEqual(run.excludedLines, [
+    { file: "intent.md", line: 3, reason: "history" },
+    { file: "intent.md", line: 4, reason: "history" }
+  ]);
+  assert.match(report, /2 lines excluded/);
+  assert.match(report, /intent.md:3 — history/);
+  assert.match(report, /intent.md:4 — history/);
+  const statements = JSON.parse(await readFile(join(out, "intent.json"), "utf8")).statements;
+  assert.deepEqual(statements.map((r: IntentRecord) => r.text), ["Before.", "After."]);
+  assert.equal(status(), before);
+}));
+
+test("C3 E4 a marked requirement bullet stays counted", async () => temporary(async root => {
+  await write(root, "intent.md", "<!-- intent-excluded: history -->\n- **FR-INT-01** shall work.\n<!-- intent-included -->");
+  const meta = parsing();
+  const records = await parseIntentFiles(root, ["intent.md"], meta);
+  assert.equal(records[0]?.id, "FR-INT-01");
+  assert.deepEqual(meta.excludedLines, []);
+  assert.deepEqual(meta.markerNotes, [{ file: "intent.md", line: 2, reason: "history", kind: "ignored" }]);
+  const out = join(root, "out");
+  await runAudit({ repo: root, intent: ["intent.md"], out });
+  assert.match(await readFile(join(out, "report.html"), "utf8"), /marker was ignored for this requirement bullet/);
+}));
+
+test("C3 E5 an open block excludes nothing", async () => temporary(async root => {
+  await write(root, "intent.md", "<!-- intent-excluded: history -->\nKeep this line.");
+  const meta = parsing();
+  assert.equal((await parseIntentFiles(root, ["intent.md"], meta)).length, 1);
+  assert.deepEqual(meta.excludedLines, []);
+  assert.deepEqual(meta.markerNotes, [{ file: "intent.md", line: 1, reason: "history", kind: "open" }]);
+  const out = join(root, "out");
+  await runAudit({ repo: root, intent: ["intent.md"], out });
+  assert.equal(JSON.parse(await readFile(join(out, "run.json"), "utf8")).markerNotes[0].kind, "open");
+  assert.match(await readFile(join(out, "report.html"), "utf8"), /no closing marker/);
+}));
+
+test("C3 E6 IDs are assigned before removal", async () => temporary(async root => {
+  await write(root, "plain.md", "First.\nOld.\nThird.\nFourth.");
+  await write(root, "marked.md", "First.\n<!-- intent-excluded: history -->\nOld.\n<!-- intent-included -->\nThird.\nFourth.");
+  const plain = await parseIntentFiles(root, ["plain.md"]);
+  const marked = await parseIntentFiles(root, ["marked.md"]);
+  assert.deepEqual(marked.map(r => r.id), [plain[0]!.id, plain[2]!.id, plain[3]!.id]);
+}));
+
+test("C3 E8 a failed intent read is recorded", async () => temporary(async root => {
+  const out = join(root, "out");
+  await runAudit({ repo: root, intent: ["missing.md"], out });
+  const run = JSON.parse(await readFile(join(out, "run.json"), "utf8"));
+  assert.equal(run.collectors.find((c: { name: string }) => c.name === "intent").status, "failed");
+  assert.match(await readFile(join(out, "report.html"), "utf8"), /Cannot read missing.md/);
+}));
