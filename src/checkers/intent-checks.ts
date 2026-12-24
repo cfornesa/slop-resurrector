@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { absenceCheck } from "./absence-checks.js";
 import { evidenceCheck } from "./evidence-checks.js";
 import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
 
 export type CheckResult = { verdict: IntentVerdict; evidence: string };
 export type Context = { repo: string; output: string; sampleAvailable?: boolean; records: IntentRecord[]; findings: Array<{ properties: Record<string, unknown>; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
-export type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; needsSample?: boolean; grade?: "D" | "R"; cases?: string; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
+export type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; needsSample?: boolean; grade?: "D" | "R" | "S"; cases?: string; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
 const result = (valid: boolean, evidence: string): CheckResult => ({ verdict: valid ? "PASS" : "FAIL", evidence });
 const unknown = (evidence: string): CheckResult => ({ verdict: "INDETERMINATE", evidence });
 export const fingerprint = (text: string): string => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex");
@@ -103,6 +104,13 @@ async function verification(context: Context): Promise<CheckResult> {
 }
 
 export const intentChecks: Check[] = [
+  { id: "FR-PLY-05", fingerprint: "a7b966448040f67f239e57bbbe33391e5e53bbcfa20baf98fb8a8988228825a2", clauses: "Bounded absence", phase: "source", grade: "D", cases: "FR-PLY-05", run: (context) => absenceCheck("FR-PLY-05", context) },
+  { id: "FR-PLY-07", fingerprint: "a2dddf5a155642d0bbb081ea1b4a7a684c979b7ee8c2a21f46d40a8ecc3cd9cd", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-PLY-07", run: (context) => absenceCheck("FR-PLY-07", context) },
+  { id: "FR-META-03", fingerprint: "53f7cc4e8416fa7fc94df43113400a18c70620e7da08f4071650f80d5a123d02", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-META-03", run: (context) => absenceCheck("FR-META-03", context) },
+  { id: "FR-PLY-02", fingerprint: "c5569d87f4b904d0016b846ff3a4b0937365af84437ac999d39d35718d15afb8", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-PLY-02", run: (context) => absenceCheck("FR-PLY-02", context) },
+  { id: "FR-INT-01", fingerprint: "3b5577a6340a2d2b5a0f35612c544c575d26ef865578d88e745959ed8da7b62d", clauses: "Bounded absence", phase: "source", grade: "D", cases: "FR-INT-01", run: (context) => absenceCheck("FR-INT-01", context) },
+  { id: "FR-PLY-01", fingerprint: "78b918fbb2015c6a28ea459c70528750d8d4507e6ee1ab9b75719d88e0d307bd", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-PLY-01", run: (context) => absenceCheck("FR-PLY-01", context) },
+  { id: "NFR-02", fingerprint: "bdb1b714b452b0889db7633035637fafbc2b374ac435d558f2b2411b3c11db88", clauses: "Bounded absence", phase: "source", grade: "S", cases: "NFR-02", run: (context) => absenceCheck("NFR-02", context) },
   { id: "FR-EXT-01", fingerprint: "ceb7066b3f0c0370719adf942571efec99c44491c455f3d52a7c53b86a601c50", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-EXT-01", needsSample: false, run: (context) => evidenceCheck("FR-EXT-01", context) },
   { id: "FR-EXT-02", fingerprint: "0db4ce2f625cf546db1211a2712d0685ca4f1cbf4911135bed6bcfae32246938", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-EXT-02", needsSample: false, run: (context) => evidenceCheck("FR-EXT-02", context) },
   { id: "FR-QUAL-02", fingerprint: "0b92086f0d448faad95a01d204ec41e24f80e8a558ec5bcfecfbbc740641b947", clauses: "Named fixture cases", phase: "source", grade: "D", cases: "FR-QUAL-02", needsSample: false, run: (context) => evidenceCheck("FR-QUAL-02", context) },
