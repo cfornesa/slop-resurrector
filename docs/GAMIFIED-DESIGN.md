@@ -266,6 +266,8 @@ State lives in `~/.slopres/play/<repo name>-<first 12 hex of SHA-256 of the abso
 | Run record (event `run-imported`) | `seq`, `importedAt`, `repoPath`, `toolVersion`, `runDate`, `runFolder`, `intentFiles[]`, `collectors[]` (`name`, `status`), `dependencyState`, `filesRead[]`, `failedFiles[]`, `unresolvedCounts` (`imports`, `calls`), `intentVerdicts[]` (`key`, `verdict`), `items[]` |
 | Finding item (inside a run) | `matchKey`, `ordinal`, `ruleId`, `class`, `verdict`, `likelihood`, `file`, `scope`, `message`, `quote`, `evidence`, `anchors[]`, `runFindingId`, `suggestion`, `effect` |
 | Triage decision (event `judged`) | `seq`, `decidedAt`, `matchKey`, `ordinal`, `runSeq`, `call` (confirm, dispute, defer, note), `reason`, `actTool` |
+| Mode set (event `mode-set`) | `seq`, `decidedAt`, `mode` |
+| Session started (event `session-started`) | `seq`, `decidedAt`, `mode` |
 | Points ledger entry (computed) | `eventSeq`, `matchKey`, `kind` (judgment, resolved, concept), `points`, `ruleRef` (R1 to R13), `weightsVersion` |
 | Health point (computed) | `fromRunSeq`, `toRunSeq`, `resolved`, `new`, `comparable`, `reason` |
 
@@ -322,7 +324,7 @@ Could a later version judge how well a user works with their own agentic coding 
 - A. A CLI companion, `slopres-play`, that reads a run folder.
 - B. A local web dashboard that reads the same run folder.
 
-**Recommendation.** A, the CLI companion. Commands: `import <runFolder>`, `next`, `show <n>`, `judge <n> confirm|dispute|defer|note --reason <text>`, `prompt <n> --tool <name>`, `status`. Each screen holds one item and one question. `status --md` writes a plain markdown summary.
+**Recommendation.** A, the CLI companion. Commands: `import <runFolder>`, `next`, `show <n>`, `judge <n> confirm|dispute|defer|note --reason <text>`, `prompt <n> --tool <name>`, `status`, `mode <easy|medium|hard>` sets the mode (section 3, rule M1). Each screen holds one item and one question. `status --md` writes a plain markdown summary.
 
 **Why not B.** A web page cannot save a decision without a local server or a manual file export. A server adds a port, a process and more code to secure, and it needs an owner reading of the no network rule. It also delays the proof of the loop, which is the unknown part.
 
@@ -330,7 +332,7 @@ Could a later version judge how well a user works with their own agentic coding 
 
 **Ruling.** The owner accepted choice A, the CLI companion, on Dec 24, 2026.
 
-**Ramifications.** The terminal is not friendly for profile 1, so the first slice serves profiles 2 and 3 best. `report.html` stays the reading surface and does not change. The logic lives apart from the screen code, so B can reuse it. An MCP tool set can be added later; it is not in this design.
+**Ramifications.** The first slice serves profile 1 (the No-Code Beginner) first, within the limits of the terminal surface. `report.html` stays the reading surface and does not change. The logic lives apart from the screen code, so B can reuse it. An MCP tool set can be added later; it is not in this design.
 
 ## 6. Honesty rules
 
@@ -380,7 +382,7 @@ This design is not:
 - a runner of any agent tool (Decision D5);
 - a game with planted faults, scenes, characters or quizzes.
 
-The SRS does not describe a companion that keeps state. It must be added before a build. The owner accepted the draft text in the appendix on Dec 24, 2026. It is not applied.
+The owner accepted the text in the appendix on Dec 24, 2026. The design merge applied it to `SRS.md` on Dec 24, 2026.
 
 ## 8. First build slice
 
@@ -445,9 +447,9 @@ Kill lines. Any one stops the slice and returns it to design.
 - A fix in this repo changes the engine's own code and can add new findings. They are listed as new.
 - Large repos get partial coverage (G10). The layer must say so before any score.
 
-## Appendix: SRS amendment, DRAFT, not applied
+## Appendix: SRS amendment, applied Dec 24, 2026
 
-The owner accepted this text on Dec 24, 2026. `SRS.md` is not edited. Applying it is separate work.
+The owner accepted this text on Dec 24, 2026. The design merge applied it to `SRS.md` on Dec 24, 2026. This text is the source of FR-PLY-01 to FR-PLY-07.
 
 > **Section 2, add to scope:** one local companion command that reads run folders and keeps user decisions on the user's machine.
 >
