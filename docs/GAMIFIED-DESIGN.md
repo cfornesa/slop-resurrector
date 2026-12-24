@@ -16,11 +16,13 @@ Owner direction, in substance: stay true to the first intent of the tool. Work w
 
 The layer turns one long report into a short list of work, one judgment at a time, and proves each change with a new run.
 
-**A person with no coding knowledge.** On the first run you see a short list of work, not a long report. Each item says what the tool saw, why it matters, and what you can do next, in plain words. You can copy a text file and give it to your AI builder. Some code lines have no plain English form yet. The tool shows the code line and says so. The tool does not promise that you can judge every item. "Not sure" is a correct answer.
+The layer serves the No-Code Beginner first (owner ruling E1, Dec 24, 2026). The other two profiles still get value.
 
-**A person who directs AI builders but cannot yet judge production code.** On the first run you see which findings the tool gets right most of the time and which it does not. You decide with the evidence in front of you. You send a repair prompt to your agent. Then you run the tool again and see if the problem pattern is gone. You learn what to ask for next time.
+**No-Code Beginner (served first).** This is a person with no coding knowledge. On the first run you see a short list of work, not a long report. Each item says what the tool saw, why it matters, and what you can do next, in plain words. You can copy a text file and give it to your AI builder. The tool cannot yet put most code lines into plain English. Most lines read NOT RESOLVED. For now, the standing answer is the source-line-first rule in section 2: the tool shows your code line first and says what it cannot translate. The tool does not promise that you can judge every item. "Not sure" is a correct answer.
 
-**An expert.** On the first run you get a ranked queue with rule IDs, anchors, evidence and known accuracy. You can dispute a wrong call in one step and it stays disputed. You skip the lessons. You use the run delta to check a refactor.
+**AI-Assisted Builder.** This is a person who directs AI builders but cannot yet judge production code. You get the accuracy record of each class, the evidence for each call, and a repair prompt for your agent. You run the tool again and see if the problem pattern is gone. You learn what to ask for next time.
+
+**Experienced Reviewer.** This is a person who can judge code. You get a ranked queue with rule IDs, anchors, evidence and known accuracy. You can dispute a wrong call in one step and it stays disputed. You skip the lessons. You use the run delta to check a refactor.
 
 ## 2. The core loop
 
@@ -57,6 +59,18 @@ The layer turns one long report into a short list of work, one judgment at a tim
 
 The order is fixed and uses no judgment from a model.
 
+**Impact first (owner ruling E4).** The campaign leads with a small set: about one fifth of the decided findings. It is the set whose fix changes the metrics of section 3 the most. Lessons and action items come from this set first.
+
+- A decided finding here is an open item that a metric counts: a decided SPAGHETTI CODE item, a POTENTIAL item, an INTENT FAIL item, or a QUALITY item that the user confirmed. Disputed items, hotspots and INDETERMINATE items are never in the set.
+- The size of the set is one fifth of these items, rounded up.
+- First come the INTENT FAIL items. One fix moves intent alignment by 1 divided by (PASS + FAIL).
+- Then come work units. A work unit is all the other decided findings in one anchor file with the same `scope` (section 4). The impact of a unit is the sum of the class values of its items: SPAGHETTI CODE 1.0, POTENTIAL 0.9, confirmed QUALITY 0.2. These values are the share of correct items in S8 (section 6).
+- The layer adds whole units, highest impact first, until the set reaches its size. So the set can be a little larger than one fifth. Equal units follow the group order below, then path order, then line order. If the INTENT FAIL items alone exceed the size, the set holds the first of them by file and line order.
+- The rest of the campaign follows the groups below. The leading set changes the order only. An item stays in its group, so R10 does not change.
+- The impact value is an estimate. One fix can remove fewer items than its unit holds.
+
+**The layer says:** "This is the part of the topic with the most effect on your code. It is not the whole topic."
+
 1. **Untangle:** decided SPAGHETTI CODE items. Cycles first, then shared state, duplicate share, long or deep functions, parameter count.
 2. **Check for breakage:** POTENTIAL BUG items with verdict POTENTIAL, then INTENT GAP items with verdict FAIL.
 3. **Verify first:** QUALITY dead code and unused variable items, and duplicate pairs when `jscpd` ran. The record says many of these are wrong.
@@ -80,6 +94,41 @@ The engine's call stands first. The user does not review code line by line and d
 One card for each rule. The card has: what the tool saw, the anchor, the quoted line, the pseudocode of the function around it, why the pattern matters, and one question the user can ask their agent next time. The layer owns the card text (gap G4).
 
 The quoted source line comes first. The pseudocode comes second, because most lines are NOT RESOLVED today (gap G3). The card states the count: "The tool can put 3 of 40 lines into plain English."
+
+**Outside resources (owner ruling E5).** Each card has a resource field. It holds a small set of links to real outside learning material for the card's concept and the user's mode. The links are data that ships with the tool. The tool never opens or fetches a link (FR-PLY-07). It prints the link. The user opens it in their own browser. A resource never changes a finding, a verdict, a point or a metric.
+
+The table has one row for each link, with these columns: concept, mode, title, provider, URL, what it teaches, status. Status is VERIFIED only when a person or an agent opened the URL and it showed the named material. All other rows are UNVERIFIED, and the card says so. The seed below covers the concepts that have rules in an audit of this repo at `96bdb25`. All rows were opened on Dec 24, 2026. An outside page can change after that date.
+
+| Concept | Mode | Title | Provider | URL | What it teaches | Status |
+|---|---|---|---|---|---|---|
+| Coupling and cycles | easy | Circular dependency | Wikipedia | https://en.wikipedia.org/wiki/Circular_dependency | What it means when modules depend on each other. | VERIFIED |
+| Coupling and cycles | medium | JavaScript modules | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules | How one file exports code and another imports it. | VERIFIED |
+| Coupling and cycles | hard | Dependency inversion principle | Wikipedia | https://en.wikipedia.org/wiki/Dependency_inversion_principle | How to turn a dependency around so modules are less tied. | VERIFIED |
+| Shared mutable state | easy | Global variable | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Global_variable | What a variable is that all code can see. | VERIFIED |
+| Shared mutable state | medium | Variable scope, closure | javascript.info | https://javascript.info/closure | Where a variable is visible and how to keep it local. | VERIFIED |
+| Shared mutable state | hard | Reading 8: Mutability & Immutability | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/08-immutability/ | The risks when more than one part can change the same value. | VERIFIED |
+| Small functions | easy | Long Method | Refactoring.Guru | https://refactoring.guru/smells/long-method | Why a long function is hard to work with. | VERIFIED |
+| Small functions | medium | Extract Method | Refactoring.Guru | https://refactoring.guru/extract-method | How to move a part of a function into its own function. | VERIFIED |
+| Small functions | hard | Replace Nested Conditional with Guard Clauses | Refactoring.Guru | https://refactoring.guru/replace-nested-conditional-with-guard-clauses | How to make deep conditions flat. | VERIFIED |
+| One source of truth | easy | Duplicate Code | Refactoring.Guru | https://refactoring.guru/smells/duplicate-code | Why two copies of the same code cause work. | VERIFIED |
+| One source of truth | medium | Reading 4: Code Review | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/04-code-review/ | The "Don't repeat yourself" rule, with other review rules. | VERIFIED |
+| One source of truth | hard | Beck Design Rules | Martin Fowler | https://martinfowler.com/bliki/BeckDesignRules.html | How "no duplication" fits with clear design. | VERIFIED |
+| Clear function inputs | easy | Long Parameter List | Refactoring.Guru | https://refactoring.guru/smells/long-parameter-list | Why a function with many inputs is hard to use. | VERIFIED |
+| Clear function inputs | medium | Introduce Parameter Object | Refactoring.Guru | https://refactoring.guru/introduce-parameter-object | How to group inputs that belong together. | VERIFIED |
+| Clear function inputs | hard | More on Functions | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/functions.html | How types describe the ways to call a function. | VERIFIED |
+| Failure handling | easy | Error handling, "try...catch" | javascript.info | https://javascript.info/try-catch | How code catches a failure. | VERIFIED |
+| Failure handling | medium | Control flow and error handling | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling | How to throw and catch errors in JavaScript. | VERIFIED |
+| Failure handling | hard | Errors | Node.js documentation | https://nodejs.org/api/errors.html | The error types in Node.js and how errors move to the caller. | VERIFIED |
+| Empty values | easy | Null | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Null | What an empty value is. | VERIFIED |
+| Empty values | medium | Optional chaining '?.' | javascript.info | https://javascript.info/optional-chaining | How to read a property when the object can be empty. | VERIFIED |
+| Empty values | hard | Narrowing | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/narrowing.html | How checks in code tell the type system that a value is present. | VERIFIED |
+| Unused code | easy | Dead Code | Refactoring.Guru | https://refactoring.guru/smells/dead-code | What unused code is and why to remove it. | VERIFIED |
+| Unused code | medium | no-unused-vars | ESLint documentation | https://eslint.org/docs/latest/rules/no-unused-vars | What a linter counts as an unused variable. | VERIFIED |
+| Unused code | medium | Validation and ESLint | Full Stack Open (University of Helsinki, MOOC) | https://fullstackopen.com/en/part3/validation_and_es_lint/ | How to set up a linter in a Node.js project. | VERIFIED |
+| Unused code | hard | Knip | Knip documentation | https://knip.dev/ | How an outside tool finds unused files, exports and packages. | VERIFIED |
+| Code matches intent | easy | Automated testing with Mocha | javascript.info | https://javascript.info/testing-mocha | How to write down what code must do and check it. | VERIFIED |
+| Code matches intent | medium | Reading 6: Specifications | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/06-specifications/ | How to state what a function promises. | VERIFIED |
+| Code matches intent | hard | 6.005 Software Construction | MIT OpenCourseWare (MOOC) | https://ocw.mit.edu/courses/6-005-software-construction-spring-2016/ | A full course on specifications, tests and code that is safe to change. | VERIFIED |
 
 | Pareto concept | Rules |
 |---|---|
@@ -123,6 +172,51 @@ Then it shows the delta: "Since the last run: 1 resolved, 6 open, 0 new, 2 unkno
 "Resolved" is not "fixed" and not "proven safe". For example, any `try` in a function stops the throw check.
 
 ## 3. Progress rules
+
+The main progress display is two metric families (owner ruling E2). Each metric shows its formula next to the number. The metrics are the reward. Points stay as a small second tally.
+
+The values come from engine fields in the table of section 2. Two filters come from the layer's own records and are not engine fields (gap G11): the user's call (`judged` event) and the Resolved state (section 2, Prove step).
+
+### Metric 1: intent alignment
+
+"How much of what you said the code should do passed a check."
+
+- Source: `statements[].verdict` in `gap-table.json`. Disputed intent items are left out.
+- Formula, as shown: **Intent alignment = statements with PASS ÷ (statements with PASS + statements with FAIL).**
+- Beside the number, as counts that are not part of the formula: "The tool could not decide N of M statements." and "You disputed D items."
+- If PASS + FAIL is 0, the layer shows no number and says why.
+- A PASS means that one named local check passed. It is not proof. Gap G8 applies: a check can use the wrong rule for your file.
+- Example, audit of this repo at `96bdb25` with `SRS.md`: 15 ÷ (15 + 2) = 88 percent. The tool could not decide 74 of 91 statements. So 88 percent describes 17 statements only.
+
+### Metric 2: code quality
+
+"What the tool decided is wrong, and what is gone." It is a set of counts, one line for each class. It is not one score.
+
+| Class line | Which items count | Record shown beside the line |
+|---|---|---|
+| SPAGHETTI CODE | `properties.class` is SPAGHETTI CODE and `properties.verdict` is not INDETERMINATE | 10 of 10 correct in S8 |
+| POTENTIAL BUG | `properties.class` is POTENTIAL BUG and `properties.verdict` is POTENTIAL | 9 of 10 in S8, 5 of 10 in the first proof |
+| QUALITY, confirmed by you | `properties.class` is QUALITY, `properties.verdict` is not INDETERMINATE, `ruleId` is not QUAL-HOTSPOT, and you confirmed the item | 4 of 20 in S8 |
+
+- Formula, as shown: **Open = items of this class in the newest run that you did not dispute.**
+- Formula, as shown: **Resolved = items of this class that an earlier run held, that a comparable later run made Resolved (section 2), that no newer run reports again, and that you did not dispute.**
+- A third count stands beside them: "Unknown: U. The tool cannot tell." Unknown is never added to Resolved.
+- A QUALITY item that you did not confirm is in no count.
+- INTENT GAP items are in Metric 1, not here.
+- Example, the same audit: SPAGHETTI CODE 44 open, POTENTIAL BUG 7 open, 0 resolved because there is one run.
+
+### Modes (owner ruling E3)
+
+The user chooses easy, medium or hard. Each rule is a test.
+
+- M1. The mode is the user's choice. The layer stores it as the event `mode-set` (`seq`, `decidedAt`, `mode`). The newest event applies. With no event the mode is easy.
+- M2. Lesson depth. Easy (surface): the card of section 2. Medium (intermediate): the card, the name of the pattern, and the suggestion text if one exists, with its suggestion wording (section 6). Hard (deep): the medium card, the check's evidence and numbers, the accuracy record of the class, and when the pattern can be acceptable.
+- M3. Session size. A session is 3 items in easy, 5 in medium and 10 in hard. It takes items in campaign order. Each screen still holds one item. The event `session-started` (`seq`, `decidedAt`, `mode`) starts a session. The user can start another at once.
+- M4. Resource set. The card shows the resource rows of its concept for the current mode.
+- M5. A mode never changes a finding, a verdict, a points value or a metric value.
+- M6. The honesty wording of section 6 and the coverage facts show in all modes.
+
+### Points (secondary, quiet tally)
 
 Points come from three events: a judgment, a resolved finding, a cleared concept.
 
@@ -208,6 +302,16 @@ None of these stops the loop. Each has a layer answer that uses fields that exis
 | G8 | Intent checks are tied to this repo's own requirement IDs. S8 item F-0852 applied the wrong check to another repo | Intent items need a user Confirm to earn resolved points; the card warns | Medium: scope the checks to the intent file they belong to |
 | G9 | Coverage for each rule as a field | Resolved conditions 2 to 6 | Medium |
 | G10 | Full parse of large repos. Limits are 128 KiB a file and 100 files a run. AugmentrART: 523 of 622 files not parsed | Show coverage first. Unparsed files are never Resolved | Medium |
+| G11 | No engine field holds the user's call or the Resolved state, and the metrics need both | Compute them from `events.jsonl` with the section 4 match. No new data | None needed |
+| G12 | No field says how much one fix changes the metrics | Impact-first order uses the class values from S8 (section 2). It is an estimate | Medium: a measured effect for each rule |
+
+### Future question, recorded, not built (owner ruling E6)
+
+Could a later version judge how well a user works with their own agentic coding tool and prompts?
+
+- Owner's safety shape: safety and security come first.
+- Current answer of this design: the layer runs no agent and makes no network call (FR-PLY-07, FR-META-03). So any such judging could only read local files that the user chooses to hand to it, with no stored credentials.
+- This note is not a requirement and not a build step.
 
 ## 5. Surface
 
@@ -285,17 +389,22 @@ Subject: this repo (slop-resurrector). It is the owner's own vibe-coded repo, an
 ### Deliverables
 
 - `slopres-play` command in `src/play/`, TypeScript, no new packages.
+- Screens written for the No-Code Beginner first: plain words, the quoted line before the pseudocode, one item on each screen.
 - One weights and concepts table, and lesson cards for the rules the subject's run contains.
+- The resource table of section 2 as a data file, with its VERIFIED or UNVERIFIED mark on each row.
+- A `status` screen that leads with the two metrics and shows each formula next to its number. Points come after.
+- The three modes (M1 to M6).
+- The impact-first campaign order of section 2.
 - Tests with `node --test`.
 - A proof record: the two run folders' facts, the decision, the fix commit and the delta text. Run folders and state stay out of git.
 
 ### Functionalities
 
-`import`, `next`, `show`, `judge`, `prompt`, `status`. Points R1 to R9, R12, R14 to R17. Concept clearing and achievements (R10, R11, R13) come after the slice.
+`import`, `next`, `show`, `judge`, `prompt`, `status`, `mode easy|medium|hard`. `next --new` starts a new session. Points R1 to R9, R12, R14 to R17. Concept clearing and achievements (R10, R11, R13) come after the slice.
 
 ### Data structures and algorithms
 
-The records and the three pass match of section 4. Only `events.jsonl` is stored. Points and health are computed from it on each command.
+The records and the three pass match of section 4, plus the events `mode-set` and `session-started`. Only `events.jsonl` is stored. Metrics, the leading set, points and health are computed from it on each command.
 
 ### Testing
 
@@ -307,6 +416,9 @@ The records and the three pass match of section 4. Only `events.jsonl` is stored
 - A search of `src/play/` finds no network API and no model client.
 - `git status` in the audited repo is the same before and after each command.
 - All commands run in zsh and bash.
+- Change the mode: every finding, verdict, points value and metric value is the same as before.
+- Resource links are data. A test shows that no command opens or fetches a link.
+- On the proof runs, each metric that `status` shows equals a hand calculation from the run files and `events.jsonl`.
 
 ### Criteria and pass test
 
