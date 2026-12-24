@@ -1,6 +1,6 @@
 # Design: C4 bounded absence checks for the intent checker
 
-Status: DRAFT. Rulings are needed (section 8). No code is changed. Pin: `main` at `63df6d37810706b4f89e49f6e556fdeadd6fafee`. Based on [INTENT-DIAGNOSIS.md](INTENT-DIAGNOSIS.md), [INTENT-C1-DESIGN.md](INTENT-C1-DESIGN.md) and [INTENT-C1-PROOF.md](INTENT-C1-PROOF.md).
+Status: RULED. The owner accepted all seven recommendations in section 8 on Dec 24, 2026. No code is changed. Pin: `main` at `63df6d37810706b4f89e49f6e556fdeadd6fafee`. Based on [INTENT-DIAGNOSIS.md](INTENT-DIAGNOSIS.md), [INTENT-C1-DESIGN.md](INTENT-C1-DESIGN.md) and [INTENT-C1-PROOF.md](INTENT-C1-PROOF.md).
 
 ## 1. Result first
 
@@ -245,3 +245,15 @@ A fixture that cannot give a FAIL is not a check. The build does not register it
 | 5 | A conditional clause with no case (the model step) | (a) PASS with the note "never exercised". (b) INDETERMINATE. | (a). The inventory shows that no model step can start in the files read. With (b): plain 47, sample 50. |
 | 6 | Companion code that the audit loads (FR-PLY-01) | (a) Allow `compare`, `compute` and types by name. (b) Treat any load as FAIL. | (a). These calculate over fixture data and read no state. With (b): plain 35 PASS, 13 FAIL. |
 | 7 | The planted link case in FR-PLY-02 | (a) Include it: FAIL. (b) Exclude it and name links under "Not searched": PASS. | (a). The write lands in the audited repo, which the statement forbids. With (b): plain 37 PASS, 11 FAIL; sample 40, 11. |
+
+### Ruling record
+
+> Ruling, Dec 24, 2026: all seven recommendations in section 8 are accepted, as recommended.
+
+1. An absence PASSes only inside a complete bound, with a planted control that the search must find (section 3 rule).
+2. The bound note stands in the evidence text of every absence verdict. A count of bounded PASS verdicts beside the alignment number is a later display change, not this build.
+3. FAIL-only checks for FR-EXT-03 and FR-PSE-03 are a separate later step. They are not in the C4 build.
+4. In NFR-02, "findings" means SARIF results and statement verdicts, not evidence text.
+5. The model clause in NFR-02 PASSes, with the note that it was never exercised.
+6. For FR-PLY-01, the audit may load `compare`, `compute` and types from the companion, by name.
+7. The planted link case counts in FR-PLY-02, so FR-PLY-02 FAILs.
