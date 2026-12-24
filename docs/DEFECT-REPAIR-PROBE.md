@@ -1,6 +1,6 @@
 # Probe: repair of the FR-EXT-03 and FR-PSE-03 defects
 
-Status: PROBE ONLY. No code, test, check or SRS line is changed. This document authorises no repair. It recommends no ruling.
+Status: RULED. The owner accepted all six recommendations on Dec 24, 2026. The ruling record stands in section 8. This document authorises no repair by itself; each repair runs under its own build starter. The repairs stand as GitHub issues #40 and #41.
 
 Pin: `main` at `ade3aa8b2fbeb33ace0ebeab61d04e9b41e0fa03`. Tool version 0.9.0. Probed Dec 24, 2026 with Node 24.15.0 and Python 3.13.3. No GitHub issue covers this probe.
 
@@ -117,7 +117,7 @@ In the terms of FR-EXT-03: when the name is ambiguous, record the call as UNRESO
 - Change: remove the `overloads` path. Always build the `UNRESOLVED` relation with `reasonClass: "AMBIGUOUS"` and the reason that exists now: "The call name has more than one possible target."
 - MODEL: every wrong row in 2.1 gives UNRESOLVED, AMBIGUOUS. Every control is unchanged.
 
-### 2.4 A second guess path, outside this repair
+### 2.4 A second guess path, outside the smallest repair
 
 PROBE. `a.ts` has class `C` with method `run`, then module `function run`, then `export { run, C }`. `b.ts` imports `run` and calls it. The call and the import go to `C.run`, line 2. The correct target is the module function.
 
@@ -335,14 +335,14 @@ Bound of that PASS: the fixture forms only. At the pin plus the modelled repair,
 
 ## Open questions
 
-1. Repair ruling: does the defect 1 repair include the dead code guard? Without it, the tool claims two dead definitions where one runs.
-2. Should a name with no call also give INDETERMINATE for duplicate definitions? The modelled guard does not.
-3. In straight-line code, the last definition is the correct target. Is UNRESOLVED wanted there, or is order reading a later item? FR-EXT-03 says "where a relation cannot be resolved".
-4. Is the export list guess (2.4) part of the defect 1 repair, or a separate item?
-5. Is one anchor line enough for a joined statement, or must the anchor show a line range? FR-PSE-02 says "the code span it renders".
-6. May one NOT RESOLVED line stand for several source lines? FR-PSE-04 says "marked NOT RESOLVED in place".
-7. Is the one-line `if` with a split body (4.2) part of the defect 2 repair?
-8. Does a repair raise the tool version?
+1. Repair ruling: does the defect 1 repair include the dead code guard? Without it, the tool claims two dead definitions where one runs. [Ruled Dec 24, 2026: R1, shape B. See section 8.]
+2. Should a name with no call also give INDETERMINATE for duplicate definitions? The modelled guard does not. [Ruled Dec 24, 2026: R1. The no-call case stays as modelled. See section 8.]
+3. In straight-line code, the last definition is the correct target. Is UNRESOLVED wanted there, or is order reading a later item? FR-EXT-03 says "where a relation cannot be resolved". [Ruled Dec 24, 2026: R3, A. See section 8.]
+4. Is the export list guess (2.4) part of the defect 1 repair, or a separate item? [Ruled Dec 24, 2026: R2, A. See section 8.]
+5. Is one anchor line enough for a joined statement, or must the anchor show a line range? FR-PSE-02 says "the code span it renders". [Ruled Dec 24, 2026: R5, A. See section 8.]
+6. May one NOT RESOLVED line stand for several source lines? FR-PSE-04 says "marked NOT RESOLVED in place". [Ruled Dec 24, 2026: R5, A. See section 8.]
+7. Is the one-line `if` with a split body (4.2) part of the defect 2 repair? [Ruled Dec 24, 2026: R4, A. See section 8.]
+8. Does a repair raise the tool version? [Ruled Dec 24, 2026: R6, A. See section 8.]
 9. PASS-form ruling: must the fixture set cover all relation kinds and parsers, or only those in the FAIL evidence?
 10. PASS-form ruling: does a known failure outside the fixture set block PASS?
 
@@ -352,3 +352,24 @@ Bound of that PASS: the fixture forms only. At the pin plus the modelled repair,
 - Files with syntax errors or CRLF line ends under the defect 2 model.
 - Other repositories. All numbers come from small fixtures and this repository.
 - The effect of either repair on play points and on verification samples of other repositories.
+
+## 8. Ruling record
+
+The owner accepted all six recommendations on Dec 24, 2026.
+
+- R1 (open question 1), Dec 24, 2026: shape B. The defect 1 repair is the smallest repair plus the dead code guard, as modelled in section 3. The collector marks same-name functions. The dead code rule gives INDETERMINATE for a marked function with no recorded use. The report gains its own explanation branch for that finding (section 3.3). Open question 2 is settled with it: the no-call case stays as modelled, so a duplicate name with no call keeps its current treatment.
+- R2 (open question 4), Dec 24, 2026: A. The export list guess (section 2.4) is part of the defect 1 repair, with the probe fixture as its test.
+- R3 (open question 3), Dec 24, 2026: A. An ambiguous name gives UNRESOLVED. This repair has no order reading.
+- R4 (open question 7), Dec 24, 2026: A. The defect 2 repair is the modelled repair only, as probed in section 4.2. The one-line condition with a split body is not part of it. It stays a named leftover.
+- R5 (open questions 5 and 6), Dec 24, 2026: A. The first line anchors a joined statement. One NOT RESOLVED line may stand for several source lines, as modelled.
+- R6 (open question 8), Dec 24, 2026: A. Each repair build raises the tool version. The defect 1 build sets 0.10.0. The defect 2 build, which runs after it, sets 0.11.0.
+
+Open questions 9 and 10 stay open. They belong to the PASS-form ruling, which is separate and later.
+
+Muse filed the repairs as GitHub issues on Dec 24, 2026: #40 for the defect 1 repair and #41 for the defect 2 repair.
+
+Lane order:
+
+1. The ruling record merges.
+2. The defect 1 build runs (#40).
+3. The defect 2 build runs (#41), after #40 merges.
