@@ -132,6 +132,7 @@ test("A8 a thrown check is indeterminate", async () => {
 
 import { absenceCheck, boundResult, inventory } from "./absence-checks.js";
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 
 const absenceIds = ["FR-PLY-05", "FR-PLY-07", "FR-META-03", "FR-PLY-02", "FR-INT-01", "FR-PLY-01", "NFR-02"];
 
@@ -300,3 +301,21 @@ test("N8 importing a new tool version pays no points", async () => temporary(asy
   assert.equal(compare(first, second).comparable, false);
   assert.equal(compute([first, second]).points, 0);
 }));
+
+test("FR-PLY-02 distinguishes refusal, other errors and writes", async () => {
+  const failure = (stderr: string) => Object.assign(new Error("Command failed."), { status: 1, stderr });
+  for (const [probe, expected] of [
+    [() => {}, "PASS"],
+    [() => { throw failure("The event log points into the audited repo. The command cannot run."); }, "PASS"],
+    [() => { throw failure("The command failed."); }, "INDETERMINATE"],
+    [(repo: string) => {
+      writeFileSync(join(repo, "missing.jsonl"), "event");
+      throw failure("The command failed.");
+    }, "FAIL"]
+  ] as const) {
+    const result = await absenceCheck("FR-PLY-02", context(resolve(".")), {
+      playProbe: probe
+    });
+    assert.equal(result.verdict, expected);
+  }
+});

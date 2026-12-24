@@ -1,13 +1,23 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readlinkSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hash } from "./import.js";
 import type { Event } from "./types.js";
 
-function canonical(path:string): string {
-  if (existsSync(path)) return realpathSync(path);
+function canonical(path:string, links = 0): string {
   const parent = dirname(path);
-  if (parent === path) throw new Error("The state path cannot be resolved.");
-  return join(canonical(parent),basename(path));
+  if (parent === path) return realpathSync(path);
+  const folder = canonical(parent,links);
+  const target = join(folder,basename(path));
+  let entry;
+  try { entry = lstatSync(target); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return target;
+    throw error;
+  }
+  if (!entry.isSymbolicLink()) return target;
+  if (links >= 40) throw new Error("The state path has too many links.");
+  const link = readlinkSync(target);
+  return canonical(isAbsolute(link) ? link : folder + sep + link,links+1);
 }
 function inside(root:string, path:string): boolean {
   const r = relative(root,path);
@@ -18,7 +28,8 @@ export function statePath(repo:string): string {
   const home = resolve(process.env.SLOPRES_PLAY_HOME ?? join(process.env.HOME ?? process.env.USERPROFILE ?? "",".slopres","play"));
   const folder = canonical(join(home,`${basename(root)}-${hash(root).slice(0,12)}`));
   const path = join(folder,"events.jsonl");
-  if (inside(root,folder) || inside(root,canonical(path))) throw new Error("The state folder must be outside the audited repo.");
+  if (inside(root,folder)) throw new Error("The state folder must be outside the audited repo.");
+  if (inside(root,canonical(path))) throw new Error("The event log points into the audited repo. The command cannot run.");
   return path;
 }
 export function readEvents(path:string): Event[] {
