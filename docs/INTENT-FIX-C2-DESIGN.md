@@ -121,10 +121,12 @@ Change `toolVersion` from 0.1.0 to 0.2.0 wherever it is written. `compare` in `s
 - B6: Each new check has one fixture that makes it FAIL.
 - B7: A play import of a 0.1.0 run, then a 0.2.0 run, pays no points.
 
-## 8. Rulings needed
+## 8. Owner rulings
 
-1. **Person clauses.** This design lets a statement pass when only its person actions are unchecked (FR-REP-09). The stricter choice leaves FR-REP-09 INDETERMINATE.
-2. **INT-005.** It stays INDETERMINATE here. If "three test subjects" counts as a person action, it can pass.
-3. **Open source.** NFR-03 passes on the licence file. If "open source" must mean published, it stays INDETERMINATE.
+Ruling, Dec 24, 2026. Keep rulings 1 and 2 as drafted.
+
+1. **Person clauses.** A statement may pass when only its person actions are unchecked (FR-REP-09). Show the unchecked state.
+2. **INT-005.** It stays INDETERMINATE.
+3. **Open source.** NFR-03 stays INDETERMINATE until the project is published. A licence file alone does not pass it.
 
 Not in this design: the 107 count in `run.json`, the thin PASS on FR-PSE-04, and the vacuous paths in other existing checks.
