@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readRun } from "./import.js";
 import { campaign } from "./campaign.js";
 import { status } from "./cli.js";
+import { statePath } from "./state.js";
 import { compare, compute, metrics } from "./progress.js";
 import { id, type Event, type Item, type Run } from "./types.js";
 
@@ -206,4 +207,57 @@ test("T11 proof metrics equal hand counts from run files and events",{skip:!proc
       assert.equal(q.resolved,n);
     }
   }
+});
+
+test("T12 a dangling event log link into the repo stops the command",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state");
+    const previous=process.env.SLOPRES_PLAY_HOME;
+    process.env.SLOPRES_PLAY_HOME=home;
+    let path:string;
+    try { path=statePath(repo); } finally {
+      if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME;
+      else process.env.SLOPRES_PLAY_HOME=previous;
+    }
+    mkdirSync(resolve(path,".."),{recursive:true});
+    const target=join(repo,"missing.jsonl");
+    symlinkSync(target,path);
+    const before=gitStatus(repo);
+    assert.throws(() => command(["import",folder],repo,home),/The event log points into the audited repo. The command cannot run./);
+    assert.equal(existsSync(target),false);
+    assert.equal(gitStatus(repo),before);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T13 a linked state folder outside the repo works",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state"), outside=join(root,"outside");
+    const previous=process.env.SLOPRES_PLAY_HOME;
+    process.env.SLOPRES_PLAY_HOME=home;
+    let path:string;
+    try { path=statePath(repo); } finally {
+      if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME;
+      else process.env.SLOPRES_PLAY_HOME=previous;
+    }
+    mkdirSync(home); mkdirSync(outside);
+    symlinkSync(outside,resolve(path,".."),"dir");
+    const before=gitStatus(repo);
+    assert.match(command(["import",folder],repo,home),/Imported run/);
+    assert.match(command(["judge","1","confirm","--reason","reviewed"],repo,home),/saved/);
+    assert.equal(existsSync(join(outside,"events.jsonl")),true);
+    assert.equal(gitStatus(repo),before);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T14 a version change pays no points",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state");
+    const file=join(folder,"run.json"), data=JSON.parse(readFileSync(file,"utf8"));
+    data.toolVersion="0.6.0"; write(file,data);
+    command(["import",folder],repo,home);
+    assert.match(command(["status"],repo,home),/Points: 0/);
+    data.toolVersion="0.7.0"; write(file,data);
+    command(["import",folder],repo,home);
+    const shown=command(["status"],repo,home);
+    assert.match(shown,/Points: 0/);
+    assert.match(shown,/The tool version changed/);
+  } finally {rmSync(root,{recursive:true,force:true});}
 });

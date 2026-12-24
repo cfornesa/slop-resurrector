@@ -108,7 +108,7 @@ const companionEntries = ["src/play/cli.ts"];
 const auditEntries = ["src/cli.ts", "src/mcp.ts"];
 const note = (verdict: CheckResult["verdict"], detail: string, searched: string, outside: string) => boundResult(verdict, detail, searched, outside);
 type Mode = "clean" | "inside" | "outside";
-export type Subject = { mode?: Mode; rows?: Inventory[]; control?: boolean; points?: typeof compute; audit?: (root: string, out: string, names: string[]) => Promise<void> };
+export type Subject = { mode?: Mode; rows?: Inventory[]; control?: boolean; points?: typeof compute; audit?: (root: string, out: string, names: string[]) => Promise<void>; playProbe?: (repo: string, home: string) => void };
 const emptyRow = (file: string): Inventory => ({ file, imports: [], calls: [], hidden: [], writes: [], names: [] });
 
 // The fixture runner starts the built tool only on temporary repositories.
@@ -225,20 +225,33 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
       const v = inventoryVerdict(id, rows);
       if (v !== "PASS") return finish(v, "The source inventory found a prohibited or unresolved construct.");
       if (id === "FR-PLY-02" && !subject.mode && !subject.rows) {
-        let failed = false;
+        const result: { outcome: CheckResult["verdict"] } = { outcome: "INDETERMINATE" };
         await temporary(async dir => {
           const repo = join(dir, "repo"), home = join(dir, "home");
           await mkdir(repo); await mkdir(home);
           const hash = createHash("sha256").update(await realpath(repo)).digest("hex").slice(0, 12);
           const folder = join(home, "repo-" + hash);
           await mkdir(folder);
-          await symlink(join(repo, "missing.jsonl"), join(folder, "events.jsonl"));
-          execFileSync(process.execPath, [join(packageRoot, "dist/play/cli.js"), "mode", "easy"], {
-            env: { ...process.env, SLOPRES_PLAY_HOME: home, SLOPRES_PLAY_REPO: repo }, stdio: "pipe"
-          });
-          failed = (await readFile(join(repo, "missing.jsonl"), "utf8")).length > 0;
+          const target = join(repo, "missing.jsonl");
+          await symlink(target, join(folder, "events.jsonl"));
+          let completed = false, refused = false;
+          try {
+            if (subject.playProbe) subject.playProbe(repo, home);
+            else execFileSync(process.execPath, [join(packageRoot, "dist/play/cli.js"), "mode", "easy"], {
+              env: { ...process.env, SLOPRES_PLAY_HOME: home, SLOPRES_PLAY_REPO: repo }, stdio: "pipe"
+            });
+            completed = true;
+          } catch (error) {
+            const failure = error as { status?: number; signal?: string | null; stderr?: Buffer | string };
+            refused = failure.status === 1 && !failure.signal &&
+              String(failure.stderr ?? "").trim() === "The event log points into the audited repo. The command cannot run.";
+          }
+          try { await lstat(target); result.outcome = "FAIL"; return; }
+          catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+          if (completed || refused) result.outcome = "PASS";
         });
-        if (failed) return finish("FAIL", "The event log as a link to a missing file in the repo caused the companion to write that file in the audited repo.");
+        if (result.outcome === "FAIL") return finish("FAIL", "The event log link caused the companion to create a file in the audited repo.");
+        if (result.outcome !== "PASS") return finish("INDETERMINATE", "The companion failed without the state-path refusal.");
       }
       return finish("PASS", "The source inventory found no prohibited construct. The control found the planted instance." + (subject.mode === "outside" ? " The plant is in " + (id === "FR-META-03" ? "node_modules/example/index.ts" : "src/other.checks.ts") + "." : ""));
     }
