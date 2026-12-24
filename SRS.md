@@ -1,7 +1,9 @@
 # SRS — Interpretability Engine Prototype (codename: Slop Resurrector)
 
+<!-- intent-excluded: document metadata -->
 Version 0.1, 2026-11-24. Status: prototype scope only.
 Authority: decisions D1 to D7 in the exploration report at ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+<!-- intent-included -->
 This document is written in the product's own intent format. Each requirement has one ID and one statement. The prototype must be checkable against this document by its own gap table.
 
 ## 1. Purpose
@@ -75,7 +77,9 @@ Out of scope: any hosted service, any billing, any public release, any name clai
 - FR-IF-04: The CLI runs in the standard macOS and Linux shells, zsh and bash, with no GUI dependency. At the close of each filed issue, the CLI still runs end to end. (Owner addition, Nov 24, 2026; wording clarified and ruled the same day. The owner's first wording named a "user-friendly shell" by the end of each "sprint"; the ruled wording names the shells and uses the issue close, because this project has issues and iterations, not sprints.)
 
 ### Spaghetti code findings
+<!-- intent-excluded: timing and scope note -->
 Timing: post-prototype. This section is not part of the prototype scope in section 2, the acceptance lines in section 5, or the kill line in section 6. It is implemented after the prototype verdict is read.
+<!-- intent-included -->
 - FR-SPG-01: The tool shall report specific instances of logical workflow issues across files, each with its pattern from a stated pattern list (starting with call or import cycles across files), its files and lines, and the graph facts used.
 - FR-SPG-02: The tool shall report specific instances of overly verbose code across files, judged by stated numbers only (function length, branch count, nesting depth, and duplicate share), with the number and the limit shown for each instance.
 - FR-SPG-03: The tool shall report other specific instances of spaghetti-type code across files.
@@ -86,7 +90,9 @@ Timing: post-prototype. This section is not part of the prototype scope in secti
 - FR-SPG-08: All actionable change suggestions must be rooted in the mission of improving the codebase's quality, efficiency and architecture, and each suggestion shall link to a finding ID, its evidence, and one claimed effect (quality, a counted size or step reduction, or a relation change in the graph).
 
 ### Expanded set — future work
+<!-- intent-excluded: timing and scope note -->
 Timing: this set is future work. It was ruled into the requirement set by the owner on Nov 25, 2026, so that later work is read against it. It enters no Spaghetti issue (S1 to S8, issues #24 to #31). Each part is designed and filed as its own batch when its turn comes, and its open design values are settled at that design. No code editor is required for any part of this set; the local report is the reading surface (Decision D2).
+<!-- intent-included -->
 - FR-ARC-01: The tool shall assess the software design of the checked repo from the graph. It shall report structure facts as findings, including fan-in, fan-out, import cycles, and module size, each with its counts as evidence. (Owner ruling, Nov 25, 2026.)
 - FR-ARC-02: Where the graph facts match a standard software pattern, the tool may name the pattern and shall give a recommendation that follows from the named facts. A pattern name shall be stated as a likely reading with its evidence, never as a fact. (Owner ruling, Nov 25, 2026.)
 - FR-MD-01: The tool shall show where a markdown intent file may be stale against the current code, for one named file or for all intent files in the run. For each stale point, the tool shall propose replacement text and shall show the code fact the proposal rests on. (Owner ruling, Nov 25, 2026.)
@@ -114,7 +120,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - NFR-02: Deterministic. The same repo state and the same intent files shall produce the same findings. Any step that uses a model shall be marked in the run record, and its output shall be marked UNVERIFIED.
 - NFR-03: Open core. The engine and adapters are open source under the Apache License 2.0. (Decision D1, licence named Nov 24, 2026.)
 - NFR-04: TypeScript on Node, with web-tree-sitter WASM grammars. No planned rewrite. A Rust component may replace one part only after a measured bottleneck in the tool's own code is shown with numbers. (Decision D6.)
-- NFR-05: Plain English. All user-facing text the tool writes follows ASD-STE100: short sentences, one idea per sentence, simple words, no idioms.
+- NFR-05: Plain English. All user-facing text the tool writes follows ASD-STE100: short sentences, one idea per sentence, simple words, no idioms. No sentence that the tool writes shall have more than 25 words. A sentence ends at a full stop, a question mark or an exclamation mark.
 - NFR-06: No silent fallback. If an engine or indexer fails, the run record shall state the failure and the affected scope. The report shall show reduced coverage, not hide it.
 
 ## 5. Acceptance (Decision D4)
@@ -138,12 +144,17 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - 2026-11-24 — FR-IF-01: the intent file list may be empty. A run with no intent file is valid. Source: owner decision.
 - 2026-11-24 — FR-SPG-01 to FR-SPG-08 added. The implementation notes the owner accepted the same day are folded into the requirement text. Timing is recorded under the section heading. Source: owner additions; notes proposed by Muse and accepted by the owner.
 - 2026-11-25 — The candidate set was removed and replaced by the Expanded set, a requirement section in standard form under section 3, timed as future work under its heading. The eleven lines are FR-ARC-01, FR-ARC-02, FR-MD-01, FR-MD-02, FR-DOC-01, FR-PSE-06, FR-INT-08, FR-REP-11, FR-APL-01, FR-APL-02, and FR-APL-03. The requirement count is now 61. This line supersedes the scope ruling line below and the candidate set line under it: no candidate section remains, and no item of the set is unruled. Source: owner ruling, Nov 25, 2026: the set is integrated into the SRS in full, labelled as future work, in accordance with SRS standards.
+<!-- intent-excluded: revision history -->
 - 2026-11-25 — Scope ruling corrected and recorded: CAND-01 is ruled into scope for implementation, and CAND-07 (apply step) and CAND-08 (diff context document) are added to the candidate set and ruled into scope with it, in the form the owner ruled on Nov 25, 2026. The three form a later batch after the Spaghetti set and enter no S1 to S8 scope. CAND-02 to CAND-06 stay unruled. This line corrects the candidate set line below, which held the whole set as unruled. Source: owner ruling, stated in the main chat on Nov 25, 2026 and confirmed in the side chat the same day after a record check.
 - 2026-11-25 — Candidate set CAND-01 to CAND-06 recorded as UNRULED under its own heading, with the editor note. No requirement text changed. Source: owner ideas of Nov 25, 2026; feasibility notes by Muse, accepted for recording only.
+- 2026-12-24 — Exclusion markers added. Seven lines are excluded from the counted set under rulings R1 and R2. NFR-05 rewritten under ruling R6. Source: docs/INTENT-C3-REWRITE-DESIGN.md.
+<!-- intent-included -->
 - 2026-11-24 — FR-REP-06 added: each finding and each hand check item shows the source text at its anchors. Source: proposed by Muse; accepted by the owner.
 - 2026-11-24 — FR-EXT-04 added: the subject repo dependency state is detected and recorded, and checks that rest on unresolved library code are INDETERMINATE. Timing: the checker repair batch. Source: proposed by Muse; approved by the owner.
 - 2026-11-24 — FR-REP-07 added: a layered explanation on each finding in every class. First proposed as FR-INT-08; revised to cover every class on the owner's direction; FR-INT-08 was withdrawn and was never added. Timing: post-prototype, with the Spaghetti code batch. Source: proposed by Muse; accepted by the owner in revised form.
+<!-- intent-excluded: revision history -->
 - 2026-11-24 — Form change only: the narrative note in section 3 was removed. Its scope fact moved under the Spaghetti code findings heading, and its history moved to this section. No requirement text changed. Source: owner direction, for standard SRS form.
+<!-- intent-included -->
 - 2026-11-24 — FR-REP-07 implemented in a prototype continuation, ahead of its recorded timing, on the owner's direction (commit a5c48caf on codex/prototype-build).
 - 2026-11-24 — FR-REP-08 and FR-REP-09 added: findings are presented as nested lists, not wide tables, and the hand check sample is also written as an agent verification file. Source: proposed by Muse from the owner's direction; accepted by the owner.
 - 2026-11-24 — FR-REP-08 and FR-REP-09 implemented in a prototype continuation (commit b7c60559 on codex/prototype-build).
