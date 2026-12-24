@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
 import { createGraphStore } from "./graph/store.js";
-import { parseIntentFiles } from "./intent/registry.js";
+import { parseIntentFiles, type IntentParsing } from "./intent/registry.js";
 import { createFindings } from "./checkers/findings.js";
 import { evaluateIntent } from "./checkers/intent.js";
 import { renderPseudocode } from "./render/pseudocode.js";
@@ -284,7 +284,8 @@ export async function runAudit(options: Options): Promise<string> {
   const dependencyState = await detectDependencyState(options.repo);
   const filesRead = await listSourceFiles(options.repo);
   const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
-  const intent = await parseIntentFiles(options.repo, options.intent);
+  const intentParsing: IntentParsing = { excludedLines: [], markerNotes: [], errors: [] };
+  const intent = await parseIntentFiles(options.repo, options.intent, intentParsing);
   const runDate = new Date().toISOString().slice(0, 10);
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
@@ -303,12 +304,15 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.4.0",
+    toolVersion: "0.5.0",
     dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
     intentFiles,
+    excludedLines: intentParsing.excludedLines,
+    markerNotes: intentParsing.markerNotes,
     collectors: [
+      { name: "intent", status: intentParsing.errors.length ? "failed" : "ok", errors: intentParsing.errors },
       { name: "tree-sitter", status: extracted.errors.length ? "failed" : "ok", filesParsed: extracted.filesParsed, errors: extracted.errors },
       ...subprocessCollectors
     ],
@@ -332,7 +336,7 @@ export async function runAudit(options: Options): Promise<string> {
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
-  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState };
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, excludedLines: intentParsing.excludedLines, markerNotes: intentParsing.markerNotes, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   let intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);
@@ -406,7 +410,7 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.4.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.5.0" }, graphFindings, graphIntents);
   graph.close();
   return output;
 }
