@@ -1,0 +1,140 @@
+import { id, type Call, type Delta, type Event, type Item, type Mode, type Run, type State } from "./types.js";
+
+export const weights: Record<string, { judgment: number; resolved: number; accuracy: string }> = {
+  "SPAGHETTI CODE": { judgment: 1, resolved: 10, accuracy: "10 of 10" },
+  "POTENTIAL BUG": { judgment: 1, resolved: 6, accuracy: "9 of 10" },
+  "INTENT GAP": { judgment: 1, resolved: 4, accuracy: "2 of 3" },
+  "QUALITY": { judgment: 0, resolved: 2, accuracy: "4 of 20" }
+};
+export const size: Record<Mode,number> = {easy:3, medium:5, hard:10};
+export const uncertain = (i: Item): boolean => i.verdict === "INDETERMINATE" || i.class === "INDETERMINATE";
+export const hotspot = (i: Item): boolean => i.ruleId === "QUAL-HOTSPOT";
+export const eligible = (i: Item, call?: Call): boolean => !uncertain(i) && !hotspot(i) && call !== "dispute" &&
+  (i.class === "SPAGHETTI CODE" || (i.class === "POTENTIAL BUG" && i.verdict === "POTENTIAL") ||
+  (i.class === "INTENT GAP" && i.verdict === "FAIL") || (i.class === "QUALITY" && call === "confirm"));
+const normalized = (s: string): string => s.replace(/\d+/g,"#");
+
+export function compare(a: Run, b: Run): Delta {
+  const differences: string[] = [];
+  if (a.repoPath !== b.repoPath) differences.push("The repository path changed.");
+  if (a.toolVersion !== b.toolVersion) differences.push("The tool version changed.");
+  if (JSON.stringify(a.intentFiles) !== JSON.stringify(b.intentFiles)) differences.push("The intent file list changed.");
+  const collectors = (r: Run) => JSON.stringify([...r.collectors].sort((x,y) => x.name.localeCompare(y.name)));
+  if (collectors(a) !== collectors(b)) differences.push("The collector states changed.");
+  if (JSON.stringify(a.dependencyState) !== JSON.stringify(b.dependencyState)) differences.push("The dependency state changed.");
+  const used = new Set<number>();
+  const states: Delta["states"] = [];
+  const pending: Item[] = [];
+  for (const old of a.items) {
+    const n = b.items.findIndex((x,j) => !used.has(j) && id(x) === id(old));
+    if (n >= 0) { used.add(n); states.push({item:old,state:"Open"}); }
+    else { states.push({item:old,state:"Unknown"}); pending.push(old); }
+  }
+  for (const old of pending) {
+    const entry = states.find(s => s.item === old)!;
+    const same = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope);
+    if (same >= 0) { used.add(same); entry.state = uncertain(b.items[same]!) ? "Unknown" : "Changed"; continue; }
+    const moved = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && normalized(x.message) === normalized(old.message) && x.quote.trim() === old.quote.trim());
+    if (moved >= 0) { used.add(moved); entry.state = uncertain(b.items[moved]!) ? "Unknown" : "Moved"; continue; }
+    if (differences.length) continue;
+    if (old.file && (b.failedFiles.includes(old.file) || (!b.filesRead.includes(old.file) && !b.deletedFiles?.includes(old.file)))) continue;
+    if (b.items.some(x => uncertain(x) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope)) continue;
+    if (old.class === "INTENT GAP" && b.intentVerdicts.find(v => v.key === old.intentKey)?.verdict !== "PASS") continue;
+    if (old.ruleId === "SPG-CYCLE-IMPORT" && b.unresolvedCounts.imports > a.unresolvedCounts.imports) continue;
+    if (old.ruleId === "SPG-CYCLE-CALL" && b.unresolvedCounts.calls > a.unresolvedCounts.calls) continue;
+    if (uncertain(old)) continue;
+    entry.state = "Resolved";
+  }
+  const unknown = states.some(s => s.state === "Unknown" && !uncertain(s.item));
+  const reason = differences.join(" ") || (unknown ? "The tool cannot tell for one or more earlier items." : "");
+  return {comparable: !reason, reason, states, added:b.items.filter((_,j) => !used.has(j))};
+}
+
+type Track = { item: Item; call?: Call; paid: boolean; confirmedAt?: number; resolved: boolean; rewarded: boolean };
+export type Progress = {
+  run?: Run; mode: Mode; session?: { mode: Mode; seq: number }; calls: Map<string,Call>;
+  points: number; ledger: Array<{eventSeq:number; matchKey:string; kind:string; points:number; ruleRef:string; weightsVersion:string}>;
+  health: Array<{fromRunSeq:number; toRunSeq:number; resolved:number; new:number; comparable:boolean; reason:string}>;
+  delta?: Delta; resolved: Item[]; unknown: Item[]; history: Run[];
+};
+
+export function compute(events: Event[]): Progress {
+  const out: Progress = {mode:"easy", calls:new Map(), points:0, ledger:[], health:[], resolved:[], unknown:[], history:[]};
+  let current = new Map<string,Track>();
+  const past = new Map<string,Track>();
+  const award = (seq:number, item:Item, kind:string, points:number, ruleRef:string) => {
+    if (!points) return;
+    out.points += points;
+    out.ledger.push({eventSeq:seq, matchKey:id(item), kind, points, ruleRef, weightsVersion:"1"});
+  };
+  for (const e of events) {
+    if (e.type === "mode-set") { out.mode = e.mode; continue; }
+    if (e.type === "session-started") { out.session = {mode:e.mode,seq:e.seq}; continue; }
+    if (e.type === "judged") {
+      const t = current.get(e.matchKey + ":" + e.ordinal);
+      if (!t || !out.run || e.runSeq !== out.run.seq) continue;
+      const i = t.item;
+      if (uncertain(i) || hotspot(i)) continue;
+      if ((e.call === "confirm" || e.call === "dispute") && !t.paid && eligible(i, "confirm") && i.class !== "QUALITY") {
+        award(e.seq,i,"judgment",weights[i.class]?.judgment ?? 0,"R1"); t.paid = true;
+      }
+      t.call = e.call;
+      if (e.call === "confirm" && t.confirmedAt === undefined) t.confirmedAt = e.seq;
+      if (e.call === "dispute") t.confirmedAt = undefined;
+      continue;
+    }
+    if (e.type !== "run-imported") continue;
+    const next = new Map<string,Track>();
+    if (out.run) {
+      const delta = compare(out.run,e); out.delta = delta;
+      const relevant = (i:Item) => !uncertain(i) && !hotspot(i) && (i.class === "SPAGHETTI CODE" || i.class === "POTENTIAL BUG");
+      out.health.push({fromRunSeq:out.run.seq,toRunSeq:e.seq,comparable:delta.comparable,reason:delta.reason,
+        resolved:delta.states.filter(s => s.state === "Resolved" && relevant(s.item) && current.get(id(s.item))?.call !== "dispute").length,
+        new:delta.added.filter(relevant).length});
+      out.unknown = [];
+      for (const s of delta.states) {
+        const t = current.get(id(s.item));
+        if (!t) continue;
+        if (s.state === "Resolved" && t.call !== "dispute") {
+          t.resolved = true;
+          if (t.confirmedAt !== undefined && t.confirmedAt < e.seq && !t.rewarded && eligible(t.item,t.call)) {
+            award(e.seq,t.item,"resolved",weights[t.item.class]?.resolved ?? 0,"R6"); t.rewarded = true;
+          }
+        }
+        if (s.state === "Unknown" && !uncertain(s.item)) out.unknown.push(s.item);
+      }
+      // Exact matches alone carry judgments to the new run.
+      for (const i of e.items) {
+        const exact = delta.states.find(s => id(s.item) === id(i) && s.state === "Open");
+        const t = exact ? current.get(id(i)) : undefined;
+        const existing = t ?? past.get(id(i));
+        const track: Track = existing ? {...existing,item:i,resolved:false,...(!t ? {call:undefined,confirmedAt:undefined} : {})} :
+          {item:i,paid:false,resolved:false,rewarded:false};
+        next.set(id(i),track); past.set(id(i),track);
+      }
+    } else for (const i of e.items) {
+      const t: Track = {item:i,paid:false,resolved:false,rewarded:false};
+      next.set(id(i),t); past.set(id(i),t);
+    }
+    current = next; out.run = e; out.history.push(e);
+  }
+  out.calls = new Map([...current].filter(([,t]) => t.call).map(([k,t]) => [k,t.call!]));
+  out.resolved = [...past.values()].filter(t => t.resolved && t.call !== "dispute").map(t => t.item);
+  return out;
+}
+
+export function metrics(p: Progress) {
+  const run = p.run;
+  const disputed = new Set((run?.items ?? []).filter(i => p.calls.get(id(i)) === "dispute").map(i => i.intentKey));
+  const statements = (run?.intentVerdicts ?? []).filter(v => !disputed.has(v.key));
+  const pass = statements.filter(v => v.verdict === "PASS").length;
+  const fail = statements.filter(v => v.verdict === "FAIL").length;
+  const undecided = statements.filter(v => v.verdict === "INDETERMINATE").length;
+  const classes = ["SPAGHETTI CODE","POTENTIAL BUG","QUALITY"];
+  return {pass,fail,undecided,total:statements.length,disputed:[...disputed].filter(Boolean).length,
+    quality:classes.map(c => ({class:c,
+      open:(run?.items ?? []).filter(i => i.class === c && eligible(i,p.calls.get(id(i))) && (c !== "POTENTIAL BUG" || i.verdict === "POTENTIAL")).length,
+      resolved:p.resolved.filter(i => i.class === c).length,
+      unknown:p.unknown.filter(i => i.class === c && !hotspot(i) && (c !== "QUALITY" || p.calls.get(id(i)) === "confirm")).length
+    }))};
+}

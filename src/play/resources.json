@@ -1,0 +1,254 @@
+[
+  {
+    "concept": "Coupling and cycles",
+    "mode": "easy",
+    "title": "Circular dependency",
+    "provider": "Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Circular_dependency",
+    "teaches": "What it means when modules depend on each other.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Coupling and cycles",
+    "mode": "medium",
+    "title": "JavaScript modules",
+    "provider": "MDN",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules",
+    "teaches": "How one file exports code and another imports it.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Coupling and cycles",
+    "mode": "hard",
+    "title": "Dependency inversion principle",
+    "provider": "Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Dependency_inversion_principle",
+    "teaches": "How to turn a dependency around so modules are less tied.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Shared mutable state",
+    "mode": "easy",
+    "title": "Global variable",
+    "provider": "MDN Glossary",
+    "url": "https://developer.mozilla.org/en-US/docs/Glossary/Global_variable",
+    "teaches": "What a variable is that all code can see.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Shared mutable state",
+    "mode": "medium",
+    "title": "Variable scope, closure",
+    "provider": "javascript.info",
+    "url": "https://javascript.info/closure",
+    "teaches": "Where a variable is visible and how to keep it local.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Shared mutable state",
+    "mode": "hard",
+    "title": "Reading 8: Mutability & Immutability",
+    "provider": "MIT 6.031",
+    "url": "https://web.mit.edu/6.031/www/sp22/classes/08-immutability/",
+    "teaches": "The risks when more than one part can change the same value.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Small functions",
+    "mode": "easy",
+    "title": "Long Method",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/smells/long-method",
+    "teaches": "Why a long function is hard to work with.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Small functions",
+    "mode": "medium",
+    "title": "Extract Method",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/extract-method",
+    "teaches": "How to move a part of a function into its own function.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Small functions",
+    "mode": "hard",
+    "title": "Replace Nested Conditional with Guard Clauses",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/replace-nested-conditional-with-guard-clauses",
+    "teaches": "How to make deep conditions flat.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "One source of truth",
+    "mode": "easy",
+    "title": "Duplicate Code",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/smells/duplicate-code",
+    "teaches": "Why two copies of the same code cause work.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "One source of truth",
+    "mode": "medium",
+    "title": "Reading 4: Code Review",
+    "provider": "MIT 6.031",
+    "url": "https://web.mit.edu/6.031/www/sp22/classes/04-code-review/",
+    "teaches": "The \"Don't repeat yourself\" rule, with other review rules.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "One source of truth",
+    "mode": "hard",
+    "title": "Beck Design Rules",
+    "provider": "Martin Fowler",
+    "url": "https://martinfowler.com/bliki/BeckDesignRules.html",
+    "teaches": "How \"no duplication\" fits with clear design.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Clear function inputs",
+    "mode": "easy",
+    "title": "Long Parameter List",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/smells/long-parameter-list",
+    "teaches": "Why a function with many inputs is hard to use.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Clear function inputs",
+    "mode": "medium",
+    "title": "Introduce Parameter Object",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/introduce-parameter-object",
+    "teaches": "How to group inputs that belong together.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Clear function inputs",
+    "mode": "hard",
+    "title": "More on Functions",
+    "provider": "TypeScript Handbook",
+    "url": "https://www.typescriptlang.org/docs/handbook/2/functions.html",
+    "teaches": "How types describe the ways to call a function.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Failure handling",
+    "mode": "easy",
+    "title": "Error handling, \"try...catch\"",
+    "provider": "javascript.info",
+    "url": "https://javascript.info/try-catch",
+    "teaches": "How code catches a failure.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Failure handling",
+    "mode": "medium",
+    "title": "Control flow and error handling",
+    "provider": "MDN",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling",
+    "teaches": "How to throw and catch errors in JavaScript.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Failure handling",
+    "mode": "hard",
+    "title": "Errors",
+    "provider": "Node.js documentation",
+    "url": "https://nodejs.org/api/errors.html",
+    "teaches": "The error types in Node.js and how errors move to the caller.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Empty values",
+    "mode": "easy",
+    "title": "Null",
+    "provider": "MDN Glossary",
+    "url": "https://developer.mozilla.org/en-US/docs/Glossary/Null",
+    "teaches": "What an empty value is.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Empty values",
+    "mode": "medium",
+    "title": "Optional chaining '?.'",
+    "provider": "javascript.info",
+    "url": "https://javascript.info/optional-chaining",
+    "teaches": "How to read a property when the object can be empty.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Empty values",
+    "mode": "hard",
+    "title": "Narrowing",
+    "provider": "TypeScript Handbook",
+    "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html",
+    "teaches": "How checks in code tell the type system that a value is present.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Unused code",
+    "mode": "easy",
+    "title": "Dead Code",
+    "provider": "Refactoring.Guru",
+    "url": "https://refactoring.guru/smells/dead-code",
+    "teaches": "What unused code is and why to remove it.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Unused code",
+    "mode": "medium",
+    "title": "no-unused-vars",
+    "provider": "ESLint documentation",
+    "url": "https://eslint.org/docs/latest/rules/no-unused-vars",
+    "teaches": "What a linter counts as an unused variable.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Unused code",
+    "mode": "medium",
+    "title": "Validation and ESLint",
+    "provider": "Full Stack Open (University of Helsinki, MOOC)",
+    "url": "https://fullstackopen.com/en/part3/validation_and_es_lint/",
+    "teaches": "How to set up a linter in a Node.js project.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Unused code",
+    "mode": "hard",
+    "title": "Knip",
+    "provider": "Knip documentation",
+    "url": "https://knip.dev/",
+    "teaches": "How an outside tool finds unused files, exports and packages.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Code matches intent",
+    "mode": "easy",
+    "title": "Automated testing with Mocha",
+    "provider": "javascript.info",
+    "url": "https://javascript.info/testing-mocha",
+    "teaches": "How to write down what code must do and check it.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Code matches intent",
+    "mode": "medium",
+    "title": "Reading 6: Specifications",
+    "provider": "MIT 6.031",
+    "url": "https://web.mit.edu/6.031/www/sp22/classes/06-specifications/",
+    "teaches": "How to state what a function promises.",
+    "status": "VERIFIED"
+  },
+  {
+    "concept": "Code matches intent",
+    "mode": "hard",
+    "title": "6.005 Software Construction",
+    "provider": "MIT OpenCourseWare (MOOC)",
+    "url": "https://ocw.mit.edu/courses/6-005-software-construction-spring-2016/",
+    "teaches": "A full course on specifications, tests and code that is safe to change.",
+    "status": "VERIFIED"
+  }
+]

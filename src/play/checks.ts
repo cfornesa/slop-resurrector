@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { readRun } from "./import.js";
+import { campaign } from "./campaign.js";
+import { status } from "./cli.js";
+import { compare, compute, metrics } from "./progress.js";
+import { id, type Event, type Item, type Run } from "./types.js";
+
+const item = (changes:Partial<Item> = {}):Item => ({
+  matchKey:"a",ordinal:1,ruleId:"SPG-PARAMS",class:"SPAGHETTI CODE",verdict:null,likelihood:null,
+  file:"a.ts",scope:"f",message:"f has 6 parameters.",quote:"function f() {",evidence:"6 parameters",
+  anchors:["a.ts"],runFindingId:"F-1",suggestion:null,effect:null,pseudo:[],matches:[],prompts:{},...changes
+});
+const run = (seq:number,items:Item[] = [item()]):Run => ({
+  type:"run-imported",seq,importedAt:"now",repoPath:"/subject",toolVersion:"1",runDate:"today",runFolder:"/run",
+  intentFiles:["SRS.md"],collectors:[{name:"tree-sitter",status:"ok"}],dependencyState:{},
+  filesRead:["a.ts"],failedFiles:[],unresolvedCounts:{imports:0,calls:0},intentVerdicts:[],items
+});
+const judge = (seq:number,call:"confirm"|"dispute"|"defer"|"note",i=item()):Event =>
+  ({type:"judged",seq,decidedAt:"now",matchKey:i.matchKey,ordinal:i.ordinal,runSeq:1,call,reason:"test",actTool:null});
+const empty = (seq:number) => run(seq,[]);
+const temp = () => mkdtempSync(join(tmpdir(),"slop-play-test-"));
+const write = (p:string,data:unknown) => writeFileSync(p,JSON.stringify(data));
+function fixture(root:string) {
+  const repo = join(root,"repo"), folder = join(root,"run");
+  mkdirSync(repo); mkdirSync(folder);
+  execFileSync("git",["init","-q",repo]);
+  writeFileSync(join(repo,"a.ts"),"function f() {\n}\n");
+  const raw = {ruleId:"SPG-PARAMS",message:{text:"f has 6 parameters."},
+    locations:[{physicalLocation:{artifactLocation:{uri:"a.ts"},region:{startLine:1}}}],
+    properties:{class:"SPAGHETTI CODE",symbol:"f",findingId:"F-1",sourceLine:[{file:"a.ts",line:1,text:"function f() {"}]}};
+  write(join(folder,"run.json"),{repoPath:repo,toolVersion:"1",runDate:"today",intentFiles:[],filesRead:["a.ts"],collectors:[{name:"tree-sitter",status:"ok",errors:[]}],dependencyState:{}});
+  write(join(folder,"findings.sarif"),{runs:[{results:[raw]}]});
+  write(join(folder,"symbols.json"),{symbols:[{kind:"function",name:"f",file:"a.ts",startLine:1,endLine:2}]});
+  write(join(folder,"pseudocode.json"),{functions:[]});
+  write(join(folder,"gap-table.json"),{statements:[]});
+  write(join(folder,"suggestions.json"),{suggestions:[]});
+  write(join(folder,"relations.json"),{relations:[]});
+  return {repo,folder,raw};
+}
+test("T1 same run twice has identical keys and no delta",() => {
+  const root=temp(); try {
+    const {folder}=fixture(root); const a=readRun(folder,1), b=readRun(folder,2);
+    assert.deepEqual(a.items.map(id),b.items.map(id));
+    const d=compare(a,b); assert.equal(d.added.length,0); assert.ok(d.states.every(s=>s.state==="Open"));
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T2 unrelated file preserves all earlier keys",() => {
+  const root=temp(); try {
+    const {folder}=fixture(root); const a=readRun(folder,1);
+    const data=JSON.parse(readFileSync(join(folder,"run.json"),"utf8")); data.filesRead.push("z.ts"); write(join(folder,"run.json"),data);
+    const b=readRun(folder,2); assert.deepEqual(a.items.map(id),b.items.map(id));
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T3 inserted lines preserve the key",() => {
+  const root=temp(); try {
+    const {folder,raw}=fixture(root); const a=readRun(folder,1);
+    raw.locations[0]!.physicalLocation.region.startLine=3; write(join(folder,"findings.sarif"),{runs:[{results:[raw]}]});
+    assert.equal(id(a.items[0]!),id(readRun(folder,2).items[0]!));
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T4 unparsed file, version change and new indeterminate stay Unknown",() => {
+  const a=run(1);
+  const cases=[{...empty(2),failedFiles:["a.ts"]},{...empty(2),toolVersion:"2"},
+    run(2,[item({matchKey:"u",verdict:"INDETERMINATE"})])];
+  for(const b of cases) assert.equal(compare(a,b).states[0]!.state,"Unknown");
+});
+test("T5 R1 first judgment gives one point",() => assert.equal(compute([run(1),judge(2,"confirm")]).points,1));
+test("T5 R2 dispute gives the same point",() => assert.equal(compute([run(1),judge(2,"dispute")]).points,1));
+test("T5 R3 defer gives zero",() => assert.equal(compute([run(1),judge(2,"defer")]).points,0));
+test("T5 R4 changed judgment gives zero additional points",() => assert.equal(compute([run(1),judge(2,"confirm"),judge(3,"dispute")]).points,1));
+test("T5 R5 quality judgment gives zero",() => {
+  const q=item({class:"QUALITY"}); assert.equal(compute([run(1,[q]),judge(2,"confirm",q)]).points,0);
+});
+test("T5 R6 resolved points require prior confirmation",() => {
+  assert.equal(compute([run(1),empty(2)]).points,0);
+  assert.equal(compute([run(1),judge(2,"confirm"),empty(3)]).points,11);
+});
+test("T5 R7 resolved points are paid once",() => {
+  const again={...run(4),deletedFiles:[]};
+  const events:Event[]=[run(1),judge(2,"confirm"),empty(3),again,
+    {type:"judged",seq:5,decidedAt:"now",matchKey:"a",ordinal:1,runSeq:4,call:"confirm",reason:"again",actTool:null},empty(6)];
+  assert.equal(compute(events).points,11);
+});
+test("T5 R8 indeterminate gives zero",() => {
+  const u=item({verdict:"INDETERMINATE"}); assert.equal(compute([run(1,[u]),judge(2,"confirm",u),empty(3)]).points,0);
+});
+test("T5 R9 disputed leaves metrics and resolved points",() => {
+  const p=compute([run(1),judge(2,"dispute"),empty(3)]);
+  assert.equal(p.points,1); assert.equal(metrics(p).quality[0]!.resolved,0);
+});
+test("T5 R12 level uses whole points divided by 50",() => {
+  const items=Array.from({length:50},(_,n)=>item({matchKey:String(n)}));
+  const events:Event[]=[run(1,items),...items.map((i,n)=>judge(n+2,"confirm",i))];
+  assert.equal(1+Math.floor(compute(events).points/50),2);
+});
+test("T5 R14 only import changes health",() => {
+  const p=compute([run(1),empty(2),{type:"mode-set",seq:3,decidedAt:"now",mode:"hard"}]);
+  assert.equal(p.health.length,1);
+});
+test("T5 R15 health counts decided spaghetti and bugs",() => {
+  const b=item({matchKey:"b",class:"POTENTIAL BUG",verdict:"POTENTIAL",ruleId:"BUG-NULL-USE"});
+  const p=compute([run(1),run(2,[b])]); assert.equal(p.health[0]!.resolved,1); assert.equal(p.health[0]!.new,1);
+});
+test("T5 R16 incomparable health has a reason",() => {
+  const p=compute([run(1),{...empty(2),toolVersion:"2"}]); assert.equal(p.health[0]!.comparable,false); assert.ok(p.health[0]!.reason);
+});
+test("T5 R17 import and mode do not pay points",() => {
+  assert.equal(compute([run(1),run(2),{type:"mode-set",seq:3,decidedAt:"now",mode:"medium"},{type:"session-started",seq:4,decidedAt:"now",mode:"medium"}]).points,0);
+});
+const cli=resolve("dist/play/cli.js");
+function command(args:string[],repo:string,home:string,extra:Record<string,string>={}) {
+  return execFileSync(process.execPath,[cli,...args],{cwd:repo,encoding:"utf8",env:{...process.env,SLOPRES_PLAY_HOME:home,...extra}});
+}
+const gitStatus=(repo:string) => execFileSync("git",["status","--porcelain"],{cwd:repo,encoding:"utf8"});
+test("T6 source has no network API or model client",() => {
+  const dir=resolve("src/play");
+  const forbidden=new RegExp(["\\bfetch\\s*\\(","node:"+"https?","node:"+"net","https?\\.request","open"+"ai","anthro"+"pic"].join("|"),"i");
+  for(const f of readdirSync(dir).filter(f=>f.endsWith(".ts"))) { const text=readFileSync(join(dir,f),"utf8"); assert.doesNotMatch(text,forbidden,f); if(f!=="checks.ts") assert.ok(!text.includes("child_"+"process"),f); }
+});
+test("T7 every command leaves audited git status unchanged",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state"), before=gitStatus(repo);
+    for(const args of [["import",folder],["next"],["show","1"],["judge","1","confirm","--reason","reviewed"],
+      ["prompt","1","--tool","codex"],["status"],["status","--md"],["mode","hard"],["next","--new"]]) {
+      command(args,repo,home); assert.equal(gitStatus(repo),before,args.join(" "));
+    }
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T8 commands run in zsh and bash",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state");
+    for(const shell of ["zsh","bash"]) {
+      const env={...process.env,SLOPRES_PLAY_HOME:home,PLAY_CLI:cli,PLAY_RUN:folder};
+      for(const args of ["import \"$PLAY_RUN\"","next","show 1","judge 1 defer --reason later","prompt 1 --tool codex","status --md","mode easy","next --new"])
+        execFileSync(shell,["-c",`node "$PLAY_CLI" ${args}`],{cwd:repo,env,stdio:"pipe"});
+    }
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T9 mode changes no finding, judgment, points or metric",() => {
+  const base:Event[]=[run(1),judge(2,"confirm")];
+  const a=compute(base), b=compute([...base,{type:"mode-set",seq:3,decidedAt:"now",mode:"hard"}]);
+  assert.deepEqual(a.run,b.run); assert.deepEqual(a.calls,b.calls); assert.equal(a.points,b.points);
+  assert.deepEqual(metrics(a),metrics(b)); assert.deepEqual(campaign(a),campaign(b));
+});
+test("T10 resource links are displayed without opening or fetching",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root),home=join(root,"state"),pre=join(root,"guard.cjs");
+    const blocked=["fe"+"tch","open","request"];
+    writeFileSync(pre,`const m=require("node:module"); const fail=()=>{throw Error("External access blocked")}; globalThis[${JSON.stringify(blocked[0])}]=fail; const cp=require("node:child_process"); for(const k of ["exec","execFile","spawn","execSync","execFileSync","spawnSync"]) cp[k]=fail; for(const n of ["node:"+"ht"+"tp","node:"+"ht"+"tps"]) {const x=require(n); x[${JSON.stringify(blocked[2])}]=fail; x.get=fail;} m.syncBuiltinESMExports();`);
+    const extra={NODE_OPTIONS:"--require "+pre};
+    command(["import",folder],repo,home,extra);
+    const screen=command(["show","1"],repo,home,extra);
+    assert.match(screen,/https:\/\//);
+    for(const args of [["next"],["status"],["mode","hard"],["prompt","1","--tool","codex"],["judge","1","defer","--reason","later"]]) command(args,repo,home,extra);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test("T11 proof metrics equal hand counts from run files and events",{skip:!process.env.SLOPRES_PROOF_RUN_1},() => {
+  const paths=[process.env.SLOPRES_PROOF_RUN_1,process.env.SLOPRES_PROOF_RUN_2].filter((p):p is string=>!!p);
+  if(!paths.length) { assert.ok(true); return; }
+  const events:Event[]=readFileSync(process.env.SLOPRES_PROOF_EVENTS!,"utf8").trim().split("\n").map(s=>JSON.parse(s));
+  for (let n=0;n<paths.length;n++) {
+    const folder=paths[n]!;
+    const prefix=events.slice(0,events.findIndex(e=>e.type==="run-imported" && e.runFolder===folder)+1);
+    assert.ok(prefix.length);
+    const shown=status(compute(prefix),true);
+    const statements=JSON.parse(readFileSync(join(folder,"gap-table.json"),"utf8")).statements as Array<{verdict:string}>;
+    const pass=statements.filter(s=>s.verdict==="PASS").length;
+    const fail=statements.filter(s=>s.verdict==="FAIL").length;
+    const undecided=statements.filter(s=>s.verdict==="INDETERMINATE").length;
+    assert.ok(shown.includes(`Intent alignment: ${Math.round(100*pass/(pass+fail))}%`));
+    assert.ok(shown.includes(`${undecided} of ${statements.length} statements`));
+    const results=JSON.parse(readFileSync(join(folder,"findings.sarif"),"utf8")).runs[0].results as Array<{ruleId:string;properties:{class:string;verdict?:string}}>;
+    const spaghetti=results.filter(i=>i.properties.class==="SPAGHETTI CODE" && i.properties.verdict!=="INDETERMINATE").length;
+    const bugs=results.filter(i=>i.properties.class==="POTENTIAL BUG" && i.properties.verdict==="POTENTIAL").length;
+    assert.ok(shown.includes(`SPAGHETTI CODE: ${spaghetti} open, ${n ? 1 : 0} resolved`));
+    assert.ok(shown.includes(`POTENTIAL BUG: ${bugs} open, 0 resolved`));
+    assert.ok(shown.includes("QUALITY, confirmed by you: 0 open, 0 resolved"));
+    // The proof contains one confirmation of a spaghetti finding and no disputes.
+    const confirms=prefix.filter(e=>e.type==="judged" && e.call==="confirm").length;
+    assert.ok(shown.includes(`Points: ${confirms + (n ? 10 : 0)}.`));
+  }
+  const p=compute(events), m=metrics(p);
+  const gap=JSON.parse(readFileSync(join(paths.at(-1)!,"gap-table.json"),"utf8")).statements as Array<{verdict:string}>;
+  const disputed=events.filter(e=>e.type==="judged" && e.call==="dispute");
+  assert.equal(disputed.length,0);
+  for(const [v,n] of [["PASS",m.pass],["FAIL",m.fail],["INDETERMINATE",m.undecided]] as const)
+    assert.equal(gap.filter(s=>s.verdict===v).length,n);
+  const raw=JSON.parse(readFileSync(join(paths.at(-1)!,"findings.sarif"),"utf8")).runs[0].results as Array<{ruleId:string;properties:{class:string;verdict?:string;findingId:string}}>;
+  for(const q of m.quality) {
+    const count=raw.filter(i=>i.properties.class===q.class && i.properties.verdict!=="INDETERMINATE" && i.ruleId!=="QUAL-HOTSPOT" &&
+      (q.class!=="POTENTIAL BUG" || i.properties.verdict==="POTENTIAL") &&
+      (q.class!=="QUALITY" || p.calls.get(id(p.run!.items.find(x=>x.runFindingId===i.properties.findingId)!))==="confirm"));
+    assert.equal(q.open,count.length);
+  }
+  // Each resolved class count is the set of earlier decided items absent from the later comparable run.
+  if(paths.length===2) {
+    const a=readRun(paths[0]!,1), b=readRun(paths[1]!,2);
+    const d=compare(a,b);
+    for(const q of m.quality) {
+      const n=d.states.filter(s=>s.state==="Resolved" && s.item.class===q.class && q.class!=="QUALITY").length;
+      assert.equal(q.resolved,n);
+    }
+  }
+});

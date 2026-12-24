@@ -1,0 +1,116 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { campaign, card, coverage } from "./campaign.js";
+import { readRun } from "./import.js";
+import { compute, hotspot, metrics, size, uncertain } from "./progress.js";
+import { append, readEvents, statePath, writePrompt } from "./state.js";
+import { id, type Call, type Event, type Item, type Mode } from "./types.js";
+
+const help = "Commands: import <runFolder> | next [--new] | show <n> | judge <n> confirm|dispute|defer|note --reason <text> | prompt <n> --tool <name> | status [--md] | mode easy|medium|hard\n";
+const modes = ["easy","medium","hard"];
+const tools = ["codex","claude-code","opencode","vibe"];
+export function main(args:string[]): string {
+  const [command,...rest] = args;
+  if (!command || command === "--help") return help;
+  // Run commands from the audited repo, or select it with SLOPRES_PLAY_REPO.
+  const repo = command === "import" && rest[0] ? readRun(rest[0],1).repoPath : resolve(process.env.SLOPRES_PLAY_REPO ?? process.cwd());
+  const path = statePath(repo);
+  const events = readEvents(path);
+  const seq = events.length+1;
+  const now = new Date().toISOString();
+  const save = (event:Event) => { append(path,event); events.push(event); };
+  if (command === "import") {
+    if (!rest[0]) throw new Error("Give the run folder.");
+    const run = readRun(rest[0],seq);
+    const previous = compute(events).run;
+    if (previous) run.deletedFiles = [...new Set(previous.items.map(i => i.file).filter(f => f && !existsSync(join(repo,f))))];
+    save(run);
+    const p = compute(events);
+    return [...coverage(p),`Imported run ${seq}.`,...groupSummary(p),...deltaText(p)].join("\n")+"\n";
+  }
+  const p = compute(events);
+  if (command === "mode") {
+    if (!modes.includes(rest[0] ?? "")) throw new Error("Choose easy, medium or hard.");
+    save({type:"mode-set",seq,decidedAt:now,mode:rest[0] as Mode});
+    return `Mode: ${rest[0]}.\n`;
+  }
+  if (command === "status") return status(p,rest.includes("--md"));
+  if (!p.run) throw new Error("Import a run first.");
+  const ordered = campaign(p).ordered;
+  const find = (n:string|undefined): Item => {
+    if (!n || !/^[1-9]\d*$/.test(n) || !ordered[Number(n)-1]) throw new Error("Give a valid item number.");
+    return ordered[Number(n)-1]!;
+  };
+  const screen = (i:Item) => [...coverage(p),card(i,p.mode,ordered.indexOf(i)+1,p)].join("\n")+"\n";
+  if (command === "show") return screen(find(rest[0]));
+  if (command === "next") {
+    if (!p.session || rest.includes("--new")) save({type:"session-started",seq,decidedAt:now,mode:p.mode});
+    const session = events.filter(e => e.type === "session-started").at(-1)!;
+    const before = compute(events.filter(e => e.seq < session.seq));
+    const batch = campaign(before).ordered.filter(i => !before.calls.has(id(i)) && !hotspot(i)).slice(0,size[p.session?.mode ?? p.mode]);
+    const next = batch.map(i => ordered.find(x => id(x) === id(i))).find(i => i && !p.calls.has(id(i)));
+    if (!next) return "This session is complete. Use next --new to start another.\n";
+    return screen(next);
+  }
+  if (command === "judge") {
+    const i = find(rest[0]); const call = rest[1] as Call;
+    if (!["confirm","dispute","defer","note"].includes(call)) throw new Error("Choose confirm, dispute, defer or note.");
+    const at = rest.indexOf("--reason"); const reason = at < 0 ? "" : rest.slice(at+1).join(" ").trim();
+    if (!reason) throw new Error("Give a reason with --reason.");
+    if (uncertain(i) && call !== "note" && call !== "defer") throw new Error("Use note or defer when the tool could not decide.");
+    if (!uncertain(i) && call === "note") throw new Error("Use confirm, dispute or defer for a decided item.");
+    if (hotspot(i)) throw new Error("This item is for information only.");
+    save({type:"judged",seq,decidedAt:now,matchKey:i.matchKey,ordinal:i.ordinal,runSeq:p.run.seq,call,reason,actTool:null});
+    return "Your judgment was saved.\n";
+  }
+  if (command === "prompt") {
+    const i = find(rest[0]); const tool = rest[rest.indexOf("--tool")+1];
+    if (!tool || !tools.includes(tool)) throw new Error("Choose codex, claude-code, opencode or vibe with --tool.");
+    if (uncertain(i) || hotspot(i)) throw new Error("This item has no repair prompt.");
+    if (i.prompts[tool]) return `Prompt file: ${writePrompt(path,tool,i.prompts[tool]!)}\n`;
+    const template = readFileSync(fileURLToPath(new URL(`../../templates/prompts/${tool}.md`,import.meta.url)),"utf8");
+    const first = i.class === "QUALITY" ? "Prove that no use exists before you remove code.\n" : "";
+    const text = first + template.replace("{{finding}}",[
+      `Rule: ${i.ruleId}`,`Finding: ${i.message}`,`Anchors: ${i.anchors.join(", ")}`,
+      `Source: ${i.quote || "NOT RESOLVED"}`,`Evidence: ${i.evidence}`,
+      `Suggestion: ${i.suggestion ?? "No suggestion is available."}`,
+      `Effect: ${JSON.stringify(i.effect)}`
+    ].join("\n"));
+    return `Prompt file: ${writePrompt(path,tool,text)}\n`;
+  }
+  throw new Error("Unknown command. Use --help.");
+}
+function groupSummary(p:ReturnType<typeof compute>): string[] {
+  const c = campaign(p);
+  return ["Campaign groups:",...["Untangle","Check for breakage","Verify first","For information","Open questions"].map((name,n) => `${name}: ${c.groups[n]!.length}`),
+    `Leading set: ${c.leading.length} items.`,"This is the part of the topic with the most effect on your code. It is not the whole topic.",
+    ...c.leading.map((i,n) => `${n+1}. ${i.ruleId} · ${i.file || "No location"}`)];
+}
+function deltaText(p:ReturnType<typeof compute>): string[] {
+  if (!p.delta) return [];
+  const d = p.delta;
+  return [`Since the last run: ${d.states.filter(s => s.state === "Resolved").length} resolved, ${d.states.filter(s => s.state === "Open").length} open, ${d.added.length} new, ${d.states.filter(s => s.state === "Unknown").length} unknown.`,
+    ...d.states.filter(s => s.state !== "Open").map(s => `${s.state}: ${s.item.ruleId} · ${s.item.file} · ${s.item.scope}`),
+    ...d.added.map(i => `New: ${i.ruleId} · ${i.file} · ${i.scope}`)];
+}
+export function status(p:ReturnType<typeof compute>,md:boolean): string {
+  const m = metrics(p);
+  const prefix = md ? "# " : "";
+  const lines = [`${prefix}Intent alignment: ${m.pass+m.fail ? Math.round(100*m.pass/(m.pass+m.fail))+"%" : "No number"}`,
+    "Statements with PASS divided by the sum of statements with PASS and statements with FAIL.",
+    `The tool could not decide ${m.undecided} of ${m.total} statements. You disputed ${m.disputed} items.`];
+  if (!m.pass && !m.fail) lines.push("No statements have a PASS or FAIL verdict.");
+  lines.push(`${prefix}Code quality`,"Open is the number in the newest run that you did not dispute.",
+    "Resolved is the number that a comparable later run no longer reports and that no newer run reports again.",
+    ...m.quality.map(q => `${q.class === "QUALITY" ? "QUALITY, confirmed by you" : q.class}: ${q.open} open, ${q.resolved} resolved. Unknown: ${q.unknown}. The tool cannot tell for unknown items.`),
+    `${prefix}Points: ${p.points}. Level: ${1+Math.floor(p.points/50)}.`,
+    `Mode: ${p.mode}.`,...coverage(p),"Health:");
+  for (const h of p.health) lines.push(h.comparable ? `Run ${h.fromRunSeq} to ${h.toRunSeq}. ${h.resolved} resolved, ${h.new} new.` : `Gap: ${h.reason}`);
+  if (!p.health.length) lines.push("A second run is needed.");
+  return lines.join("\n")+"\n";
+}
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try { process.stdout.write(main(process.argv.slice(2))); }
+  catch (e) { process.stderr.write((e instanceof Error ? e.message : "The command failed.")+"\n"); process.exitCode=1; }
+}
