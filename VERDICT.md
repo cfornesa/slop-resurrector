@@ -20,6 +20,8 @@ Date prepared: Nov 24, 2026. Updated Nov 24, 2026 after the symbol ID fix and th
 ## Acceptance
 
 - ACC-01 (complete reports for all three subjects): met. All three runs record completedEndToEnd: true and hold run.json, findings.sarif, and report.html.
+
+Erratum, Dec 24, 2026: both places in this document that name the field `completedEndToEnd` are not correct. The code writes no such field in the run record, and no run record in this repo holds it. ACC-01 rests on the reports themselves (run.json, findings.sarif, and report.html), not on that field. The verdict above does not change.
 - ACC-02 (hand checked sample at least 80 percent correct): NOT met. The agent verification record (runs/self/handcheck-verified.md, marks by a Claude Code agent under FR-REP-09) gives 14 of 30 findings correct, which is 47 percent. By class: QUALITY 3 of 10, POTENTIAL BUG 5 of 10, INTENT GAP 6 of 10. The owner accepted the marks as the record on Nov 24, 2026. Muse read the verified file and confirmed its counts. The earlier pre-check count (18 of 30) graded a different draw of the intent section and is not the record.
 - ACC-03 (pseudocode anchors correct): met. The agent verification record also gives pseudocode lines 10 of 10 correct.
 - ACC-04 (no unresolved item stated as fact): met on the record.
