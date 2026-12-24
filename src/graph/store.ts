@@ -5,7 +5,11 @@ import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js"
 export type GraphFinding = { id: string; class: string; checkId: string; file: string | null; startLine: number | null; endLine: number | null; evidence: string };
 export type GraphIntent = { id: string; sourceFile: string; text: string; class: string; verdict: string; evidence: string };
 
-export function createGraphStore(path: string, symbols: SymbolRecord[], relations: RelationRecord[], run: { startedAt: string; repoPath: string; toolVersion: string }, findings: GraphFinding[] = [], intents: GraphIntent[] = []): Database.Database {
+type GraphRecords = { findings?: GraphFinding[]; intents?: GraphIntent[] };
+
+export function createGraphStore(path: string, symbols: SymbolRecord[], relations: RelationRecord[], run: { startedAt: string; repoPath: string; toolVersion: string }, ...records: [options?: GraphRecords] | [findings: GraphFinding[], intents: GraphIntent[]]): Database.Database {
+  const options: GraphRecords = Array.isArray(records[0]) ? { findings: records[0], intents: records[1] } : records[0] ?? {};
+  const { findings = [], intents = [] } = options;
   const db = new Database(resolve(path));
   db.pragma("journal_mode = DELETE");
   db.exec(`
