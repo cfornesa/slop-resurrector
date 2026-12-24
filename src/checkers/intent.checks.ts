@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
+import { evaluateIntent } from "./intent.js";
+import { parseIntentFiles, type IntentRecord } from "../intent/registry.js";
+import { compare, compute } from "../play/progress.js";
+import type { Run, Item } from "../play/types.js";
+
+const record = (id: string, text: string): IntentRecord => ({
+  id, text, sourceFile: "SRS.md", sourceLine: 1, class: "STATIC",
+  verdict: "INDETERMINATE", evidence: ""
+});
+const context = (repo: string) => ({ repo, output: repo, records: [] as IntentRecord[], findings: [] });
+async function temporary(run: (root: string) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), "intent-check-"));
+  try { await run(root); } finally { await rm(root, { recursive: true, force: true }); }
+}
+const write = (root: string, name: string, text: string) => writeFile(join(root, name), text);
+
+test("B1 FR-BUG-05 checks decided findings only", () => {
+  const bug = (verdict?: string, evidence?: string) => ({ ruleId: "BUG-X", properties: { verdict, evidence } });
+  assert.equal(checkBugLabels([bug(undefined, "evidence")]).verdict, "FAIL");
+  assert.equal(checkBugLabels([]).verdict, "INDETERMINATE");
+  assert.equal(checkBugLabels([bug("INDETERMINATE")]).verdict, "INDETERMINATE");
+  assert.equal(checkBugLabels([bug("POTENTIAL", "evidence"), bug("INDETERMINATE")]).verdict, "PASS");
+  assert.equal(checkBugLabels([bug("POTENTIAL", " ")]).verdict, "FAIL");
+});
+
+test("B4 a changed word prevents a registered check", async () => {
+  const records = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const original = records.find(r => r.id === "INT-003")!;
+  const changed = { ...original, text: original.text.replace("one ID", "each ID") };
+  assert.notEqual(changed.text, original.text);
+  assert.equal((await runRegisteredCheck(context("."), changed, true, "source"))?.verdict, "INDETERMINATE");
+});
+
+test("B5 a foreign repo does not run registered checks", async () => temporary(async root => {
+  await write(root, "package.json", '{"name":"foreign"}');
+  const originals = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  const records = originals.filter(r => intentChecks.some(c => c.id === r.id));
+  const evaluated = await evaluateIntent(root, root, [], records, [], []);
+  assert.ok(evaluated.records.every(r => r.verdict === "INDETERMINATE"));
+}));
+
+test("B6 each registered check fails on a broken input", async () => temporary(async root => {
+  const originals = await parseIntentFiles(resolve("."), ["SRS.md"]);
+  await write(root, "SRS.md", "## 3. Functional requirements\n- No ID\n");
+  await write(root, "package.json", '{"scripts":{"play":"wrong"}}');
+  await mkdir(join(root, "src/play"), { recursive: true });
+  for (const file of ["cli.ts", "import.ts", "state.ts"]) await write(root, "src/play/" + file, "");
+  await write(root, "report.html", "<html></html>");
+  await write(root, "verification-sample.md", "- Item 1\n  - Evidence:\n");
+  await write(root, "findings.sarif", JSON.stringify({ runs: [{ results: [{ properties: {}, locations: [] }] }] }));
+  for (const check of intentChecks) {
+    const original = originals.find(r => r.id === check.id)!;
+    const verdict = await runRegisteredCheck(context(root), original, true, check.phase);
+    assert.equal(verdict?.verdict, "FAIL", check.id);
+  }
+}));
+
+test("B7 a tool version change pays no points", () => {
+  const item: Item = { matchKey: "x", ordinal: 1, ruleId: "SPG-PARAMS", class: "SPAGHETTI CODE",
+    verdict: null, likelihood: null, file: "a.ts", scope: "f", message: "Finding", quote: "line",
+    evidence: "count", anchors: ["a.ts:1"], runFindingId: "F-1", suggestion: null, effect: null,
+    pseudo: [], matches: [], prompts: {} };
+  const first: Run = { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/repo",
+    toolVersion: "0.1.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
+    collectors: [], dependencyState: {}, filesRead: ["a.ts"], failedFiles: [],
+    unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
+  const second: Run = { ...first, seq: 4, toolVersion: "0.2.0", runFolder: "/second", items: [] };
+  assert.equal(compare(first, second).comparable, false);
+  const progress = compute([first, { type: "judged", seq: 2, decidedAt: "now", runSeq: 1,
+    matchKey: "x", ordinal: 1, call: "confirm", reason: "checked", actTool: null }, second]);
+  assert.equal(progress.points, 1);
+  assert.equal(progress.ledger.filter(e => e.kind === "resolved").length, 0);
+});

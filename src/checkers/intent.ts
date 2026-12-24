@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
 import type { IntentRecord } from "../intent/registry.js";
 import type { PseudocodeFunction } from "../render/pseudocode.js";
 
@@ -17,7 +18,7 @@ function checkResult(record: IntentRecord, verdict: IntentRecord["verdict"], evi
   };
 }
 
-export async function evaluateIntent(repo: string, output: string, files: string[], records: IntentRecord[], existing: ExistingResult[], pseudocode: PseudocodeFunction[]): Promise<{ records: IntentRecord[]; results: Result[]; counts: { PASS: number; FAIL: number; INDETERMINATE: number } }> {
+export async function evaluateIntent(repo: string, output: string, files: string[], records: IntentRecord[], existing: ExistingResult[], pseudocode: PseudocodeFunction[], phase: "source" | "output" = "source", sampleAvailable = false): Promise<{ records: IntentRecord[]; results: Result[]; counts: { PASS: number; FAIL: number; INDETERMINATE: number } }> {
   const source = await Promise.all(files.map(async (file) => [file, await readFile(join(repo, file), "utf8")] as const));
   const texts = source.map(([, text]) => text);
   const programText = texts.join("\n");
@@ -25,12 +26,21 @@ export async function evaluateIntent(repo: string, output: string, files: string
   try { packageJson = JSON.parse(await readFile(join(repo, "package.json"), "utf8")) as Record<string, unknown>; } catch { /* This check stays indeterminate when no manifest exists. */ }
   const results: Result[] = [];
 
-  for (const record of records) {
+  const self = packageJson.name === "slop-resurrector";
+  const context = { repo, output, records, sampleAvailable, findings: existing as Array<ExistingResult & { locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
+  const ordered = phase === "output" ? [...records.filter(r => r.id !== "FR-INT-05"), ...records.filter(r => r.id === "FR-INT-05")] : records;
+  for (const record of ordered) {
+    const registered = self && record.sourceFile === "SRS.md" ? intentChecks.find(c => c.id === record.id) : undefined;
+    if (phase === "source" && registered?.phase === "output") continue;
+    if (phase === "output" && registered?.phase !== "output" && record.id !== "FR-INT-05") continue;
     let verdict: IntentRecord["verdict"] = "INDETERMINATE";
     let evidence = "No named, local check can resolve this statement. The verdict is INDETERMINATE.";
     const allIdsValid = records.every((item) => item.id.trim().length > 0) && new Set(records.map((item) => item.id)).size === records.length;
     const knownClasses = new Set(["STATIC", "TEST", "METRIC", "UNCHECKABLE"]);
-    if (record.id === "FR-INT-02") {
+    const checked = await runRegisteredCheck(context, record, self, phase);
+    if (checked) {
+      ({ verdict, evidence } = checked);
+    } else if (record.id === "FR-INT-02") {
       verdict = allIdsValid ? "PASS" : "FAIL";
       evidence = `The intent registry has ${records.length} statements. It has ${new Set(records.map((item) => item.id)).size} unique non-empty IDs.`;
     } else if (record.id === "FR-INT-03") {
@@ -107,10 +117,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
       verdict = pass ? "PASS" : "FAIL";
       evidence = `web-tree-sitter dependency: ${String(dependencies["web-tree-sitter"] ?? "missing")}. WASM grammar package: ${String(dependencies["tree-sitter-wasms"] ?? "missing")}.`;
     } else if (record.id === "FR-BUG-05") {
-      const bugs = existing.filter((item) => item.ruleId.startsWith("BUG-"));
-      const valid = bugs.every((item) => item.properties.verdict === "POTENTIAL" && typeof item.properties.evidence === "string");
-      verdict = valid ? "PASS" : "FAIL";
-      evidence = `${bugs.length} bug results were checked. Each ${valid ? "has" : "does not have"} the POTENTIAL label and evidence.`;
+      ({ verdict, evidence } = checkBugLabels(existing));
     } else if (record.class === "UNCHECKABLE") {
       evidence = "The intent class is UNCHECKABLE. No executable check exists for this statement.";
     } else if (record.class === "TEST") {

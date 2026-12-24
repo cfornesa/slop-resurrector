@@ -1,0 +1,125 @@
+import { createHash } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
+
+type CheckResult = { verdict: IntentVerdict; evidence: string };
+type Context = { repo: string; output: string; sampleAvailable?: boolean; records: IntentRecord[]; findings: Array<{ properties: Record<string, unknown>; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }> }> };
+type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
+const result = (valid: boolean, evidence: string): CheckResult => ({ verdict: valid ? "PASS" : "FAIL", evidence });
+const unknown = (evidence: string): CheckResult => ({ verdict: "INDETERMINATE", evidence });
+export const fingerprint = (text: string): string => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex");
+const read = (root: string, file: string): Promise<string> => readFile(join(root, file), "utf8");
+
+async function intentIds({ repo, records }: Context, record: IntentRecord): Promise<CheckResult> {
+  let raw: string;
+  try { raw = await read(repo, record.sourceFile); } catch { return unknown("The named intent file cannot be read."); }
+  const lines = raw.split(/\r?\n/);
+  let section = false;
+  let missing = 0;
+  const ids: string[] = [];
+  for (const line of lines) {
+    if (/^## /.test(line)) section = /^## [345]\. /.test(line);
+    if (!section || !/^\s*[-*+]\s+/.test(line)) continue;
+    const id = line.match(/^\s*[-*+]\s+((?:FR-[A-Z]{2,5}-\d{2}|(?:NFR|ACC|KILL)-\d{2})):/)?.[1];
+    if (id) ids.push(id); else missing++;
+  }
+  const unique = new Set(ids);
+  const rows = ids.every(id => records.filter(r => r.sourceFile === record.sourceFile && r.id === id).length === 1);
+  return result(!missing && ids.length > 0 && unique.size === ids.length && rows, `The raw file has ${ids.length} ID lines, ${ids.length - unique.size} repeated IDs, and ${missing} bullets without IDs. Each ID must have one gap table row.`);
+}
+
+async function companion({ repo }: Context): Promise<CheckResult> {
+  try {
+    const manifest = JSON.parse(await read(repo, "package.json")) as { scripts?: Record<string, string> };
+    const command = manifest.scripts?.play ?? "";
+    const cli = await read(repo, "src/play/cli.ts");
+    const imports = await read(repo, "src/play/import.ts");
+    const state = await read(repo, "src/play/state.ts");
+    const names = await readdir(join(repo, "src/play"));
+    const sources = await Promise.all(names.filter(n => n.endsWith(".ts") && n !== "checks.ts").map(n => read(repo, "src/play/" + n)));
+    const network = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["'](?:node:)?https?["']|require\(["'](?:node:)?https?["']\)|axios\.)/;
+    return result(command === "node dist/play/cli.js" && cli.includes("readRun") && imports.includes("readRun") && state.includes("statePath") && state.includes("appendFile") && !sources.some(s => network.test(s)),
+      "The play command reads run folders and appends local decisions. The play source scan found " + (sources.some(s => network.test(s)) ? "a network API." : "no network API."));
+  } catch { return unknown("The companion command source cannot be read."); }
+}
+
+type Quote = { file?: string; line?: number | null; text?: string | null; cut?: boolean; reason?: string };
+async function outputFiles(context: Context): Promise<{ html: string; sample: string; sarif: Array<{ properties: Record<string, unknown>; locations: Context["findings"][number]["locations"] }> } | undefined> {
+  try {
+    const [html, sample, raw] = await Promise.all([read(context.output, "report.html"), read(context.output, "verification-sample.md"), read(context.output, "findings.sarif")]);
+    const sarif = JSON.parse(raw).runs?.[0]?.results;
+    if (!Array.isArray(sarif)) return undefined;
+    return { html, sample, sarif };
+  } catch { return undefined; }
+}
+const escapeHtml = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+async function quotes(context: Context): Promise<CheckResult> {
+  const data = await outputFiles(context);
+  if (!data) return unknown("A report, SARIF file, and verification sample are required.");
+  let bad = 0;
+  for (const finding of data.sarif) {
+    const quotes = finding.properties.sourceLine as Quote[] | undefined;
+    if (!quotes?.length) { bad++; continue; }
+    for (const q of quotes) {
+      if (typeof q.text === "string") {
+        if (!q.file || !q.line) { bad++; continue; }
+        try {
+          const line = (await read(context.repo, q.file)).split(/\r?\n/)[q.line - 1];
+          const chars = [...(line ?? "")];
+          const expected = chars.length > 200 ? chars.slice(0, 200).join("") + "[cut]" : line;
+          if (line === undefined || q.text !== expected || Boolean(q.cut) !== (chars.length > 200)) bad++;
+        } catch { bad++; }
+        if (["QUALITY", "POTENTIAL BUG", "SPAGHETTI CODE"].includes(String(finding.properties.class)) && !data.html.includes(escapeHtml(q.text))) bad++;
+      } else if (!q.reason) bad++;
+    }
+  }
+  const blocks = data.sample.split(/\n(?=- (?:Item \d+|I\d+)\b)/).slice(1);
+  if (!blocks.length || blocks.some(b => !b.includes("Quoted source text:") || !/ {6}- .+/.test(b))) bad++;
+  return result(bad === 0, `${data.sarif.length} SARIF findings and ${blocks.length} sample items were checked for source text or a reason. ${bad} checks failed.`);
+}
+async function lists(context: Context): Promise<CheckResult> {
+  const data = await outputFiles(context);
+  if (!data) return unknown("A report and verification sample are required.");
+  const sections = ["quality-findings", "potential-bug-findings", "spaghetti-code-findings"].map(id => data.html.split(`<section id="${id}">`)[1]?.split("</section>")[0] ?? "");
+  const blocks = data.sample.split(/\n(?=- (?:Item \d+|I\d+)\b)/).slice(1);
+  const valid = sections.every(s => s.includes("<ul>") && !/<table[ >]/i.test(s) && (!s.includes("<strong>Class:</strong>") || ["Anchors:", "Evidence:", "Quoted source text:", "Layered explanation:"].every(t => s.includes(t)))) &&
+    blocks.length > 0 && blocks.every(b => ["  - Subject repo:", "  - Finding ID:", "  - Class:", "  - Anchors:", "  - Finding:", "  - Quoted source text:"].every(t => b.includes(t)) && !/^\s*\|/m.test(b)) &&
+    /<section id="gap-table">[\s\S]*?<table>/.test(data.html);
+  return result(valid, `The report finding sections and ${blocks.length} nested sample blocks were checked. The gap table was checked separately.`);
+}
+async function verification(context: Context): Promise<CheckResult> {
+  const data = await outputFiles(context);
+  if (!data) return unknown("A verification sample is required.");
+  const blocks = data.sample.split(/\n(?=- (?:Item \d+|I\d+)\b)/).slice(1);
+  const intro = data.sample.split("## Hand check totals")[0] ?? "";
+  const paths = [...data.sample.matchAll(/  - Repo path: (.+)/g)].map(m => m[1]!);
+  const instructions = ["Read the code at each anchor", "Mark each item correct or not correct", "Quote the code or fact", "Change no code", "Write the marks into a copy", "locate the repo by its name or report the item INDETERMINATE"];
+  const valid = instructions.every(s => intro.includes(s)) && paths.length > 0 && paths.every(p => intro.includes(p)) && blocks.length > 0 &&
+    blocks.every(b => ["  - Subject repo:", "  - Repo path:", "  - Finding ID:", "  - Class:", "  - Anchors:", "  - Finding:", "  - Quoted source text:", "  - Evidence:\n"].every(s => b.includes(s)) && /  - (?:Verdict|Reason mark):\s*$/m.test(b) && /  - Evidence:[ \t]*$/m.test(b));
+  return result(valid, `The instructions, paths, and ${blocks.length} item fields were checked. Person clauses were not checked. The actions of the verifying agent and the owner were not checked.`);
+}
+
+export const intentChecks: Check[] = [
+  { id: "INT-003", fingerprint: "e2c8685245c0d983257e46052fd61492deb69c4ce3be8842d912775f080775c7", clauses: "Raw requirement IDs and gap table rows", phase: "source", run: intentIds },
+  { id: "INT-006", fingerprint: "630302c0e7808dcd1ad12cb0d7b0e1f17d670035e13bef96560c8f241017da63", clauses: "Local companion command and state", phase: "source", run: companion },
+  { id: "FR-REP-06", fingerprint: "1c537daeac209982e2b66232de751e6c7adbd9b03850f394e8bd67e34e2ba764", clauses: "Source quotes and reasons", phase: "output", run: quotes },
+  { id: "FR-REP-08", fingerprint: "51c86e21f64e197acec82a76709f0fb2be8f2cbc9ead2e26954036453a208c2f", clauses: "Nested finding lists and gap table", phase: "output", run: lists },
+  { id: "FR-REP-09", fingerprint: "dec1000ed9ef7031cc8bedaa2325e7be2ef8ec38cce277222e9a76a19d31effc", clauses: "Verification file instructions and fields", phase: "output", run: verification }
+];
+
+export async function runRegisteredCheck(context: Context, record: IntentRecord, self: boolean, phase: Check["phase"]): Promise<CheckResult | undefined> {
+  if (!self || record.sourceFile !== "SRS.md") return undefined;
+  const check = intentChecks.find(c => c.id === record.id && c.phase === phase);
+  if (!check) return undefined;
+  if (fingerprint(record.text) !== check.fingerprint) return unknown("The statement text changed after this check was written.");
+  if (phase === "output" && context.sampleAvailable === false) return unknown("A verification sample from two earlier run folders is required.");
+  return check.run(context, record);
+}
+
+export function checkBugLabels(existing: Array<{ ruleId: string; properties: Record<string, unknown> }>): CheckResult {
+  const bugs = existing.filter(item => item.ruleId.startsWith("BUG-"));
+  const decided = bugs.filter(item => item.properties.verdict !== "INDETERMINATE");
+  const valid = decided.every(item => item.properties.verdict === "POTENTIAL" && typeof item.properties.evidence === "string" && item.properties.evidence.trim().length > 0);
+  return { verdict: !decided.length ? "INDETERMINATE" : valid ? "PASS" : "FAIL", evidence: `${decided.length} bug findings were checked. ${bugs.length - decided.length} INDETERMINATE items were left out. Each decided finding must have POTENTIAL and evidence.` };
+}

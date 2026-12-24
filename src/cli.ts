@@ -303,7 +303,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.1.0",
+    toolVersion: "0.2.0",
     dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
@@ -334,7 +334,7 @@ export async function runAudit(options: Options): Promise<string> {
   const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
   const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
-  const intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  let intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);
   sarif.runs[0]?.results.push(...intentResult.results);
   const spaghetti = await checkSpaghetti(options.repo, filesRead, extracted.symbols, extracted.relations, extracted.errors, dependencyState);
@@ -364,6 +364,21 @@ export async function runAudit(options: Options): Promise<string> {
     if (hotspotId) item.properties.evidence = `${String(item.properties.evidence)} This function is also reported as ${hotspotId} (hotspot, limit 50 lines or 10 branch markers)`;
   }
   const suggestionData = await createSuggestions(options.repo, spaghetti.results as Array<{ ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> }>, extracted.symbols, extracted.relations);
+  // Write the source results before the output checks read the run files.
+  await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
+  await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
+  if (options.verificationRuns?.length) {
+    const folders = [...new Set([...options.verificationRuns, output])];
+    const drawReport: DrawReport = { strata: [], shapes: [], rule: "", transfer: "" };
+    const sample = await drawVerificationSample(folders, undefined, drawReport);
+    await writeVerificationFile(output, sample, folders, drawReport);
+  }
+  intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode, "output", Boolean(options.verificationRuns?.length));
+  await attachSourceLines(options.repo, intentResult.results);
+  for (const item of intentResult.results) {
+    item.properties.findingId = `F-${String((sarif.runs[0]?.results.length ?? 0) + 1).padStart(4, "0")}`;
+    sarif.runs[0]?.results.push(item);
+  }
   await writeFile(join(output, "suggestions.json"), `${JSON.stringify({ schemaVersion: "1.0", suggestions: suggestionData.suggestions }, null, 2)}\n`);
   await writeFile(join(output, "intent.json"), `${JSON.stringify({ schemaVersion: "1.0", statements: intentResult.records }, null, 2)}\n`);
   await writeFile(join(output, "gap-table.json"), `${JSON.stringify({ schemaVersion: "1.0", counts: intentResult.counts, statements: intentResult.records }, null, 2)}\n`);
@@ -391,14 +406,8 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.1.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.2.0" }, graphFindings, graphIntents);
   graph.close();
-  if (options.verificationRuns?.length) {
-    const folders = [...new Set([...options.verificationRuns, output])];
-    const drawReport: DrawReport = { strata: [], shapes: [], rule: "", transfer: "" };
-    const sample = await drawVerificationSample(folders, undefined, drawReport);
-    await writeVerificationFile(output, sample, folders, drawReport);
-  }
   return output;
 }
 
