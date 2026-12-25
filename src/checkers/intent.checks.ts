@@ -524,3 +524,44 @@ test("FR-EXT-03 module export and signature findings", async () => temporary(asy
     }
   }
 }));
+
+test("Default export binds the module function when a method has the same name", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  await write(root, "a.ts", "class C { run() {} }\nfunction run() {}\nexport default run;\n");
+  await write(root, "b.ts", 'import run from "./a.js";\nrun();\n');
+  const graph = await collectTreeSitter(root, ["a.ts", "b.ts"]);
+  for (const kind of ["imports", "calls"]) {
+    assert.deepEqual(graph.relations.filter(r => r.kind === kind && r.from === "module:b.ts").map(r => r.to), ["a.ts:2:0:run"]);
+  }
+}));
+
+test("Inline default exports bind their declarations", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  for (const [source, name] of [["export default function run() {}", "run"], ["export default class C {}", "C"]]) {
+    await write(root, "a.ts", source!);
+    await write(root, "b.ts", 'import target from "./a.js";\n');
+    const graph = await collectTreeSitter(root, ["a.ts", "b.ts"]);
+    const target = graph.symbols.find(s => s.name === name)!;
+    assert.ok(target);
+    assert.deepEqual(graph.relations.filter(r => r.kind === "imports").map(r => r.to), [target.id]);
+  }
+}));
+
+test("A default export binds a single module declaration", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  await write(root, "a.ts", "function run() {}\nexport default run;\n");
+  await write(root, "b.ts", 'import run from "./a.js";\nrun();\n');
+  const graph = await collectTreeSitter(root, ["a.ts", "b.ts"]);
+  for (const kind of ["imports", "calls"]) assert.deepEqual(graph.relations.filter(r => r.kind === kind).map(r => r.to), ["a.ts:1:0:run"]);
+}));
+
+test("A default export does not bind a method-only name", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  await write(root, "a.ts", "class C { run() {} }\nexport default run;\n");
+  await write(root, "b.ts", 'import run from "./a.js";\nrun();\n');
+  const graph = await collectTreeSitter(root, ["a.ts", "b.ts"]);
+  const method = graph.symbols.find(s => s.name === "run")!;
+  assert.ok(method);
+  assert.ok(!graph.relations.some(r => r.to === method.id && (r.kind === "imports" || r.kind === "calls")));
+  assert.ok(graph.relations.some(r => r.kind === "imports" && r.to === "UNRESOLVED"));
+}));
