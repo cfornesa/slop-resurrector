@@ -4,12 +4,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { conceptRules } from "./import.js";
 import { readRun } from "./import.js";
-import { campaign, card } from "./campaign.js";
+import { campaign, card, servedResources } from "./campaign.js";
 import { status } from "./cli.js";
 import { statePath } from "./state.js";
 import { compare, compute, metrics } from "./progress.js";
-import { id, type Event, type Item, type Run } from "./types.js";
+import { id, type Event, type Item, type Mode, type Run } from "./types.js";
 
 const item = (changes:Partial<Item> = {}):Item => ({
   matchKey:"a",ordinal:1,ruleId:"SPG-PARAMS",class:"SPAGHETTI CODE",verdict:null,likelihood:null,
@@ -307,4 +308,238 @@ test("P5 import and Health use ordinals without changing event sequences",() => 
     assert.equal(events.at(-1)!.seq,3);
     assert.equal(events.at(-1)!.type,"run-imported");
   } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+// Each change to the served set requires a review of this list.
+const allowedPairs: Array<[string, Mode, string]> = [
+  [
+    "SPG-CYCLE-IMPORT",
+    "easy",
+    "Circular dependency"
+  ],
+  [
+    "SPG-CYCLE-IMPORT",
+    "medium",
+    "JavaScript modules"
+  ],
+  [
+    "SPG-CYCLE-IMPORT",
+    "hard",
+    "Dependency inversion principle"
+  ],
+  [
+    "SPG-CYCLE-CALL",
+    "easy",
+    "Circular dependency"
+  ],
+  [
+    "SPG-CYCLE-CALL",
+    "hard",
+    "Dependency inversion principle"
+  ],
+  [
+    "SPG-SHARED-STATE",
+    "easy",
+    "Global variable"
+  ],
+  [
+    "SPG-SHARED-STATE",
+    "medium",
+    "Variable scope, closure"
+  ],
+  [
+    "SPG-SHARED-STATE",
+    "hard",
+    "Reading 8: Mutability & Immutability"
+  ],
+  [
+    "SPG-VERBOSE-LENGTH",
+    "easy",
+    "Long Method"
+  ],
+  [
+    "SPG-VERBOSE-LENGTH",
+    "medium",
+    "Extract Method"
+  ],
+  [
+    "SPG-VERBOSE-LENGTH",
+    "hard",
+    "Replace Nested Conditional with Guard Clauses"
+  ],
+  [
+    "SPG-VERBOSE-BRANCHES",
+    "easy",
+    "Long Method"
+  ],
+  [
+    "SPG-VERBOSE-BRANCHES",
+    "medium",
+    "Extract Method"
+  ],
+  [
+    "SPG-VERBOSE-BRANCHES",
+    "hard",
+    "Replace Nested Conditional with Guard Clauses"
+  ],
+  [
+    "SPG-VERBOSE-NESTING",
+    "easy",
+    "Long Method"
+  ],
+  [
+    "SPG-VERBOSE-NESTING",
+    "medium",
+    "Extract Method"
+  ],
+  [
+    "SPG-VERBOSE-NESTING",
+    "hard",
+    "Replace Nested Conditional with Guard Clauses"
+  ],
+  [
+    "SPG-VERBOSE-DUPLICATE",
+    "easy",
+    "Duplicate Code"
+  ],
+  [
+    "SPG-VERBOSE-DUPLICATE",
+    "medium",
+    "Reading 4: Code Review"
+  ],
+  [
+    "SPG-VERBOSE-DUPLICATE",
+    "hard",
+    "Beck Design Rules"
+  ],
+  [
+    "QUAL-DUPLICATES",
+    "easy",
+    "Duplicate Code"
+  ],
+  [
+    "QUAL-DUPLICATES",
+    "medium",
+    "Reading 4: Code Review"
+  ],
+  [
+    "QUAL-DUPLICATES",
+    "hard",
+    "Beck Design Rules"
+  ],
+  [
+    "SPG-PARAMS",
+    "easy",
+    "Long Parameter List"
+  ],
+  [
+    "SPG-PARAMS",
+    "medium",
+    "Introduce Parameter Object"
+  ],
+  [
+    "SPG-PARAMS",
+    "hard",
+    "More on Functions"
+  ],
+  [
+    "BUG-CALL-SIGNATURE-MISMATCH",
+    "hard",
+    "More on Functions"
+  ],
+  [
+    "BUG-CALL-SIGNATURE-MISMATCH",
+    "easy",
+    "Functions"
+  ],
+  [
+    "BUG-CALL-SIGNATURE-MISMATCH",
+    "medium",
+    "Functions"
+  ],
+  [
+    "BUG-THROW-WITHOUT-HANDLER",
+    "easy",
+    "Error handling, \"try...catch\""
+  ],
+  [
+    "BUG-THROW-WITHOUT-HANDLER",
+    "medium",
+    "Control flow and error handling"
+  ],
+  [
+    "BUG-THROW-WITHOUT-HANDLER",
+    "hard",
+    "Errors"
+  ],
+  [
+    "BUG-NULL-USE",
+    "easy",
+    "Null"
+  ],
+  [
+    "BUG-NULL-USE",
+    "medium",
+    "Optional chaining '?.'"
+  ],
+  [
+    "BUG-NULL-USE",
+    "hard",
+    "Narrowing"
+  ],
+  [
+    "QUAL-DEAD-CODE",
+    "easy",
+    "Dead Code"
+  ],
+  [
+    "QUAL-DEAD-CODE",
+    "medium",
+    "no-unused-vars"
+  ],
+  [
+    "QUAL-DEAD-CODE",
+    "hard",
+    "Knip"
+  ],
+  [
+    "QUAL-UNUSED-VARIABLE",
+    "easy",
+    "Dead Code"
+  ],
+  [
+    "QUAL-UNUSED-VARIABLE",
+    "medium",
+    "no-unused-vars"
+  ],
+  [
+    "QUAL-UNUSED-VARIABLE",
+    "hard",
+    "Knip"
+  ],
+  [
+    "INTENT-FAIL",
+    "easy",
+    "Automated testing with Mocha"
+  ],
+  [
+    "INTENT-FAIL",
+    "medium",
+    "Reading 6: Specifications"
+  ],
+  [
+    "INTENT-FAIL",
+    "hard",
+    "6.005 Software Construction"
+  ]
+];
+
+test("P7 served lessons match the pinned rule, mode and title list",() => {
+  const actual = Object.values(conceptRules).flat().flatMap(rule =>
+    (["easy","medium","hard"] as const).flatMap(mode =>
+      servedResources(rule,mode).map(r => [rule,mode,r.title])));
+  const sorted = (rows: unknown[]) => rows.map(row => JSON.stringify(row)).sort();
+  assert.deepEqual(sorted(actual),sorted(allowedPairs));
+  assert.deepEqual(servedResources("QUAL-HOTSPOT","easy"),[]);
+  assert.deepEqual(servedResources("INTENT-INDETERMINATE","easy"),[]);
 });

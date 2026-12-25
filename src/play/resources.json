@@ -15,7 +15,10 @@
     "provider": "MDN",
     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules",
     "teaches": "How one file exports code and another imports it.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "SPG-CYCLE-IMPORT"
+    ]
   },
   {
     "concept": "Coupling and cycles",
@@ -114,7 +117,10 @@
     "provider": "Refactoring.Guru",
     "url": "https://refactoring.guru/smells/long-parameter-list",
     "teaches": "Why a function with many inputs is hard to use.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "SPG-PARAMS"
+    ]
   },
   {
     "concept": "Clear function inputs",
@@ -123,7 +129,10 @@
     "provider": "Refactoring.Guru",
     "url": "https://refactoring.guru/introduce-parameter-object",
     "teaches": "How to group inputs that belong together.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "SPG-PARAMS"
+    ]
   },
   {
     "concept": "Clear function inputs",
@@ -132,7 +141,35 @@
     "provider": "TypeScript Handbook",
     "url": "https://www.typescriptlang.org/docs/handbook/2/functions.html",
     "teaches": "How types describe the ways to call a function.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "SPG-PARAMS",
+      "BUG-CALL-SIGNATURE-MISMATCH"
+    ]
+  },
+  {
+    "concept": "Clear function inputs",
+    "mode": "easy",
+    "title": "Functions",
+    "provider": "javascript.info",
+    "url": "https://javascript.info/function-basics",
+    "teaches": "What happens when a call gives fewer values than the function lists.",
+    "status": "UNVERIFIED",
+    "rules": [
+      "BUG-CALL-SIGNATURE-MISMATCH"
+    ]
+  },
+  {
+    "concept": "Clear function inputs",
+    "mode": "medium",
+    "title": "Functions",
+    "provider": "MDN",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions",
+    "teaches": "How a call's values fill a function's inputs, with default and rest inputs.",
+    "status": "UNVERIFIED",
+    "rules": [
+      "BUG-CALL-SIGNATURE-MISMATCH"
+    ]
   },
   {
     "concept": "Failure handling",
@@ -141,7 +178,10 @@
     "provider": "javascript.info",
     "url": "https://javascript.info/try-catch",
     "teaches": "How code catches a failure.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "BUG-THROW-WITHOUT-HANDLER"
+    ]
   },
   {
     "concept": "Failure handling",
@@ -150,7 +190,10 @@
     "provider": "MDN",
     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling",
     "teaches": "How to throw and catch errors in JavaScript.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "BUG-THROW-WITHOUT-HANDLER"
+    ]
   },
   {
     "concept": "Failure handling",
@@ -159,7 +202,10 @@
     "provider": "Node.js documentation",
     "url": "https://nodejs.org/api/errors.html",
     "teaches": "The error types in Node.js and how errors move to the caller.",
-    "status": "VERIFIED"
+    "status": "VERIFIED",
+    "rules": [
+      "BUG-THROW-WITHOUT-HANDLER"
+    ]
   },
   {
     "concept": "Empty values",
@@ -204,15 +250,6 @@
     "provider": "ESLint documentation",
     "url": "https://eslint.org/docs/latest/rules/no-unused-vars",
     "teaches": "What a linter counts as an unused variable.",
-    "status": "VERIFIED"
-  },
-  {
-    "concept": "Unused code",
-    "mode": "medium",
-    "title": "Validation and ESLint",
-    "provider": "Full Stack Open (University of Helsinki, MOOC)",
-    "url": "https://fullstackopen.com/en/part3/validation_and_es_lint/",
-    "teaches": "How to set up a linter in a Node.js project.",
     "status": "VERIFIED"
   },
   {

@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { concept } from "./import.js";
+import { concept, conceptRules } from "./import.js";
 import { disputes, eligible, hotspot, uncertain, weights, type Progress } from "./progress.js";
 import { id, type Item, type Mode } from "./types.js";
 
-export const resources: Array<{concept:string;mode:Mode;title:string;provider:string;url:string;teaches:string;status:string}> =
+export const resources: Array<{concept:string;mode:Mode;title:string;provider:string;url:string;teaches:string;status:string;rules?:string[]}> =
   JSON.parse(readFileSync(fileURLToPath(new URL("../../src/play/resources.json",import.meta.url)),"utf8"));
+export function servedResources(rule:string, mode:Mode) {
+  const name = concept(rule);
+  if (!conceptRules[name]?.includes(rule)) return [];
+  return resources.filter(r => r.concept === name && r.mode === mode && (!r.rules || r.rules.includes(rule)));
+}
 const lessons: Record<string,[string,string,string]> = {
   "SPG-CYCLE-IMPORT":["Files import each other in a cycle.","A change in one file can affect the other files.","Can we remove one import in this cycle?"],
   "SPG-CYCLE-CALL":["Functions call each other in a cycle.","It can be hard to follow where a call goes.","Can we make the calls go in one direction?"],
@@ -93,7 +98,7 @@ export function card(i:Item, mode:Mode, number:number, p:Progress): string {
   const disputed = disputes(p,i.ruleId);
   lines.push(`Disputed findings of this rule in the newest run: ${disputed.byRule} of ${disputed.ruleTotal}.`);
   if (i.class === "QUALITY" && !uncertain(i) && !hotspot(i)) lines.push("Text matches before you confirm:",...i.matches.length ? i.matches : ["No text matches were available."]);
-  for (const r of resources.filter(r => r.concept === concept(i.ruleId) && r.mode === mode))
+  for (const r of (uncertain(i) ? [] : servedResources(i.ruleId, mode)))
     lines.push(`Resource (${r.status}): ${r.title} · ${r.provider}\n${r.url}\n${r.teaches}`);
   return lines.join("\n");
 }
