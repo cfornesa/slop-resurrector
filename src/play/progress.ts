@@ -55,11 +55,11 @@ export type Progress = {
   run?: Run; mode: Mode; session?: { mode: Mode; seq: number }; calls: Map<string,Call>;
   points: number; ledger: Array<{eventSeq:number; matchKey:string; kind:string; points:number; ruleRef:string; weightsVersion:string}>;
   health: Array<{fromRunSeq:number; toRunSeq:number; resolved:number; new:number; comparable:boolean; reason:string}>;
-  delta?: Delta; resolved: Item[]; unknown: Item[]; history: Run[];
+  delta?: Delta; pairResolved: Item[]; resolved: Item[]; confirmedResolved: Item[]; unknown: Item[]; history: Run[];
 };
 
 export function compute(events: Event[]): Progress {
-  const out: Progress = {mode:"easy", calls:new Map(), points:0, ledger:[], health:[], resolved:[], unknown:[], history:[]};
+  const out: Progress = {mode:"easy", calls:new Map(), points:0, ledger:[], health:[], pairResolved:[], resolved:[], confirmedResolved:[], unknown:[], history:[]};
   let current = new Map<string,Track>();
   const past = new Map<string,Track>();
   const award = (seq:number, item:Item, kind:string, points:number, ruleRef:string) => {
@@ -87,15 +87,16 @@ export function compute(events: Event[]): Progress {
     const next = new Map<string,Track>();
     if (out.run) {
       const delta = compare(out.run,e); out.delta = delta;
+      out.pairResolved = delta.states.filter(s => s.state === "Resolved" && current.get(id(s.item))?.call !== "dispute").map(s => s.item);
       const relevant = (i:Item) => !uncertain(i) && !hotspot(i) && (i.class === "SPAGHETTI CODE" || i.class === "POTENTIAL BUG");
       out.health.push({fromRunSeq:out.run.seq,toRunSeq:e.seq,comparable:delta.comparable,reason:delta.reason,
-        resolved:delta.states.filter(s => s.state === "Resolved" && relevant(s.item) && current.get(id(s.item))?.call !== "dispute").length,
+        resolved:out.pairResolved.filter(relevant).length,
         new:delta.added.filter(relevant).length});
       out.unknown = [];
       for (const s of delta.states) {
         const t = current.get(id(s.item));
         if (!t) continue;
-        if (s.state === "Resolved" && t.call !== "dispute") {
+        if (out.pairResolved.includes(s.item)) {
           t.resolved = true;
           if (t.confirmedAt !== undefined && t.confirmedAt < e.seq && !t.rewarded && eligible(t.item,t.call)) {
             award(e.seq,t.item,"resolved",weights[t.item.class]?.resolved ?? 0,"R6"); t.rewarded = true;
@@ -119,22 +120,32 @@ export function compute(events: Event[]): Progress {
     current = next; out.run = e; out.history.push(e);
   }
   out.calls = new Map([...current].filter(([,t]) => t.call).map(([k,t]) => [k,t.call!]));
-  out.resolved = [...past.values()].filter(t => t.resolved && t.call !== "dispute").map(t => t.item);
+  const resolved = [...past.values()].filter(t => t.resolved && t.call !== "dispute");
+  out.resolved = resolved.map(t => t.item);
+  out.confirmedResolved = resolved.filter(t => t.confirmedAt !== undefined).map(t => t.item);
   return out;
+}
+
+export function disputes(p: Progress, ruleId?: string) {
+  const items = p.run?.items ?? [];
+  const findings = items.filter(i => p.calls.get(id(i)) === "dispute");
+  const statements = new Set(findings.map(i => i.intentKey).filter((key): key is string => !!key));
+  return {findings:findings.length, byRule:findings.filter(i => i.ruleId === ruleId).length,
+    ruleTotal:items.filter(i => i.ruleId === ruleId).length, statements};
 }
 
 export function metrics(p: Progress) {
   const run = p.run;
-  const disputed = new Set((run?.items ?? []).filter(i => p.calls.get(id(i)) === "dispute").map(i => i.intentKey));
-  const statements = (run?.intentVerdicts ?? []).filter(v => !disputed.has(v.key));
+  const disputed = disputes(p);
+  const statements = (run?.intentVerdicts ?? []).filter(v => !disputed.statements.has(v.key));
   const pass = statements.filter(v => v.verdict === "PASS").length;
   const fail = statements.filter(v => v.verdict === "FAIL").length;
   const undecided = statements.filter(v => v.verdict === "INDETERMINATE").length;
   const classes = ["SPAGHETTI CODE","POTENTIAL BUG","QUALITY"];
-  return {pass,fail,undecided,total:statements.length,disputed:[...disputed].filter(Boolean).length,
+  return {pass,fail,undecided,total:statements.length,disputed:disputed.statements.size, disputedFindings:disputed.findings,
     quality:classes.map(c => ({class:c,
       open:(run?.items ?? []).filter(i => i.class === c && eligible(i,p.calls.get(id(i))) && (c !== "POTENTIAL BUG" || i.verdict === "POTENTIAL")).length,
-      resolved:p.resolved.filter(i => i.class === c).length,
+      resolved:(c === "QUALITY" ? p.confirmedResolved : p.resolved).filter(i => i.class === c).length,
       unknown:p.unknown.filter(i => i.class === c && !hotspot(i) && (c !== "QUALITY" || p.calls.get(id(i)) === "confirm")).length
     }))};
 }

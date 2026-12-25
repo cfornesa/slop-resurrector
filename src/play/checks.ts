@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readRun } from "./import.js";
-import { campaign } from "./campaign.js";
+import { campaign, card } from "./campaign.js";
 import { status } from "./cli.js";
 import { statePath } from "./state.js";
 import { compare, compute, metrics } from "./progress.js";
@@ -259,5 +259,52 @@ test("T14 a version change pays no points",() => {
     const shown=command(["status"],repo,home);
     assert.match(shown,/Points: 0/);
     assert.match(shown,/The tool version changed/);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test("P1 disputes name findings and intent statements",() => {
+  const a=item(), b=item({matchKey:"b",class:"INTENT GAP",ruleId:"INTENT-FAIL",intentKey:"k"});
+  const first=compute([run(1,[a,b]),judge(2,"dispute",a)]);
+  assert.match(status(first,false),/Disputed findings in total: 1\. Disputed intent statements: 0\./);
+  const second=compute([run(1,[a,b]),judge(2,"dispute",a),judge(3,"dispute",b)]);
+  assert.match(status(second,false),/Disputed findings in total: 2\. Disputed intent statements: 1\./);
+  assert.equal(metrics(second).total,0);
+  assert.match(card(a,"easy",1,second),/Disputed findings of this rule in the newest run: 1 of 1\./);
+});
+
+test("P2 resolved pairs exclude disputes and feed class counts",() => {
+  const a=item(), b=item({matchKey:"b"}), q=item({matchKey:"q",class:"QUALITY"});
+  const p=compute([run(1,[a,b,q]),judge(2,"dispute",b),empty(3)]);
+  assert.deepEqual(p.pairResolved.map(id),[id(a),id(q)]);
+  assert.equal(metrics(p).quality[0]!.resolved,1);
+  assert.equal(p.health[0]!.resolved,1);
+});
+
+test("P3 Health names its class scope",() => {
+  const q=item({class:"QUALITY"});
+  const p=compute([run(1,[q]),empty(2)]);
+  assert.equal(p.pairResolved.length,1);
+  assert.match(status(p,false),/Spaghetti code and potential bugs only: 0 resolved, 0 new/);
+});
+
+test("P4 quality resolved requires confirmation",() => {
+  const q=item({class:"QUALITY"});
+  const a=compute([run(1,[q]),empty(2)]);
+  const b=compute([run(1,[q]),judge(2,"confirm",q),empty(3)]);
+  assert.equal(a.pairResolved.length,1);
+  assert.equal(metrics(a).quality[2]!.resolved,0);
+  assert.equal(metrics(b).quality[2]!.resolved,1);
+});
+
+test("P5 import and Health use ordinals without changing event sequences",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state");
+    assert.match(command(["import",folder],repo,home),/Imported run 1 \(folder run\)\./);
+    command(["next"],repo,home);
+    assert.match(command(["import",folder],repo,home),/Imported run 2 \(folder run\)\./);
+    assert.match(command(["status"],repo,home),/Run 1 to 2\./);
+    const events=readFileSync(join(home,readdirSync(home)[0]!,"events.jsonl"),"utf8").trim().split("\n").map(s=>JSON.parse(s) as Event);
+    assert.equal(events.at(-1)!.seq,3);
+    assert.equal(events.at(-1)!.type,"run-imported");
   } finally {rmSync(root,{recursive:true,force:true});}
 });
