@@ -90,7 +90,7 @@ function groupSummary(p:ReturnType<typeof compute>): string[] {
 function deltaText(p:ReturnType<typeof compute>): string[] {
   if (!p.delta) return [];
   const d = p.delta;
-  return [`Since the last run: ${p.pairResolved.length} resolved, ${d.states.filter(s => s.state === "Open").length} open, ${d.added.length} new, ${d.states.filter(s => s.state === "Unknown").length} unknown.`,
+  return [`Since the last run: ${p.pairResolved.length} resolved, ${d.states.filter(s => s.state === "Open").length} open, ${d.added.length} new, ${d.states.filter(s => s.state === "Unknown").length} unknown, ${d.states.filter(s => s.state === "Removed").length} removed.`,
     ...d.states.filter(s => s.state !== "Open" && (s.state !== "Resolved" || p.pairResolved.includes(s.item))).map(s => `${s.state}: ${s.item.ruleId} · ${s.item.file} · ${s.item.scope}`),
     ...d.added.map(i => `New: ${i.ruleId} · ${i.file} · ${i.scope}`)];
 }

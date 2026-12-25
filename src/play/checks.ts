@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { conceptRules } from "./import.js";
+import { conceptRules, hash } from "./import.js";
 import { readRun } from "./import.js";
 import { campaign, card, servedResources } from "./campaign.js";
 import { status } from "./cli.js";
@@ -563,4 +563,54 @@ test("P7 served lessons match the pinned rule, mode and title list",() => {
   assert.deepEqual(sorted(actual),sorted(allowedPairs));
   assert.deepEqual(servedResources("QUAL-HOTSPOT","easy"),[]);
   assert.deepEqual(servedResources("INTENT-INDETERMINATE","easy"),[]);
+});
+
+const ik = (value:string) => hash(JSON.stringify(["intent.md",value]));
+const gap = (sid = "NFR-01") => item({class:"INTENT GAP",ruleId:"INTENT-FAIL",file:"intent.md",
+  matchKey:"finding-"+sid,intentKey:ik(sid),verdict:"FAIL",message:"FAIL: "+sid+": old"});
+const ir = (seq:number, rows:Array<[string,string,string]>, items:Item[] = []):Run => ({
+  ...run(seq,items),intentFiles:["/subject/intent.md"],
+  intentVerdicts:rows.map(([sid,text,verdict]) => ({key:ik(sid),sourceFile:"intent.md",id:sid,text,verdict}))
+});
+const beforeGap = () => ir(1,[["NFR-01","old","FAIL"]],[gap()]);
+const stateOf = (a:Run,b:Run) => compare(a,b).states[0]!.state;
+test("I1 fixed markdown intent resolves and pays once",() => {
+  const a=beforeGap(), b=ir(3,[["NFR-01","old","PASS"]]);
+  assert.equal(stateOf(a,b),"Resolved");
+  const p=compute([a,judge(2,"confirm",a.items[0]!),b,{...b,seq:4}]);
+  assert.equal(p.points,5); assert.equal(p.ledger.filter(l=>l.kind==="resolved").length,1);
+  assert.equal(compute([a,judge(2,"confirm",a.items[0]!),b]).pairResolved.length,1);
+});
+test("I2 missing or unreadable intent stays unknown",() => {
+  const a=beforeGap(), b=ir(2,[]);
+  for(const r of [{...b,intentFiles:[]},{...b,collectors:[{name:"intent",status:"failed"}]}])
+    assert.equal(stateOf(a,r),"Unknown");
+});
+test("I3 edits change and removals do not resolve",() => {
+  const a=beforeGap();
+  assert.equal(stateOf(a,ir(2,[["NFR-01","new","PASS"]])),"Changed");
+  assert.ok(["Removed","Unknown"].includes(stateOf(a,ir(2,[]))));
+  assert.equal(stateOf(a,ir(2,[["NFR-01","new","FAIL"]],[gap()])),"Changed");
+});
+test("I4 a new failing statement does not replace a fixed one",() => {
+  const d=compare(beforeGap(),ir(2,[["NFR-01","old","PASS"],["NFR-02","other","FAIL"]],[gap("NFR-02")]));
+  assert.equal(d.states[0]!.state,"Resolved"); assert.equal(d.added[0]!.intentKey,ik("NFR-02"));
+});
+test("I5 unchanged failing intent stays open",() => {
+  assert.equal(stateOf(beforeGap(),ir(2,[["NFR-01","old","FAIL"]],[gap()])),"Open");
+});
+test("I6 saved text keys read fixes, edits and removals safely",() => {
+  const old=gap(); old.intentKey=ik("old");
+  const a={...beforeGap(),items:[old],intentVerdicts:[{key:ik("old"),verdict:"FAIL"}]};
+  assert.equal(stateOf(a,ir(2,[["NFR-01","old","PASS"]])),"Resolved");
+  assert.equal(stateOf(a,ir(2,[["NFR-01","new","PASS"]])),"Changed");
+  assert.ok(["Removed","Unknown"].includes(stateOf(a,ir(2,[]))));
+  assert.equal(stateOf(a,{...ir(2,[["NFR-01","old","PASS"]]),toolVersion:"2"}),"Unknown");
+});
+test("I7 unlabelled text survives renumbering and a written ID",() => {
+  const old=gap("INT-002"), a=ir(1,[["INT-002","old","FAIL"]],[old]);
+  for(const sid of ["INT-001","NFR-01"]) {
+    assert.equal(stateOf(a,ir(2,[[sid,"old","PASS"]])),"Resolved");
+    assert.equal(stateOf(a,ir(2,[[sid,"old","FAIL"]],[gap(sid)])),"Open");
+  }
 });
