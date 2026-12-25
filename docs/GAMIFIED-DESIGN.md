@@ -97,38 +97,39 @@ The quoted source line comes first. The pseudocode comes second, because most li
 
 **Outside resources (owner ruling E5).** Each card has a resource field. It holds a small set of links to real outside learning material for the card's concept and the user's mode. The links are data that ships with the tool. The tool never opens or fetches a link (FR-PLY-07). It prints the link. The user opens it in their own browser. A resource never changes a finding, a verdict, a point or a metric.
 
-The table has one row for each link, with these columns: concept, mode, title, provider, URL, what it teaches, status. Status is VERIFIED only when a person or an agent opened the URL and it showed the named material. All other rows are UNVERIFIED, and the card says so. The seed below covers the concepts that have rules in an audit of this repo at `96bdb25`. All rows were opened on Dec 24, 2026. An outside page can change after that date.
+The table has one row for each link. The columns include the rule list when an entry has one. Status is VERIFIED only when a person or an agent opened the URL and it showed the named material. All other rows are UNVERIFIED, and the card says so. An outside page can change after it is checked. The seed covers the concepts in this table. An empty rule list cell means the entry serves all rules of the concept.
 
-| Concept | Mode | Title | Provider | URL | What it teaches | Status |
-|---|---|---|---|---|---|---|
-| Coupling and cycles | easy | Circular dependency | Wikipedia | https://en.wikipedia.org/wiki/Circular_dependency | What it means when modules depend on each other. | VERIFIED |
-| Coupling and cycles | medium | JavaScript modules | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules | How one file exports code and another imports it. | VERIFIED |
-| Coupling and cycles | hard | Dependency inversion principle | Wikipedia | https://en.wikipedia.org/wiki/Dependency_inversion_principle | How to turn a dependency around so modules are less tied. | VERIFIED |
-| Shared mutable state | easy | Global variable | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Global_variable | What a variable is that all code can see. | VERIFIED |
-| Shared mutable state | medium | Variable scope, closure | javascript.info | https://javascript.info/closure | Where a variable is visible and how to keep it local. | VERIFIED |
-| Shared mutable state | hard | Reading 8: Mutability & Immutability | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/08-immutability/ | The risks when more than one part can change the same value. | VERIFIED |
-| Small functions | easy | Long Method | Refactoring.Guru | https://refactoring.guru/smells/long-method | Why a long function is hard to work with. | VERIFIED |
-| Small functions | medium | Extract Method | Refactoring.Guru | https://refactoring.guru/extract-method | How to move a part of a function into its own function. | VERIFIED |
-| Small functions | hard | Replace Nested Conditional with Guard Clauses | Refactoring.Guru | https://refactoring.guru/replace-nested-conditional-with-guard-clauses | How to make deep conditions flat. | VERIFIED |
-| One source of truth | easy | Duplicate Code | Refactoring.Guru | https://refactoring.guru/smells/duplicate-code | Why two copies of the same code cause work. | VERIFIED |
-| One source of truth | medium | Reading 4: Code Review | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/04-code-review/ | The "Don't repeat yourself" rule, with other review rules. | VERIFIED |
-| One source of truth | hard | Beck Design Rules | Martin Fowler | https://martinfowler.com/bliki/BeckDesignRules.html | How "no duplication" fits with clear design. | VERIFIED |
-| Clear function inputs | easy | Long Parameter List | Refactoring.Guru | https://refactoring.guru/smells/long-parameter-list | Why a function with many inputs is hard to use. | VERIFIED |
-| Clear function inputs | medium | Introduce Parameter Object | Refactoring.Guru | https://refactoring.guru/introduce-parameter-object | How to group inputs that belong together. | VERIFIED |
-| Clear function inputs | hard | More on Functions | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/functions.html | How types describe the ways to call a function. | VERIFIED |
-| Failure handling | easy | Error handling, "try...catch" | javascript.info | https://javascript.info/try-catch | How code catches a failure. | VERIFIED |
-| Failure handling | medium | Control flow and error handling | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling | How to throw and catch errors in JavaScript. | VERIFIED |
-| Failure handling | hard | Errors | Node.js documentation | https://nodejs.org/api/errors.html | The error types in Node.js and how errors move to the caller. | VERIFIED |
-| Empty values | easy | Null | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Null | What an empty value is. | VERIFIED |
-| Empty values | medium | Optional chaining '?.' | javascript.info | https://javascript.info/optional-chaining | How to read a property when the object can be empty. | VERIFIED |
-| Empty values | hard | Narrowing | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/narrowing.html | How checks in code tell the type system that a value is present. | VERIFIED |
-| Unused code | easy | Dead Code | Refactoring.Guru | https://refactoring.guru/smells/dead-code | What unused code is and why to remove it. | VERIFIED |
-| Unused code | medium | no-unused-vars | ESLint documentation | https://eslint.org/docs/latest/rules/no-unused-vars | What a linter counts as an unused variable. | VERIFIED |
-| Unused code | medium | Validation and ESLint | Full Stack Open (University of Helsinki, MOOC) | https://fullstackopen.com/en/part3/validation_and_es_lint/ | How to set up a linter in a Node.js project. | VERIFIED |
-| Unused code | hard | Knip | Knip documentation | https://knip.dev/ | How an outside tool finds unused files, exports and packages. | VERIFIED |
-| Code matches intent | easy | Automated testing with Mocha | javascript.info | https://javascript.info/testing-mocha | How to write down what code must do and check it. | VERIFIED |
-| Code matches intent | medium | Reading 6: Specifications | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/06-specifications/ | How to state what a function promises. | VERIFIED |
-| Code matches intent | hard | 6.005 Software Construction | MIT OpenCourseWare (MOOC) | https://ocw.mit.edu/courses/6-005-software-construction-spring-2016/ | A full course on specifications, tests and code that is safe to change. | VERIFIED |
+| Concept | Mode | Title | Provider | URL | What it teaches | Status | Rules |
+|---|---|---|---|---|---|---|---|
+| Coupling and cycles | easy | Circular dependency | Wikipedia | https://en.wikipedia.org/wiki/Circular_dependency | What it means when modules depend on each other. | VERIFIED |  |
+| Coupling and cycles | medium | JavaScript modules | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules | How one file exports code and another imports it. | VERIFIED | SPG-CYCLE-IMPORT |
+| Coupling and cycles | hard | Dependency inversion principle | Wikipedia | https://en.wikipedia.org/wiki/Dependency_inversion_principle | How to turn a dependency around so modules are less tied. | VERIFIED |  |
+| Shared mutable state | easy | Global variable | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Global_variable | What a variable is that all code can see. | VERIFIED |  |
+| Shared mutable state | medium | Variable scope, closure | javascript.info | https://javascript.info/closure | Where a variable is visible and how to keep it local. | VERIFIED |  |
+| Shared mutable state | hard | Reading 8: Mutability & Immutability | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/08-immutability/ | The risks when more than one part can change the same value. | VERIFIED |  |
+| Small functions | easy | Long Method | Refactoring.Guru | https://refactoring.guru/smells/long-method | Why a long function is hard to work with. | VERIFIED |  |
+| Small functions | medium | Extract Method | Refactoring.Guru | https://refactoring.guru/extract-method | How to move a part of a function into its own function. | VERIFIED |  |
+| Small functions | hard | Replace Nested Conditional with Guard Clauses | Refactoring.Guru | https://refactoring.guru/replace-nested-conditional-with-guard-clauses | How to make deep conditions flat. | VERIFIED |  |
+| One source of truth | easy | Duplicate Code | Refactoring.Guru | https://refactoring.guru/smells/duplicate-code | Why two copies of the same code cause work. | VERIFIED |  |
+| One source of truth | medium | Reading 4: Code Review | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/04-code-review/ | The "Don't repeat yourself" rule, with other review rules. | VERIFIED |  |
+| One source of truth | hard | Beck Design Rules | Martin Fowler | https://martinfowler.com/bliki/BeckDesignRules.html | How "no duplication" fits with clear design. | VERIFIED |  |
+| Clear function inputs | easy | Long Parameter List | Refactoring.Guru | https://refactoring.guru/smells/long-parameter-list | Why a function with many inputs is hard to use. | VERIFIED | SPG-PARAMS |
+| Clear function inputs | medium | Introduce Parameter Object | Refactoring.Guru | https://refactoring.guru/introduce-parameter-object | How to group inputs that belong together. | VERIFIED | SPG-PARAMS |
+| Clear function inputs | hard | More on Functions | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/functions.html | How types describe the ways to call a function. | VERIFIED | SPG-PARAMS, BUG-CALL-SIGNATURE-MISMATCH |
+| Clear function inputs | easy | Functions | javascript.info | https://javascript.info/function-basics | What happens when a call gives fewer values than the function lists. | UNVERIFIED | BUG-CALL-SIGNATURE-MISMATCH |
+| Clear function inputs | medium | Functions | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions | How a call's values fill a function's inputs, with default and rest inputs. | UNVERIFIED | BUG-CALL-SIGNATURE-MISMATCH |
+| Failure handling | easy | Error handling, "try...catch" | javascript.info | https://javascript.info/try-catch | How code catches a failure. | VERIFIED | BUG-THROW-WITHOUT-HANDLER |
+| Failure handling | medium | Control flow and error handling | MDN | https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Control_flow_and_error_handling | How to throw and catch errors in JavaScript. | VERIFIED | BUG-THROW-WITHOUT-HANDLER |
+| Failure handling | hard | Errors | Node.js documentation | https://nodejs.org/api/errors.html | The error types in Node.js and how errors move to the caller. | VERIFIED | BUG-THROW-WITHOUT-HANDLER |
+| Empty values | easy | Null | MDN Glossary | https://developer.mozilla.org/en-US/docs/Glossary/Null | What an empty value is. | VERIFIED |  |
+| Empty values | medium | Optional chaining '?.' | javascript.info | https://javascript.info/optional-chaining | How to read a property when the object can be empty. | VERIFIED |  |
+| Empty values | hard | Narrowing | TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/2/narrowing.html | How checks in code tell the type system that a value is present. | VERIFIED |  |
+| Unused code | easy | Dead Code | Refactoring.Guru | https://refactoring.guru/smells/dead-code | What unused code is and why to remove it. | VERIFIED |  |
+| Unused code | medium | no-unused-vars | ESLint documentation | https://eslint.org/docs/latest/rules/no-unused-vars | What a linter counts as an unused variable. | VERIFIED |  |
+| Unused code | hard | Knip | Knip documentation | https://knip.dev/ | How an outside tool finds unused files, exports and packages. | VERIFIED |  |
+| Code matches intent | easy | Automated testing with Mocha | javascript.info | https://javascript.info/testing-mocha | How to write down what code must do and check it. | VERIFIED |  |
+| Code matches intent | medium | Reading 6: Specifications | MIT 6.031 | https://web.mit.edu/6.031/www/sp22/classes/06-specifications/ | How to state what a function promises. | VERIFIED |  |
+| Code matches intent | hard | 6.005 Software Construction | MIT OpenCourseWare (MOOC) | https://ocw.mit.edu/courses/6-005-software-construction-spring-2016/ | A full course on specifications, tests and code that is safe to change. | VERIFIED |  |
 
 | Pareto concept | Rules |
 |---|---|
@@ -212,7 +213,7 @@ The user chooses easy, medium or hard. Each rule is a test.
 - M1. The mode is the user's choice. The layer stores it as the event `mode-set` (`seq`, `decidedAt`, `mode`). The newest event applies. With no event the mode is easy.
 - M2. Lesson depth. Easy (surface): the card of section 2. Medium (intermediate): the card, the name of the pattern, and the suggestion text if one exists, with its suggestion wording (section 6). Hard (deep): the medium card, the check's evidence and numbers, the accuracy record of the class, and when the pattern can be acceptable.
 - M3. Session size. A session is 3 items in easy, 5 in medium and 10 in hard. It takes items in campaign order. Each screen still holds one item. The event `session-started` (`seq`, `decidedAt`, `mode`) starts a session. The user can start another at once.
-- M4. Resource set. The card shows the resource rows of its concept for the current mode.
+- M4. Resource set. The card shows rows for the current mode and the rule in its concept list. If a row has a rule list, that list must also contain the rule. An unmapped rule has no resource. An item that the tool could not decide has no resource. The Pattern line can still show the default concept name.
 - M5. A mode never changes a finding, a verdict, a points value or a metric value.
 - M6. The honesty wording of section 6 and the coverage facts show in all modes.
 
