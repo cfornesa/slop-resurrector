@@ -292,21 +292,37 @@ For a, c, d2 and d3, a judged event still finds its item in its own run by `matc
 
 ## 6. Questions for the owner
 
-1. **Which shape?**
+1. **Which shape?** (Ruled: see section 7.)
    - (i) d4 with context recorded by the audit. It keeps the most judgments among the safe shapes. It has the most lines.
    - (ii) d1, the count guard. It is 6 lines and needs no new data. It loses the group and fails P6 and one-out, one-in.
    - (iii) Line identity (a or c). The evidence is against it: it moves judgments on a line move, and it fails test T3.
-2. **A finding whose context or line changed, with no member removed: what happens?**
+2. **A finding whose context or line changed, with no member removed: what happens?** (Ruled: see section 7.)
    - (i) It reads Unknown, and its judgment is dropped (d4 today).
    - (ii) It keeps its judgment when the group count is equal (d1 behaviour). Then one-out, one-in stays silent.
-3. **Is detection alone acceptable if prevention costs too much?** Detection is d1. It stops the slide in section 2. It does not keep identity. Issue #53 accepts "detected and not applied silently".
-4. **What happens to judgments and points recorded before the change?**
+3. **Is detection alone acceptable if prevention costs too much?** Detection is d1. It stops the slide in section 2. It does not keep identity. Issue #53 accepts "detected and not applied silently". (Ruled: see section 7.)
+4. **What happens to judgments and points recorded before the change?** (Ruled: see section 7.)
    - (i) Recompute. Some judgments read Unknown and points can go down (7 to 1 in S2).
    - (ii) Keep the old pairing for run pairs where either run has no new data. The old wrong points stay. This needs a small version check. **ASSUMPTION** for size.
-5. **A group count change makes the whole run pair "not comparable", so Health shows a gap. Is that right?**
+5. **A group count change makes the whole run pair "not comparable", so Health shows a gap. Is that right?** (Ruled: see section 7.)
    - (i) Yes. It is the present rule for any Unknown item.
    - (ii) No. Count these items apart and keep the pair comparable. This is a change of `compare()`. **ASSUMPTION** for size.
-6. **Equal same-line pairs cannot be told apart. Is a permanent Unknown on change acceptable for them?**
+6. **Equal same-line pairs cannot be told apart. Is a permanent Unknown on change acceptable for them?** (Ruled: see section 7.)
    - (i) Yes.
    - (ii) No. Then the checkers must write a column and the use text. This changes the audit output. It still cannot separate equal expressions.
-7. **The false `Resolved` in the `Changed` step** (section 4.1: an edited line, the call that stays is reported resolved). This also happens when no identity slid. Should it be in the #53 build or in a new issue?
+7. **The false `Resolved` in the `Changed` step** (section 4.1: an edited line, the call that stays is reported resolved). This also happens when no identity slid. Should it be in the #53 build or in a new issue? (Ruled: see section 7.)
+
+## 7. Ruling record
+
+The owner ruled the #53 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #53 by Muse as comment 8078044568. One build, version 0.23.0.
+
+- Question 1: shape d4, with the context recorded by the audit. Identity stays as it is. For shared keys only, items pair by the context of their surrounding lines; an unclear pair reads Unknown. The context is recorded during the audit (`src/evidence/source-lines.ts`, per this probe) and read from the audit output at import. Reading the source tree at import is not acceptable: this probe proved it carries a judgment across the slide when the tree has changed.
+- Question 2: option (i). A finding whose context changed, with no member removed, reads Unknown and its judgment is dropped. Named cost, accepted: an edited comment inside the context window can cost a finding its judgment.
+- Question 3: detection alone is not the pick. d4 is detection plus correct pairing where the context separates the members.
+- Question 4: option (i), recompute. Points can go down on replay (7 to 1 in this probe's session S2). Those points were paid for a fix that never happened. No event is deleted; the event log does not change.
+- Question 5: option (i). A group count change makes the run pair not comparable, and Health shows its gap line, as it does for any Unknown item today.
+- Question 6: option (i). Equal same-line pairs read Unknown on change, permanently. Nothing stored can separate them (section 4).
+- Question 7: filed apart as issue #57. The false `Resolved` in the `Changed` step (section 4.1) happens with no identity slide, so it is a different mechanism and does not widen this build.
+
+Price note: this probe priced d4 at about 34 source lines plus about 6 for the audit-recorded context (the second figure an estimate, not built in the probe). If the build lane measures the total materially above that, it stops before committing and the price returns to the owner.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #53 and closes it after verifying the build merge.
