@@ -37,7 +37,7 @@ export function main(args:string[]): string {
   }
   if (command === "status") return status(p,rest.includes("--md"));
   if (!p.run) throw new Error("Import a run first.");
-  const ordered = campaign(p).ordered;
+  const ordered = campaign(compute(events.filter(e => e.seq <= p.run!.seq))).ordered;
   const find = (n:string|undefined): Item => {
     if (!n || !/^[1-9]\d*$/.test(n) || !ordered[Number(n)-1]) throw new Error("Give a valid item number.");
     return ordered[Number(n)-1]!;
@@ -85,7 +85,7 @@ function groupSummary(p:ReturnType<typeof compute>): string[] {
   const c = campaign(p);
   return ["Campaign groups:",...["Untangle","Check for breakage","Verify first","For information","Open questions"].map((name,n) => `${name}: ${c.groups[n]!.length}`),
     `Leading set: ${c.leading.length} items.`,"This is the part of the topic with the most effect on your code. It is not the whole topic.",
-    ...c.leading.map((i,n) => `${n+1}. ${i.ruleId} · ${i.file || "No location"}`)];
+    ...c.leading.map(i => `${c.ordered.indexOf(i)+1}. ${i.ruleId} · ${i.file || "No location"}`)];
 }
 function deltaText(p:ReturnType<typeof compute>): string[] {
   if (!p.delta) return [];
