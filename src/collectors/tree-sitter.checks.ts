@@ -200,3 +200,80 @@ test("R6 nested var loops", async () => {
 test("R7 var read after loop", async () => {
   await loopCase("function f() {\nfor (var i=0;;) {break;}\nreturn i;\n}", [2], 0);
 });
+
+type TargetRow = [string, number];
+async function targets(source: string, expected: TargetRow[], unused: string[] = [], file = "case.js") {
+  const r = await unusedCase({ [file]: source });
+  assert.deepEqual(r.collected.errors, []);
+  const symbols = new Map(r.collected.symbols.map(s => [s.id, s]));
+  const reads = [];
+  for (const relation of r.collected.relations) if (relation.kind === "reads") reads.push(relation);
+  assert.ok(!reads.some(x => x.to === "UNRESOLVED" && x.reasonClass === "AMBIGUOUS"));
+  const ids = new Set<string>();
+  for (const read of reads) if (symbols.get(read.to)?.kind === "variable") ids.add(read.to);
+  const actual = [...ids].map(id => [symbols.get(id)!.name, symbols.get(id)!.startLine] as TargetRow);
+  const order = (rows: TargetRow[]) => rows.map(x => JSON.stringify(x)).sort();
+  assert.deepEqual(order(actual), order(expected));
+  assert.deepEqual(unusedNames(r.findings).sort(), unused.map(n => "Variable " + n + " has no read relation.").sort());
+}
+test("L1 loop shadows unread outer", async () => {
+  await targets("const item = 1;\nfunction f(xs) {\nfor (const item of xs) { use(item); }\n}", [["item", 3]], ["item"]);
+});
+test("L2 catch shadows unread outer", async () => {
+  await targets("const e = 1;\nfunction f() {\ntry { g(); } catch (e) { use(e); }\n}", [["e", 3]], ["e"]);
+});
+test("L3 separate owners retain outer targets", async () => {
+  await targets("const item = 1;\nfor (const item of xs) { inside(item); }\nfunction after() { use(item); }", [["item", 1], ["item", 2]]);
+  await targets("const e = 1;\nfunction b() { use(e); }\nfunction f() { try {} catch (e) { use(e); } }", [["e", 1], ["e", 3]]);
+});
+test("L4 names do not escape", async () => {
+  await targets("function f(xs) {\nfor (const item of xs) { use(item); }\nafter(item);\n}", [["item", 2]]);
+  await targets("function f() {\ntry {} catch (e) { use(e); }\nafter(e);\n}", [["e", 2]]);
+});
+test("L5 separate bindings", async () => {
+  await targets("function f(xs) {\nfor (const x of xs) { use(x); }\nfor (const x of xs) { use(x); }\n}", [["x", 2], ["x", 3]]);
+  await targets("function f() {\ntry {} catch (e) { use(e); }\ntry {} catch (e) { use(e); }\n}", [["e", 2], ["e", 3]]);
+});
+test("L6 pattern bindings", async () => {
+  for (const [pattern, name] of [["{ message }", "message"], ["{ message: m }", "m"], ["[first]", "first"]]) {
+    await targets("const " + name + " = 1;\ntry {} catch (" + pattern + ") { use(" + name + "); }", [[name!, 2]], [name!]);
+  }
+  for (const [pattern, name] of [["{ a, b }", "a"], ["[a, b]", "a"], ["{ k: v }", "v"]]) {
+    const extra = pattern!.includes("b") ? ", b" : "";
+    const expected: TargetRow[] = [[name!, 2]];
+    if (extra) expected.push(["b", 2]);
+    await targets("const " + name + " = 1;\nfor (const " + pattern + " of xs) { use(" + name + extra + "); }", expected, [name!]);
+  }
+});
+test("L7 unread bindings produce findings", async () => {
+  for (const [name, body] of [["item", "for (const item of xs) {}"], ["e", "try {} catch (e) {}"], ["key", "for (const key in obj) {}"]]) {
+    await targets("const " + name + " = 1;\n" + body, [], [name!, name!]);
+  }
+});
+test("L8 var headers share function bindings", async () => {
+  await targets("function f(xs) {\nfor (var item of xs) { use(item); }\nreturn item;\n}", [["item", 2]]);
+  await targets("const item = 1;\nfunction f(xs) {\nfor (var item of xs) {}\nreturn item;\n}", [["item", 3]], ["item"]);
+  await targets("function f(xs) {\nfor (var item of xs) {}\nvar item;\nreturn item;\n}", [["item", 3]]);
+});
+test("L9 var joins parameters", async () => {
+  await targets("function f(item, xs) {\nfor (var item of xs) {}\nreturn item;\n}", [["item", 2]]);
+  await targets("function f(item) {\nvar item = 2;\nreturn item;\n}", [["item", 2]]);
+});
+test("L10 catch and var have separate targets", async () => {
+  const r = await unusedCase({ "case.js": "function f() {\ntry {} catch (e) {\nvar e = 1; use(e);\n}\nreturn e;\n}" });
+  const symbols = new Map(r.collected.symbols.map(s => [s.id, s]));
+  const reads = [];
+  for (const relation of r.collected.relations) if (relation.kind === "reads" && symbols.get(relation.to)?.name === "e") reads.push(relation);
+  assert.deepEqual(reads.map(x => [x.via, symbols.get(x.to)!.startLine]).sort(), [["argument", 2], ["reference", 3]]);
+});
+test("L11 closure reads loop binding", async () => {
+  await targets("const item = 1;\nfor (const item of xs) { register(() => use(item)); }", [["item", 2]], ["item"]);
+});
+test("L12 TypeScript targets", async () => {
+  await targets("const item = 1;\nfor (const item of xs) { use(item); }", [["item", 2]], ["item"], "case.ts");
+  await targets("const e = 1;\ntry {} catch (e: unknown) { use(e); }", [["e", 2]], ["e"], "case.ts");
+});
+test("L13 unchanged forms", async () => {
+  await targets("const e = 1;\ntry {} catch { use(e); }", [["e", 1]]);
+  await targets("let x = 0;\nfunction f(xs) { for (x of xs) {} }", [["x", 1]]);
+});
