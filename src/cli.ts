@@ -295,7 +295,7 @@ export async function runAudit(options: Options): Promise<string> {
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, dependencyState, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   const filesNotParsed = Math.max(0, filesRead.length - extracted.filesParsed);
-  const coverageRules = new Set(["QUAL-DEAD-CODE", "BUG-CALL-SIGNATURE-MISMATCH", "SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL", "SPG-VERBOSE-DUPLICATE"]);
+  const coverageRules = new Set(["QUAL-UNUSED-VARIABLE", "QUAL-DEAD-CODE", "BUG-CALL-SIGNATURE-MISMATCH", "SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL", "SPG-VERBOSE-DUPLICATE"]);
 
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.3", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.3", relations: extracted.relations }, null, 2)}\n`);
@@ -307,7 +307,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.16.0",
+    toolVersion: "0.17.0",
     dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
@@ -421,7 +421,7 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.16.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.17.0" }, graphFindings, graphIntents);
   graph.close();
   return output;
 }

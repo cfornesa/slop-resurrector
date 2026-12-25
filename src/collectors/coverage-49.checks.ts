@@ -65,13 +65,14 @@ test("P5 guard and P6 full coverage control", async () => {
     return s.runs[0]!.results.filter(f => f.ruleId === "QUAL-DEAD-CODE");
   };
   const skipped = await check(["lib.js","reader.js"]);
-  for (const name of ["direct","laterDefault"]) {
+  for (const name of ["direct"]) {
     const f = skipped.find(f => f.message.text.includes(name));
     assert.ok(f); assert.equal(f.properties.verdict, "INDETERMINATE");
   }
   const full = await check(["lib.js"]);
   assert.equal(full.find(f => f.message.text.includes("direct"))?.properties.likelihood, "LIKELY");
-  assert.equal(full.find(f => f.message.text.includes("laterDefault"))?.properties.likelihood, "LIKELY");
+  assert.ok(!skipped.some(f => f.message.text.includes("laterDefault")));
+  assert.ok(!full.some(f => f.message.text.includes("laterDefault")));
   assert.equal(full.find(f => f.message.text.includes("privateFn"))?.properties.likelihood, "LIKELY");
 });
 
@@ -96,7 +97,7 @@ test("P7 marks, P8 full coverage, P9 CLI names, P10 play import and modes", asyn
   assert.ok(cli.stdout.includes("File not parsed: skipped2.js."));
   const results = async (folder: string) => JSON.parse(await readFile(join(folder, "findings.sarif"), "utf8")).runs[0].results as Array<{ruleId:string; message:{text:string}; properties:Record<string, any>}>;
   const a = await results(full), b = await results(partial);
-  const rules = ["QUAL-DEAD-CODE", "BUG-CALL-SIGNATURE-MISMATCH", "SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL", "SPG-VERBOSE-DUPLICATE"];
+  const rules = ["QUAL-UNUSED-VARIABLE", "QUAL-DEAD-CODE", "BUG-CALL-SIGNATURE-MISMATCH", "SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL", "SPG-VERBOSE-DUPLICATE"];
   const pin = join(dir, "pin");
   await mkdir(pin);
   const archive = execFileSync("git", ["archive", "5fbf315afd4c1dca7607f6acefb95861ce3e1af5"], {maxBuffer: 64 * 1024 * 1024});
@@ -137,7 +138,7 @@ test("P7 marks, P8 full coverage, P9 CLI names, P10 play import and modes", asyn
     }
     assert.ok(matches, rule + " matched pin findings");
   }
-  for (const rule of ["QUAL-UNUSED-VARIABLE", "SPG-PARAMS"]) {
+  for (const rule of ["SPG-PARAMS"]) {
     const rows = b.filter(f => f.ruleId === rule);
     assert.ok(rows.length, rule);
     assert.ok(rows.every(f => !("reducedCoverage" in f.properties)), rule);

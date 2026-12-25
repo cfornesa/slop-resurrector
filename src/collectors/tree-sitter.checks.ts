@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdir } from "node:fs/promises";
+import { readdir, mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runAudit } from "../cli.js";
 import { collectTreeSitter } from "./tree-sitter.js";
 import { createFindings } from "../checkers/findings.js";
 import { detectDependencyState } from "./dependency-state.js";
@@ -51,4 +54,115 @@ test("P1 signature models and calls in arrow fixtures", async () => {
       assert.equal(found[0]!.message.text, message);
     }
   }
+});
+
+// Each case uses a separate source tree. No fixture is written to the audited repository.
+async function unusedCase(files: Record<string, string>) {
+  const dir = await mkdtemp(join(tmpdir(), "repair46-check-"));
+  for (const [file, text] of Object.entries(files)) {
+    const path = join(dir, file);
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, text);
+  }
+  const paths = Object.keys(files);
+  const collected = await collectTreeSitter(dir, paths);
+  const findings = await createFindings(dir, dir, paths, collected.symbols, collected.relations, [],
+    await detectDependencyState(dir), collected.filesParsed);
+  return { dir, collected, findings: findings.runs[0]!.results };
+}
+function unusedNames(rows: Awaited<ReturnType<typeof unusedCase>>["findings"]) {
+  return rows.filter(f => f.ruleId === "QUAL-UNUSED-VARIABLE").map(f => f.message.text);
+}
+test("P1 imported source reads", async () => {
+  const r = await unusedCase({
+    "lib.js": "export const value = 1;\nexport function helper() { return 1; }",
+    "src.js": "import { value, helper } from './lib.js';\nsend(value, helper);"
+  });
+  assert.deepEqual(unusedNames(r.findings), []);
+  assert.ok(!r.findings.some(f => f.ruleId === "QUAL-DEAD-CODE" && f.message.text.includes("helper")));
+});
+test("P2 test-only reader", async () => {
+  const r = await unusedCase({
+    "src/lib.js": "export const OUTCOMES = 1;",
+    "tests/prove.mjs": "import { OUTCOMES } from '../src/lib.js';\ncheck(OUTCOMES);"
+  });
+  assert.deepEqual(unusedNames(r.findings), []);
+});
+test("P3 import statements and shadowing do not read", async () => {
+  const r = await unusedCase({
+    "lib.js": "export const value = 1;\nexport const shadow = 2;",
+    "use.js": "import { value, shadow } from './lib.js';\nfunction f(shadow) { return shadow; }"
+  });
+  assert.deepEqual(unusedNames(r.findings).sort(), [
+    "Variable shadow has no read relation.", "Variable value has no read relation."
+  ]);
+  for (const [fixture, count] of [["import-two", 2], ["import-three", 3]] as const) {
+    const dir = "fixtures/spaghetti/" + fixture;
+    const files = (await readdir(dir)).sort().map(file => dir + "/" + file);
+    const c = await collectTreeSitter(process.cwd(), files);
+    const f = await createFindings(process.cwd(), process.cwd(), files, c.symbols, c.relations, [],
+      await detectDependencyState(process.cwd()), c.filesParsed);
+    assert.equal(f.runs[0]!.results.filter(row => row.ruleId === "QUAL-DEAD-CODE").length, count);
+  }
+});
+test("P4 namespace and default reads", async () => {
+  const r = await unusedCase({
+    "lib.js": "export const member = 1;\nconst primary = 2;\nexport default primary;",
+    "use.js": "import * as lib from './lib.js';\nsend(lib.member);"
+  });
+  assert.deepEqual(unusedNames(r.findings), []);
+});
+test("P5 declarator values and bindings", async () => {
+  const r = await unusedCase({
+    "lib.js": "export const IMPORTED = 1;",
+    "use.js": "import { IMPORTED } from './lib.js';\nconst x = IMPORTED;\nconst octets = [1, 2];\nconst [a, b] = octets;\nconst v = 1;\nexport const w = v;\n{ const {key: v} = make(); }"
+  });
+  assert.deepEqual(unusedNames(r.findings).sort(), ["a", "b", "v", "w", "x"]
+    .map(name => "Variable " + name + " has no read relation.").sort());
+});
+function oversizedSource(source: string) {
+  return source + "\n/*" + "x".repeat(262283 - source.length - 5) + "*/";
+}
+const oversizedReader = oversizedSource("import { value } from './lib.js'; send(value);");
+test("P6 skipped readers and private control", async () => {
+  for (const files of [
+    { "lib.js": "export const value = 1;", "reader.js": oversizedReader },
+    { "lib.js": "export const value = 1;", "unused.js": "import { value } from './lib.js';", "reader.js": oversizedReader },
+    { "lib.js": "export const value = 1;", "middle.js": oversizedSource("export { value } from './lib.js';"), "reader.js": "import { value } from './middle.js'; send(value);" }
+  ] as Array<Record<string,string>>) {
+    const r = await unusedCase(files);
+    const f = r.findings.find(row => row.ruleId === "QUAL-UNUSED-VARIABLE" && row.message.text.includes("value"));
+    assert.ok(f);
+    assert.equal(f.properties.verdict, "INDETERMINATE");
+    assert.equal(f.message.text, "INDETERMINATE: exported variable value has no read relation. 1 files were not parsed, so a reader may exist there.");
+  }
+  const r = await unusedCase({ "lib.js": "const privateValue = 1;", "reader.js": oversizedReader });
+  assert.deepEqual(unusedNames(r.findings), ["Variable privateValue has no read relation."]);
+});
+test("P7 later exported declarator", async () => {
+  const r = await unusedCase({ "lib.js": "export const a = 1,\n b = 2;", "reader.js": oversizedReader });
+  for (const name of ["a", "b"]) {
+    const f = r.findings.find(row => row.ruleId === "QUAL-UNUSED-VARIABLE" && row.message.text.includes("variable " + name + " "));
+    assert.ok(f);
+    assert.equal(f.properties.verdict, "INDETERMINATE");
+  }
+});
+test("P8 reduced coverage mark", async () => {
+  const r = await unusedCase({ "lib.js": "const privateValue = 1;" });
+  const full = join(r.dir, "full"), partial = join(r.dir, "partial");
+  await runAudit({ repo: r.dir, intent: [], out: full });
+  await writeFile(join(r.dir, "reader.js"), oversizedReader);
+  await runAudit({ repo: r.dir, intent: [], out: partial });
+  const readRows = async (path: string) => {
+    const sarif = JSON.parse(await readFile(join(path, "findings.sarif"), "utf8")) as {
+      runs: Array<{results: Array<{ruleId: string; message: {text: string}; properties: Record<string, unknown>}>}>
+    };
+    return sarif.runs[0]!.results.filter(row => row.ruleId === "QUAL-UNUSED-VARIABLE");
+  };
+  const a = await readRows(full), b = await readRows(partial);
+  assert.equal(a.length, 1); assert.equal(b.length, 1);
+  assert.equal(a[0]!.properties.reducedCoverage, undefined);
+  assert.deepEqual(b[0]!.properties.reducedCoverage, { filesNotParsed: 1 });
+  assert.equal(b[0]!.message.text, a[0]!.message.text);
+  assert.ok(String(b[0]!.properties.evidence).endsWith("1 files were not parsed."));
 });
