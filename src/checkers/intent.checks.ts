@@ -356,9 +356,8 @@ test("FAIL-only definition patterns and controls", async () => {
   assert.equal(failure.verdict, "INDETERMINATE");
   assert.match(failure.evidence, /test failure/);
   const actual = await definitionFailOnly();
-  assert.equal(actual.verdict, "FAIL");
-  assert.match(actual.evidence, /a.py:1:0:f/);
-  assert.match(actual.evidence, /b.js:1:0:f/);
+  assert.equal(actual.verdict, "INDETERMINATE");
+  assert.match(actual.evidence, /no relation/);
 });
 
 test("FAIL-only sum patterns and controls", async () => {
@@ -396,7 +395,7 @@ test("FAIL-only fingerprints, changed wording and repeat evidence", async () => 
     assert.equal(changed?.verdict, "INDETERMINATE");
     const first = await runRegisteredCheck(context(resolve(".")), original, true, "source");
     const second = await runRegisteredCheck(context(resolve(".")), original, true, "source");
-    assert.equal(first?.verdict, "FAIL");
+    assert.equal(first?.verdict, id === "FR-EXT-03" ? "INDETERMINATE" : "FAIL");
     assert.equal(first?.evidence, second?.evidence);
   }
 });
@@ -434,5 +433,94 @@ test("FAIL-only definition controls use collected symbols", async () => temporar
     assert.ok(call, file);
     const result = await definitionFailOnly(async () => [{ file, line, definitions, target: call.to }]);
     assert.equal(result.verdict, "INDETERMINATE", file);
+  }
+}));
+
+test("FR-EXT-03 ambiguous calls and controls", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  const cases: Array<[string, string, number, string]> = [
+    ["duplicate.py", "def f():\n    return 1\ndef f():\n    return 2\nf()\n", 5, "AMBIGUOUS"],
+    ["script.js", "function f() { return 1; }\nfunction f() { return 2; }\nfunction g() { return f(); }\ng();", 3, "AMBIGUOUS"],
+    ["module.mjs", "function f() {}\nfunction f() {}\nexport function g() { f(); }", 3, "AMBIGUOUS"],
+    ["body.ts", "function f() {}\nfunction f() {}\nf();", 3, "AMBIGUOUS"],
+    ["const.ts", "const f = 1;\nconst f = 2;\nf();", 3, "AMBIGUOUS"],
+    ["nested.py", "def outer():\n    def f():\n        return 1\n    def f():\n        return 2\n    f()\n", 6, "AMBIGUOUS"],
+    ["between.py", "def f():\n    return 1\nf()\ndef f():\n    return 2\n", 3, "AMBIGUOUS"],
+    ["method.py", "class A:\n    def run(self):\n        pass\ndef run():\n    pass\ndef go():\n    run = 1\n    run = 2\n    run()\n", 9, "AMBIGUOUS"],
+    ["methods.py", "class A:\n    def run(self):\n        pass\nclass B:\n    def run(self):\n        pass\ndef go():\n    run = make()\n    run = wrap(run)\n    run()\n", 10, "AMBIGUOUS"],
+    ["lambda.py", "def f():\n    pass\nf = lambda: 2\nf()\n", 4, "AMBIGUOUS"],
+    ["arms.py", "if x:\n    def f():\n        pass\nelse:\n    def f():\n        pass\nf()\n", 7, "NOT-FOUND"],
+    ["declared.ts", "declare function f(x: string): string;\nf('x');", 2, "NOT-FOUND"]
+  ];
+  for (const [file, source, line, reason] of cases) {
+    await write(root, file, source);
+    const graph = await collectTreeSitter(root, [file]);
+    assert.deepEqual(graph.errors, [], file);
+    const call = graph.relations.find(r => r.kind === "calls" && r.callLine === line && r.to === "UNRESOLVED" && r.reasonClass === reason);
+    assert.ok(call, file);
+  }
+  await write(root, "controls.ts", "function f(x: string): string;\nfunction f(x: number): number;\nfunction f(x: string | number) { return x; }\nf(1);\nfunction a() { function g() {} g(); }\nfunction b() { function g() {} g(); }\nclass C { m(x: string): string; m(x: number): number; m(x: any) { return x; } test() { this.m(1); } }");
+  const graph = await collectTreeSitter(root, ["controls.ts"]);
+  const f = graph.symbols.filter(s => s.name === "f" && s.kind === "function");
+  assert.equal(f.length, 1);
+  assert.equal(f[0]!.overloaded, true);
+  assert.ok(graph.relations.some(r => r.kind === "calls" && r.to === f[0]!.id));
+  const gs = graph.symbols.filter(s => s.name === "g");
+  assert.equal(gs.length, 2);
+  for (const g of gs) assert.ok(graph.relations.some(r => r.kind === "calls" && r.to === g.id));
+  const method = graph.symbols.find(s => s.name === "m");
+  assert.ok(method && graph.relations.some(r => r.kind === "calls" && r.to === method.id));
+}));
+
+test("FR-EXT-03 dead code guard fixtures and report", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  const { createFindings } = await import("./findings.js");
+  const { detectDependencyState } = await import("../collectors/dependency-state.js");
+  const { writeReport } = await import("../render/report.js");
+  const cases: Array<[string, string, Array<[number, string]>]> = [
+    ["called.py", "def f():\n    return 1\n\ndef f():\n    return 2\nf()\n", [[1, "INDETERMINATE"], [4, "INDETERMINATE"]]],
+    ["unused.py", "def f():\n    return 1\n\ndef f():\n    return 2\n", [[1, "LIKELY"], [4, "LIKELY"]]],
+    ["single.py", "def f():\n    return 1\nf()\n", []],
+    ["alone.py", "def f():\n    return 1\n", [[1, "LIKELY"]]]
+  ];
+  const dep = await detectDependencyState(root);
+  for (const [file, source, expected] of cases) {
+    await write(root, file, source);
+    const graph = await collectTreeSitter(root, [file]);
+    const findings = await createFindings(root, root, [file], graph.symbols, graph.relations, [], dep);
+    const rows = findings.runs[0]!.results.filter(r => r.ruleId === "QUAL-DEAD-CODE");
+    assert.deepEqual(rows.map(r => [r.locations[0]!.physicalLocation.region.startLine, r.properties.verdict ?? r.properties.likelihood]), expected, file);
+    if (file === "called.py") {
+      assert.ok(graph.symbols.filter(s => s.name === "f").every(s => s.sharedName && !s.overloaded));
+      await writeReport(root, { repoName: "fixture", runDate: "today", filesRead: [file], intentFiles: [], verdictCounts: { PASS: 0, FAIL: 0, INDETERMINATE: 0 }, collectors: [], parsedFiles: 1, failedFiles: 0, dependencyState: dep }, [], rows, []);
+      const html = await readFile(join(root, "report.html"), "utf8");
+      assert.match(html, /Two or more definitions share this name/);
+      assert.doesNotMatch(html, /A closure is a function value/);
+    }
+  }
+}));
+
+test("FR-EXT-03 module export and signature findings", async () => temporary(async root => {
+  const { collectTreeSitter } = await import("../collectors/tree-sitter.js");
+  const { createFindings } = await import("./findings.js");
+  const { detectDependencyState } = await import("../collectors/dependency-state.js");
+  await write(root, "a.ts", "class C {\n  run() {}\n}\nfunction run() {}\nexport { run, C };\n");
+  await write(root, "b.ts", 'import { run } from "./a.js";\nrun();\n');
+  const exported = await collectTreeSitter(root, ["a.ts", "b.ts"]);
+  const run = exported.symbols.find(s => s.name === "run" && s.startLine === 4)!;
+  for (const kind of ["imports", "calls"]) assert.ok(exported.relations.some(r => r.kind === kind && r.to === run.id), kind);
+  await write(root, "signature.py", "def f(a):\n    return a\ndef outer():\n    def f():\n        pass\n    def f():\n        pass\nf(1, 2)\n");
+  await write(root, "duplicate.py", "def f():\n    return 1\ndef f():\n    return 2\nf()\n");
+  await write(root, "overload.ts", "function f(x: string): string;\nfunction f(x: number): number;\nfunction f(x: any) { return x; }\nf(1);\n");
+  for (const file of ["signature.py", "duplicate.py", "overload.ts"]) {
+    const graph = await collectTreeSitter(root, [file]);
+    const findings = await createFindings(root, root, [file], graph.symbols, graph.relations, [], await detectDependencyState(root));
+    const bugs = findings.runs[0]!.results.filter(r => r.ruleId === "BUG-CALL-SIGNATURE-MISMATCH");
+    if (file === "signature.py") assert.ok(bugs.some(r => r.properties.verdict === "POTENTIAL" && r.properties.given === 2 && r.properties.required === 1));
+    if (file === "duplicate.py") assert.equal(bugs.length, 0);
+    if (file === "overload.ts") {
+      assert.ok(graph.symbols.some(s => s.name === "f" && s.overloaded));
+      assert.ok(bugs.some(r => r.properties.verdict === "INDETERMINATE" && /target is overloaded/.test(r.message.text)));
+    }
   }
 }));
