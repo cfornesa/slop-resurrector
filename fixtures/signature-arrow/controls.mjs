@@ -1,0 +1,14 @@
+const single = (a) => a;
+const empty = () => 0;
+const pair = (a, b) => a + b;
+const optional = (a, b = 2) => a + b;
+const rest = (...args) => args;
+single(1);
+empty();
+empty(1);
+pair(1, 2);
+optional(1);
+optional(1, 2);
+optional();
+rest();
+rest(1, 2, 3);
