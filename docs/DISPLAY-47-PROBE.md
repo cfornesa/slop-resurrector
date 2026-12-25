@@ -703,10 +703,26 @@ For scope: its code points are `campaign.ts:36-60` and `cli.ts:40-53`. Section 6
 
 ## 8. Questions for the owner
 
-1. Dispute count: which shape, A, B or C (6.1)?
-2. Resolved count: which shape, A, B or C (6.2)?
-3. If shape A or C for the resolved count: does Health stay limited to SPAGHETTI CODE and POTENTIAL BUG (rule R15)?
-4. QUALITY resolved figure: does it count confirmed findings only, or all resolved findings under a label without "confirmed by you"?
-5. Run announcement: the count of imported runs, the folder name, or both?
-6. Item number: does the serving note join the build for issue #47, or is it filed as its own defect?
-7. The intent finding that cannot become Resolved (difference 4): is it filed as its own defect, added to this build, or left as it is?
+1. Dispute count: which shape, A, B or C (6.1)? (Ruled: see section 9.)
+2. Resolved count: which shape, A, B or C (6.2)? (Ruled: see section 9.)
+3. If shape A or C for the resolved count: does Health stay limited to SPAGHETTI CODE and POTENTIAL BUG (rule R15)? (Ruled: see section 9.)
+4. QUALITY resolved figure: does it count confirmed findings only, or all resolved findings under a label without "confirmed by you"? (Ruled: see section 9.)
+5. Run announcement: the count of imported runs, the folder name, or both? (Ruled: see section 9.)
+6. Item number: does the serving note join the build for issue #47, or is it filed as its own defect? (Ruled: see section 9.)
+7. The intent finding that cannot become Resolved (difference 4): is it filed as its own defect, added to this build, or left as it is? (Ruled: see section 9.)
+
+## 9. Ruling record
+
+Ruled by the owner on Dec 25, 2026, in the Slice R chat, on this probe's record. The remedy is the mixed shape, per fact, in one build.
+
+Dispute count (question 1: shape C). The status line prints both figures, each named: the disputed findings in total, and the disputed intent statements. The item line names its fact: disputed findings of this rule in the newest run. Neither figure is dropped.
+
+Resolved count (questions 2 and 3: shape A, with the R15 scope kept). One shared per-pair list of resolved findings feeds the import line and the class lines. Health keeps its rule R15 scope (SPAGHETTI CODE and POTENTIAL BUG only, per GAMIFIED-DESIGN.md), and its line names that scope, so the narrow figure no longer reads as the whole. Rule R15 itself does not change.
+
+QUALITY resolved figure (question 4). The figure counts confirmed findings only, using the track's confirmedAt record (`progress.ts:53`), so the figure matches its "confirmed by you" label. A resolved finding that was never confirmed does not enter this figure; it still enters the import line's per-pair total.
+
+Run announcement (question 5: both). The announcement gives the count of imported runs and the run folder name, in the form the build proves against play check T13. The stored `seq` and `runSeq` do not change; `readEvents` and `judge` depend on them.
+
+Not in this build (questions 6 and 7). The item-number instability is its own issue, #51, sequenced after #48 and before #50: a number remembered from an earlier screen can judge a different finding, and no shape in section 6 touches its cause. The intent finding that cannot become Resolved is its own issue, #52; its sequence is not yet ruled.
+
+Order of work. This ruling record merges with the probe document first. The build starter is then written, re-pinned to the probe merge. Issue #47 stays open until the build merges and the record checks out.
