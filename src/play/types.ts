@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+export const intentKey = (file: string, value: string): string => createHash("sha256").update(JSON.stringify([file,value])).digest("hex");
 export type Mode = "easy" | "medium" | "hard";
 export type Call = "confirm" | "dispute" | "defer" | "note";
 export type Item = {
@@ -12,10 +14,10 @@ export type Run = {
   toolVersion: string; runDate: string; runFolder: string; intentFiles: string[];
   collectors: Array<{ name: string; status: string }>; dependencyState: unknown;
   filesRead: string[]; failedFiles: string[]; deletedFiles?: string[]; unresolvedCounts: { imports: number; calls: number };
-  intentVerdicts: Array<{ key: string; verdict: string }>; items: Item[];
+  intentVerdicts: Array<{ key: string; verdict: string; sourceFile?: string; id?: string; text?: string }>; items: Item[];
 };
 export type Judgment = { type: "judged"; seq: number; decidedAt: string; matchKey: string; ordinal: number; runSeq: number; call: Call; reason: string; actTool: string | null };
 export type Event = Run | Judgment | { type: "mode-set" | "session-started"; seq: number; decidedAt: string; mode: Mode };
-export type State = "Resolved" | "Open" | "Changed" | "Moved" | "Unknown";
+export type State = "Resolved" | "Open" | "Changed" | "Moved" | "Removed" | "Unknown";
 export type Delta = { comparable: boolean; reason: string; states: Array<{ item: Item; state: State }>; added: Item[] };
 export const id = (item: Item): string => `${item.matchKey}:${item.ordinal}`;

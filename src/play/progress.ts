@@ -1,4 +1,5 @@
-import { id, type Call, type Delta, type Event, type Item, type Mode, type Run, type State } from "./types.js";
+import { resolve } from "node:path";
+import { intentKey, id, type Call, type Delta, type Event, type Item, type Mode, type Run, type State } from "./types.js";
 
 export const weights: Record<string, { judgment: number; resolved: number; accuracy: string }> = {
   "SPAGHETTI CODE": { judgment: 1, resolved: 10, accuracy: "10 of 10" },
@@ -14,6 +15,18 @@ export const eligible = (i: Item, call?: Call): boolean => !uncertain(i) && !hot
   (i.class === "INTENT GAP" && i.verdict === "FAIL") || (i.class === "QUALITY" && call === "confirm"));
 const normalized = (s: string): string => s.replace(/\d+/g,"#");
 
+function statement(a: Run, b: Run, item: Item) {
+  const prior = a.intentVerdicts.find(v => v.key === item.intentKey);
+  const file = prior?.sourceFile ?? item.file;
+  const sid = prior?.id ?? item.message.match(/^(?:FAIL|INDETERMINATE): (\S+?): /)?.[1];
+  if (!a.intentVerdicts.some(v => v.sourceFile) && !b.intentVerdicts.some(v => v.sourceFile)) return {match:b.intentVerdicts.find(v => v.key === item.intentKey),changed:false,removable:false};
+  const text = prior?.text;
+  const next = b.intentVerdicts.filter(v => v.sourceFile === file);
+  const sameText = next.find(v => text !== undefined ? v.text === text : v.text !== undefined && intentKey(file,v.text) === item.intentKey);
+  const match = sid?.startsWith("INT-") ? sameText : next.find(v => v.id === sid) ?? sameText;
+  return {match, changed: !!match && (text !== undefined ? match.text !== text : intentKey(file,match.text ?? "") !== item.intentKey), removable: !!sid && !sid.startsWith("INT-")};
+}
+
 export function compare(a: Run, b: Run): Delta {
   const differences: string[] = [];
   if (a.repoPath !== b.repoPath) differences.push("The repository path changed.");
@@ -26,20 +39,31 @@ export function compare(a: Run, b: Run): Delta {
   const states: Delta["states"] = [];
   const pending: Item[] = [];
   for (const old of a.items) {
-    const n = b.items.findIndex((x,j) => !used.has(j) && id(x) === id(old));
+    if (old.class === "INTENT GAP") {
+      const {match,changed} = statement(a,b,old);
+      const n = b.items.findIndex((x,j) => !used.has(j) && !!match && x.intentKey === match.key);
+      if (n >= 0) { used.add(n); states.push({item:old,state:changed ? "Changed" : uncertain(b.items[n]!) ? "Unknown" : "Open"}); continue; }
+    }
+    const n = old.class === "INTENT GAP" ? -1 : b.items.findIndex((x,j) => !used.has(j) && id(x) === id(old));
     if (n >= 0) { used.add(n); states.push({item:old,state:"Open"}); }
     else { states.push({item:old,state:"Unknown"}); pending.push(old); }
   }
   for (const old of pending) {
     const entry = states.find(s => s.item === old)!;
-    const same = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope);
+    const same = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope && old.class !== "INTENT GAP");
     if (same >= 0) { used.add(same); entry.state = uncertain(b.items[same]!) ? "Unknown" : "Changed"; continue; }
-    const moved = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && normalized(x.message) === normalized(old.message) && x.quote.trim() === old.quote.trim());
+    const moved = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && normalized(x.message) === normalized(old.message) && x.quote.trim() === old.quote.trim() && old.class !== "INTENT GAP");
     if (moved >= 0) { used.add(moved); entry.state = uncertain(b.items[moved]!) ? "Unknown" : "Moved"; continue; }
-    if (differences.length) continue;
-    if (old.file && (b.failedFiles.includes(old.file) || (!b.filesRead.includes(old.file) && !b.deletedFiles?.includes(old.file)))) continue;
+    if (differences.some(d => old.class !== "INTENT GAP" || !["The dependency state changed.","The intent file list changed."].includes(d))) continue;
+    if (old.class !== "INTENT GAP" && old.file && (b.failedFiles.includes(old.file) || (!b.filesRead.includes(old.file) && !b.deletedFiles?.includes(old.file)))) continue;
     if (b.items.some(x => uncertain(x) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope)) continue;
-    if (old.class === "INTENT GAP" && b.intentVerdicts.find(v => v.key === old.intentKey)?.verdict !== "PASS") continue;
+    if (old.class === "INTENT GAP") {
+      if (!b.intentFiles.includes(resolve(b.repoPath,old.file)) || b.failedFiles.includes(old.file) || b.collectors.some(c => c.name === "intent" && c.status === "failed")) continue;
+      const {match,changed,removable} = statement(a,b,old);
+      if (!match) { if (removable) entry.state = "Removed"; continue; }
+      if (changed) { entry.state = "Changed"; continue; }
+      if (match.verdict !== "PASS") continue;
+    }
     if (old.ruleId === "SPG-CYCLE-IMPORT" && b.unresolvedCounts.imports > a.unresolvedCounts.imports) continue;
     if (old.ruleId === "SPG-CYCLE-CALL" && b.unresolvedCounts.calls > a.unresolvedCounts.calls) continue;
     if (uncertain(old)) continue;
@@ -106,8 +130,9 @@ export function compute(events: Event[]): Progress {
       }
       // Exact matches alone carry judgments to the new run.
       for (const i of e.items) {
-        const exact = delta.states.find(s => id(s.item) === id(i) && s.state === "Open");
-        const t = exact ? current.get(id(i)) : undefined;
+        const exact = delta.states.find(s => s.state === "Open" && (id(s.item) === id(i) ||
+          (s.item.class === "INTENT GAP" && statement(out.run!,e,s.item).match?.key === i.intentKey)));
+        const t = exact ? current.get(id(exact.item)) : undefined;
         const existing = t ?? past.get(id(i));
         const track: Track = existing ? {...existing,item:i,resolved:false,...(!t ? {call:undefined,confirmedAt:undefined} : {})} :
           {item:i,paid:false,resolved:false,rewarded:false};

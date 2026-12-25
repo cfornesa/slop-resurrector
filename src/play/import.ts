@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import type { Item, Run } from "./types.js";
+import { intentKey, type Item, type Run } from "./types.js";
 
 type Json = Record<string, any>;
 export const hash = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -50,7 +50,7 @@ export function readRun(folder: string, seq: number): Run {
     else if (r.ruleId.startsWith("INTENT-")) {
       const statement = statements.find(s => s.id === p.intentId && s.sourceFile === file) ??
         statements.find(s => s.id === p.intentId);
-      if (statement) key = [r.ruleId, statement.sourceFile, statement.text];
+      if (statement) key = [r.ruleId, statement.sourceFile, statement.id];
     } else if (p.coverage || !file || (r.ruleId === "QUAL-DUPLICATES" && p.verdict === "INDETERMINATE")) key = [r.ruleId];
     const suggestion = suggestions.find(s => s.findingId === p.findingId);
     const pseudo = functions.find(f => f.file === file && f.name === scope && f.startLine <= line && f.endLine >= line);
@@ -75,7 +75,7 @@ export function readRun(folder: string, seq: number): Run {
       verdict: p.verdict ?? null, likelihood: p.likelihood ?? null, file, scope, message, quote,
       evidence: String(p.evidence ?? message), anchors, runFindingId: String(p.findingId),
       suggestion: suggestion?.text ?? p.suggestion ?? null, effect: suggestion?.effect ?? p.effect ?? null,
-      intentKey: r.ruleId.startsWith("INTENT-") ? (() => { const s = statements.find(s => s.id === p.intentId && s.sourceFile === file) ?? statements.find(s => s.id === p.intentId); return s ? hash(JSON.stringify([s.sourceFile,s.text])) : undefined; })() : undefined,
+      intentKey: r.ruleId.startsWith("INTENT-") ? (() => { const s = statements.find(s => s.id === p.intentId && s.sourceFile === file) ?? statements.find(s => s.id === p.intentId); return s ? intentKey(s.sourceFile,s.id) : undefined; })() : undefined,
       pseudo: pseudo?.lines?.map((l: Json) => String(l.text)) ?? [], matches, prompts
     };
   });
@@ -98,6 +98,6 @@ export function readRun(folder: string, seq: number): Run {
       imports: relations.filter(r => r.kind === "imports" && r.to === "UNRESOLVED").length,
       calls: relations.filter(r => r.kind === "calls" && r.to === "UNRESOLVED").length
     },
-    intentVerdicts: statements.map(s => ({key: hash(JSON.stringify([s.sourceFile,s.text])), verdict:s.verdict})), items
+    intentVerdicts: statements.map(s => ({key: intentKey(s.sourceFile,s.id), verdict:s.verdict, sourceFile:s.sourceFile, id:s.id, text:s.text})), items
   };
 }
