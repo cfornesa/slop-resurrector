@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import Parser from "web-tree-sitter";
 
-export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; shape: "function" | "method" | "constructor" | "closure-argument" | "closure-returned" | "closure-stored" | "closure-invoked" | "closure-other" | null; property: string | null; host: string | null; metrics: { branches: number; maxNesting: number } | null; required?: number; max?: number | null; rest?: boolean; decorated?: boolean; overloaded?: boolean; sharedName?: boolean; source: string };
+export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; shape: "function" | "method" | "constructor" | "closure-argument" | "closure-returned" | "closure-stored" | "closure-invoked" | "closure-other" | null; property: string | null; host: string | null; metrics: { branches: number; maxNesting: number } | null; required?: number; max?: number | null; rest?: boolean; decorated?: boolean; overloaded?: boolean; sharedName?: boolean; exported?: boolean; source: string };
 export type RelationRecord = { from: string; to: string; kind: "calls" | "reads" | "writes" | "imports"; source: string; callLine?: number; argumentCount?: number; spread?: boolean; member?: string; via?: "call" | "argument" | "callback" | "reference" | "import"; reason?: string; reasonClass?: "LIBRARY" | "NOT-PARSED" | "NOT-FOUND" | "AMBIGUOUS" | "UNRESOLVED" };
 type Node = { type: string; text: string; startPosition: { row: number; column: number }; endPosition: { row: number }; children: Node[]; namedChildren: Node[]; parent: Node | null; startIndex?: number; endIndex?: number; childForFieldName?: (name: string) => Node | null; descendantsOfType?: (type: string | string[]) => Node[] };
 type ImportBinding = { local: string; imported: string; specifier: string; namespace: boolean; line: number };
@@ -184,6 +184,18 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       if(extname(file)===".py") for(const s of symbols){let p=descendants(root,["function_definition","class_definition"]).find(n=>nodeSymbols.get(keyOf(n))===s);if(p?.parent?.type==="module")exports.set(s.name,s);}
       // Export lists bind local names to public names. A default export uses the public name "default".
       for(const n of descendants(root,["export_statement"])){const text=n.text;const list=text.match(/\{([^}]*)\}/)?.[1];if(list&&!/\bfrom\s*["']/.test(text)){for(const part of list.split(",")){const bits=part.trim().replace(/^type\s+/,"").split(/\s+as\s+/);const local=bits[0];const pub=bits[1]??bits[0];const target=descendants(root,["function_declaration","generator_function_declaration","class_declaration","interface_declaration","type_alias_declaration","enum_declaration","variable_declarator","identifier","shorthand_property_identifier_pattern"]).filter(d=>{let p=d.parent;while(p&&p.type!=="program"){if(!["export_statement","lexical_declaration","variable_declaration","ambient_declaration","variable_declarator","object_pattern","array_pattern","pair_pattern","assignment_pattern","object_assignment_pattern","rest_pattern"].includes(p.type))return false;p=p.parent;}return !!p;}).map(d=>nodeSymbols.get(keyOf(d))).find(s=>s?.name===local);if(target&&pub)exports.set(pub,target);}}if(/^\s*export\s+default\s+/.test(text)){const declaration=field(n,"declaration");const name=field(n,"value")?.type==="identifier"?field(n,"value")?.text:undefined;const target=declaration?nodeSymbols.get(keyOf(declaration)):descendants(root,["function_declaration","generator_function_declaration","class_declaration","interface_declaration","type_alias_declaration","enum_declaration","variable_declarator","identifier","shorthand_property_identifier_pattern"]).filter(d=>{let p=d.parent;while(p&&p.type!=="program"){if(!["export_statement","lexical_declaration","variable_declaration","ambient_declaration","variable_declarator","object_pattern","array_pattern","pair_pattern","assignment_pattern","object_assignment_pattern","rest_pattern"].includes(p.type))return false;p=p.parent;}return !!p;}).map(d=>nodeSymbols.get(keyOf(d))).find(s=>s?.name===name);if(target)exports.set("default",target);}}
+      // Mark exported variables only when their declarations are at module scope.
+      const exportedSymbols=new Set(exports.values());
+      for(const declaration of descendants(root,["variable_declarator"])){
+        let parent=declaration.parent;
+        while(parent&&["lexical_declaration","variable_declaration","export_statement","ambient_declaration"].includes(parent.type))parent=parent.parent;
+        if(parent?.type!=="program")continue;
+        const name=field(declaration,"name");
+        for(const binding of [declaration,...(name?descendants(name,["identifier","shorthand_property_identifier_pattern"]):[])]){
+          const symbol=nodeSymbols.get(keyOf(binding));
+          if(symbol?.kind==="variable"&&exportedSymbols.has(symbol))symbol.exported=true;
+        }
+      }
       units.push({file,root,nodes:nodeSymbols,symbols,exports,imports:parseImports(root),source}); filesParsed++;
     } catch(e){errors.push(`${file}: ${e instanceof Error?e.message:"The parser failed."}`);skipped.add(file);}
   }
@@ -267,7 +279,12 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       if(receiver==="this"||receiver==="super"){
         const cls=scopeChain(access).find(s=>s?.type==="class_declaration"||s?.type==="class_definition");const methods=cls?descendants(cls,["method_definition","function_definition"]).filter(m=>idName(m)===prop):[];const method=methods.length===1?unit.nodes.get(keyOf(methods[0]!)):undefined;
         if(method)add({from:owner,to:method.id,kind:"reads",source:"tree-sitter",via:"reference"});else add({from:owner,to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",member:prop,reasonClass:"NOT-FOUND",reason:`No unique method ${prop} exists in the enclosing class.`});
-      }else add({from:owner,to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",member:prop,reasonClass:"UNRESOLVED",reason:"receiver type is not known"});
+      }else {
+        const target=resolveName(receiver,access).imp?.namespace;
+        const symbol=target?exportedTarget(target,prop):undefined;
+        if(symbol)add({from:owner,to:symbol.id,kind:"reads",source:"tree-sitter",via:"reference"});
+        else add({from:owner,to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",member:prop,reasonClass:"UNRESOLVED",reason:"receiver type is not known"});
+      }
     }
     // Record resolved identifier uses. Declarations and import specifier text are not uses.
     const isWriteTarget=(n:Node):{write:boolean;read:boolean}=>{
@@ -279,14 +296,20 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       return {write:false,read:true};
     };
     for(const n of descendants(unit.root,["identifier", "shorthand_property_identifier"])){
-      if(isImport(n.parent??n)||["function_declaration","function_definition","class_declaration","class_definition","method_definition","variable_declarator","formal_parameters","parameters"].includes(n.parent?.type??"")||unit.nodes.get(keyOf(n))?.kind==="variable")continue;
-      const access=isWriteTarget(n);const got=resolveName(n.text,n);if(got.ambiguous){add({from:ownerOf(n,unit.nodes,unit.file),to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."});continue;}if(!got.symbol)continue;
-      const owner=ownerOf(n,unit.nodes,unit.file);const parent=n.parent;let via:RelationRecord["via"]="reference";
+      const parent=n.parent;
+      let ancestor:Node|null=parent;
+      while(ancestor&&!["import_statement","import_from_statement","import_declaration","program","module"].includes(ancestor.type))ancestor=ancestor.parent;
+      const inImport=!!ancestor&&ancestor.type!=="program"&&ancestor.type!=="module";
+      const defaultExport=parent?.type==="export_statement"&&field(parent,"value")?.type==="identifier"&&keyOf(field(parent,"value")!)===keyOf(n);
+      const declaredName=parent?.type==="variable_declarator"&&!!field(parent,"name")&&keyOf(field(parent,"name")!)===keyOf(n);
+      if(inImport||(isImport(parent??n)&&!defaultExport)||declaredName||["function_declaration","function_definition","class_declaration","class_definition","method_definition","formal_parameters","parameters"].includes(parent?.type??"")||unit.nodes.get(keyOf(n))?.kind==="variable")continue;
+      const access=isWriteTarget(n);const got=resolveName(n.text,n);if(got.ambiguous){add({from:ownerOf(n,unit.nodes,unit.file),to:"UNRESOLVED",kind:"reads",source:"tree-sitter",via:"reference",reasonClass:"AMBIGUOUS",reason:"The call name has more than one possible target."});continue;}const target=got.symbol??got.imp?.target;if(!target)continue;
+      const owner=ownerOf(n,unit.nodes,unit.file);let via:RelationRecord["via"]="reference";
       if(parent?.type==="call_expression"||parent?.type==="call")via="call";
-      else if(parent&&["arguments","argument_list"].includes(parent.type))via=got.symbol.kind==="function"?"callback":"argument";
+      else if(parent&&["arguments","argument_list"].includes(parent.type))via=target.kind==="function"?"callback":"argument";
       else if(parent&&["array","array_expression","array_literal"].includes(parent.type))via="callback";
-      if(access.write)add({from:owner,to:got.symbol.id,kind:"writes",source:"tree-sitter",via:"reference"});
-      if(access.read)add({from:owner,to:got.symbol.id,kind:"reads",source:"tree-sitter",via});
+      if(access.write)add({from:owner,to:target.id,kind:"writes",source:"tree-sitter",via:"reference"});
+      if(access.read)add({from:owner,to:target.id,kind:"reads",source:"tree-sitter",via});
     }
   }
   parser.delete();

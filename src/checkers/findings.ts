@@ -181,7 +181,13 @@ export async function createFindings(repo: string, output: string, files: string
         results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", shape, symbol: symbol.name, N: unparsedFiles, evidence: reason }));
       }
     }
-    if (symbol.kind === "variable" && !readTargets.has(symbol.id)) results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence: `The graph has no incoming read reference across ${parsedFiles} parsed files.` }));
+    if (symbol.kind === "variable" && !readTargets.has(symbol.id)) {
+      const evidence = `The graph has no incoming read reference across ${parsedFiles} parsed files.`;
+      if (symbol.exported && unparsedFiles > 0) {
+        const reason = `INDETERMINATE: exported variable ${symbol.name} has no read relation. ${unparsedFiles} files were not parsed, so a reader may exist there.`;
+        results.push(result("QUAL-UNUSED-VARIABLE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", evidence }));
+      } else results.push(result("QUAL-UNUSED-VARIABLE", `Variable ${symbol.name} has no read relation.`, [location(symbol.file, symbol.startLine, symbol.endLine)], { evidence }));
+    }
     if (symbol.kind !== "function") continue;
     const lines = sourceLines.get(symbol.file) ?? [];
     const body = lines.slice(symbol.startLine - 1, symbol.endLine);
