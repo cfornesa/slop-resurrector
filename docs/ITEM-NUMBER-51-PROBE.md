@@ -226,19 +226,32 @@ A second case for the build, from section 1.2: two `next` screens both say "Item
 
 ## 6. Questions for the owner
 
-1. **Which shape?**
+1. **Which shape?** (Ruled: see section 7.)
    - a1: 4 to 7 lines, one file, no new state. Recommended.
    - b: 10 to 16 lines, four checks and one audit check affected, longer typing.
    - a1 + b: a1 plus 8 to 12 lines.
    - c1 or c2: 15 to 22 lines, keeps positions, does not cover two screens with one number.
    - d: 12 to 18 lines, stops the focused order within a run.
-2. **If a: derived or stored?**
+2. **If a: derived or stored?** (Ruled: see section 7.)
    - a1 derived: smallest; numbers can change if a later version changes the sort.
    - a2 stored at import: 10 to 15 lines; numbers stay as imported.
-3. **A number read before a new import:**
+3. **A number read before a new import:** (Ruled: see section 7.)
    - Leave as is (inside the acceptance text, which covers one run).
    - Run tag: 3 to 6 lines; the player types `2-7`.
    - Persist numbers across runs: 8 to 12 lines; carries the sibling limit of section 2.3.
-4. **If b: stay with bare numbers too?** Accepting positions again brings back the defect. Accepting fixed numbers is the a1 + b pair.
-5. **Is it acceptable that `next` prints numbers out of sequence** (a and b keep the focused order)? If not, the choice is d.
-6. **Is the ordinal slide of section 2.3 filed as its own issue?** It is a finding of this probe, outside #51. This lane files nothing.
+4. **If b: stay with bare numbers too?** Accepting positions again brings back the defect. Accepting fixed numbers is the a1 + b pair. (Ruled: see section 7.)
+5. **Is it acceptable that `next` prints numbers out of sequence** (a and b keep the focused order)? If not, the choice is d. (Ruled: see section 7.)
+6. **Is the ordinal slide of section 2.3 filed as its own issue?** It is a finding of this probe, outside #51. This lane files nothing. (Ruled: see section 7.)
+
+## 7. Ruling record
+
+The owner ruled the #51 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #51 by Muse as comment 8073047328. One build, version 0.20.0.
+
+- Question 1: shape a1. Each item keeps one fixed number within a run: its position at the latest import.
+- Question 2: derived, not stored. The number is worked out from the event log. Nothing new is stored, and no state migrates. The named cost stands: a later version that changes the sort can change the numbers a run would get; within a run at one version, they cannot move.
+- Question 3: leave as is. The acceptance covers one run. After a new import, the numbers belong to the new run, and the import screen prints the leading set with its new numbers, as today. No run tag, no cross-run memory.
+- Question 4: not in play. Bare numbers stay, as the fixed numbers of shape a1. No typed identifiers.
+- Question 5: acceptable. `next` keeps the focused serving order and may print numbers out of sequence. The number is an identity within the run, not a queue position.
+- Question 6: yes. The ordinal slide (section 2.3 of this probe) is filed as issue #53, sequenced after #50. It is outside #51.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #51 and closes it after verifying the build merge.
