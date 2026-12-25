@@ -342,10 +342,26 @@ No current check must change. The registered check `resolvedCases` (`intent-chec
 
 ## 6. Questions for the owner
 
-1. Which shape do you choose? The smallest set that fixes the #47 case is (c). The set that also fixes a3 is (c) with (e).
-2. Does an edited statement count as a fix of the old finding, or as a new statement with a new finding? Options B1, B2 and B3 are in section 5.
-3. Does a removed statement read Resolved, the named state Removed, or Unknown as today?
-4. Must line 39 still block an intent Resolved when the intent file list changed? The same question applies to the dependency state (a2, a5).
-5. May a new FAIL in the same intent file take the place of a fixed statement (lines 35-36)? Shape (e) stops this.
-6. Old saved state: is one Unknown pair after the upgrade acceptable, or must the build keep the old keys?
-7. a6 shows that a weak check can pass. With shape (c) this pays points. Do you accept this, or do you want a separate issue for the NFR-01 check?
+1. Which shape do you choose? The smallest set that fixes the #47 case is (c). The set that also fixes a3 is (c) with (e). (Ruled: see section 7.)
+2. Does an edited statement count as a fix of the old finding, or as a new statement with a new finding? Options B1, B2 and B3 are in section 5. (Ruled: see section 7.)
+3. Does a removed statement read Resolved, the named state Removed, or Unknown as today? (Ruled: see section 7.)
+4. Must line 39 still block an intent Resolved when the intent file list changed? The same question applies to the dependency state (a2, a5). (Ruled: see section 7.)
+5. May a new FAIL in the same intent file take the place of a fixed statement (lines 35-36)? Shape (e) stops this. (Ruled: see section 7.)
+6. Old saved state: is one Unknown pair after the upgrade acceptable, or must the build keep the old keys? (Ruled: see section 7.)
+7. a6 shows that a weak check can pass. With shape (c) this pays points. Do you accept this, or do you want a separate issue for the NFR-01 check? (Ruled: see section 7.)
+
+## 7. Ruling record
+
+The owner ruled the #52 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #52 by Muse as comment 8076623401. One build, version 0.22.0.
+
+- Question 1: the full set. (c) Line 40 no longer stops intent items. (e) The pairing pairs intent items only on an equal `intentKey`. (b) in its narrow form N: for intent items, line 39 ignores the dependency-state and intent-file-list differences only. (a) Stable identity by source file and statement ID, with the B3 reading. (d) A removed statement reads Removed.
+- Question 2: B3. An edited statement is the same statement by its ID, and a changed text reads Changed, with no points. It is not a fix of the old finding and not a new finding.
+- Question 3: a removed statement reads Removed (shape (d)). With identity by ID, an edited statement is never absent, so Removed cannot fire on an edit.
+- Question 4: the narrow form only. The tool version and every other difference still block an intent Resolved.
+- Question 5: no. Shape (e) stops a new FAIL from taking a fixed statement's place. The fixed item reads Resolved; the new statement reads New.
+- Question 6: the build keeps the old text keys readable for old events (dual read, about 5 lines by this probe's estimate). No saved state gives a false report after the upgrade; in particular, a fixed statement never reads Removed when its statement exists.
+- Question 7: accepted for this build, and filed apart as issue #56. The NFR-01 alias case is a checker defect; the audit verdict itself is PASS there, and the play layer reports the audit's verdict faithfully.
+
+On the record: the version rise to 0.22.0 itself makes line 39 block the first pair across the upgrade, for every item, as upgrades do today. After that pair, intent items resolve under the new rules.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #52 and closes it after verifying the build merge.
