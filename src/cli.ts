@@ -294,6 +294,9 @@ export async function runAudit(options: Options): Promise<string> {
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, dependencyState, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
+  const filesNotParsed = Math.max(0, filesRead.length - extracted.filesParsed);
+  const coverageRules = new Set(["QUAL-DEAD-CODE", "BUG-CALL-SIGNATURE-MISMATCH", "SPG-CYCLE-IMPORT", "SPG-CYCLE-CALL", "SPG-VERBOSE-DUPLICATE"]);
+
   await writeFile(join(output, "symbols.json"), `${JSON.stringify({ schemaVersion: "1.3", symbols: extracted.symbols }, null, 2)}\n`);
   await writeFile(join(output, "relations.json"), `${JSON.stringify({ schemaVersion: "1.3", relations: extracted.relations }, null, 2)}\n`);
   await writeFile(join(output, "pseudocode.json"), `${JSON.stringify({ schemaVersion: "1.0", functions: pseudocode }, null, 2)}\n`);
@@ -304,7 +307,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.15.0",
+    toolVersion: "0.16.0",
     dependencyState,
     filesReadCount: filesRead.length,
     filesRead,
@@ -325,8 +328,8 @@ export async function runAudit(options: Options): Promise<string> {
       "The run folder is supplied by the user and may be created if absent.",
       "No intent files means an empty intent registry.",
       "Only the named markdown files are parsed as intent.",
-      "The tree-sitter collector skips source files larger than 128 KiB and records each skipped file as a parse failure.",
-      "The tree-sitter collector parses at most 100 files per run. It prioritizes app source. It records each skipped file as a parse failure.",
+      "The tree-sitter collector skips source files larger than 256 KiB and records each skipped file as a parse failure.",
+      "The tree-sitter collector parses at most 1000 files per run. It prioritizes app source. It records each skipped file as a parse failure.",
       "The duplicate-share detector compares eligible lines across parsed files. B counts all non-blank source lines in each measured function, including comment lines.",
       "SPG-PARAMS uses the function symbol max count, or required when max is null. A missing count reduces coverage.",
       "SPG-SHARED-STATE counts resolved writes from distinct function symbols to variables outside every function range. Writes through a member are not counted.",
@@ -346,6 +349,14 @@ export async function runAudit(options: Options): Promise<string> {
   reportData.spaghettiCoverage = spaghetti.coverage;
   sarif.runs[0]?.results.push(...spaghetti.results);
   await attachSourceLines(options.repo, spaghetti.results);
+  if (filesNotParsed > 0) {
+    for (const item of sarif.runs[0]?.results ?? []) {
+      if (!coverageRules.has(item.ruleId)) continue;
+      item.properties.reducedCoverage = { filesNotParsed };
+      item.properties.evidence = `${String(item.properties.evidence ?? "")} ${filesNotParsed} files were not parsed.`.trim();
+    }
+  }
+
   const checkerResults = [...(sarif.runs[0]?.results ?? [])].filter((item) => item.properties.class !== "INTENT GAP");
   sarif.runs[0]?.tool.driver.rules.push(
     { id: "INTENT-FAIL", shortDescription: { text: "Intent statement failed a local check" } },
@@ -410,9 +421,16 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.15.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.16.0" }, graphFindings, graphIntents);
   graph.close();
   return output;
+}
+
+function printSkippedFiles(run: { filesRead: string[]; collectors: Array<{ name: string; errors?: string[] }> }): void {
+  const errors = run.collectors.find(c => c.name === "tree-sitter")?.errors ?? [];
+  for (const file of run.filesRead) {
+    if (errors.some(error => error.startsWith(file + ":"))) process.stdout.write(`File not parsed: ${file}.\n`);
+  }
 }
 
 async function main(args: string[]): Promise<number> {
@@ -424,7 +442,8 @@ async function main(args: string[]): Promise<number> {
     const options = parseArgs(args);
     const output = await runAudit(options);
     process.stdout.write(`Audit run written to ${output}.\n`);
-    const run = JSON.parse(await readFile(join(output, "run.json"), "utf8")) as { collectors: Array<{ status: string }> };
+    const run = JSON.parse(await readFile(join(output, "run.json"), "utf8")) as { filesRead: string[]; collectors: Array<{ name: string; status: string; errors?: string[] }> };
+    printSkippedFiles(run);
     return run.collectors.some((collector) => collector.status === "failed" || collector.status === "absent") ? 2 : 0;
   } catch (error) {
     if (error instanceof HelpRequest) {

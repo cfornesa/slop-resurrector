@@ -122,7 +122,8 @@ export async function createFindings(repo: string, output: string, files: string
       const bases = libraryBases(lines.join("\n"), symbol.file, symbol, librarySpecs);
       const uncertainty = symbol.decorated ? "decorator" : bases[0] ? `library base class ${bases[0]}` : undefined;
       const exportList = [...lines.join("\n").matchAll(/export\s*\{([^}]+)\}/gs)].some((match) => match[1]!.split(",").some((name) => name.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0] === symbol.name));
-      const exported = /^\s*export\b/.test(line) || exportList || (symbol.file.endsWith(".py") && /^def\s/.test(line));
+      const defaultExport = [...lines.join("\n").matchAll(/\bexport\s+default\s+([A-Za-z_$][\w$]*)\s*(?:;|$)/gm)].some((match) => match[1] === symbol.name);
+      const exported = defaultExport || /^\s*export\b/.test(line) || exportList || (symbol.file.endsWith(".py") && /^def\s/.test(line));
       const evidence = `0 calls, 0 references across ${parsedFiles} parsed files. Entry point marks read: none.`;
       let shape = symbol.shape ?? "function";
       const sourceLine = lines[symbol.startLine - 1] ?? "";
