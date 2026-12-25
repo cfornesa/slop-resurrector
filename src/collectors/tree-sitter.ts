@@ -151,7 +151,9 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
         else if(["arrow_function","function_expression"].includes(n.type)){if(n.parent?.type==="variable_declarator")continue;kind="function";name=name??`anonymous-${line(n)}-${n.startPosition.column+1}`;}
         if(!kind||!name)continue;
         const fn=n.type==="variable_declarator"?field(n,"value"):n; const params=fn?descendants(fn,["formal_parameters","parameters"])[0]:undefined;
-        const parameterNodes=params?.namedChildren??[];
+        const ownParams=fn?field(fn,"parameters"):null;
+        const singleParam=fn?.type==="arrow_function"?field(fn,"parameter"):null;
+        const parameterNodes=ownParams?.namedChildren??(singleParam?[singleParam]:[]);
         let parent=n.parent;let method=false;while(parent&&!method){if(["class_body","class_declaration","class_definition"].includes(parent.type)){method=true;break;}if(["function_declaration","function_definition","arrow_function","function_expression"].includes(parent.type))break;parent=parent.parent;}
         const isRest=(p:Node)=>/rest|splat|list_splat|dictionary_splat/.test(p.type)||p.text.startsWith("...")||p.text.startsWith("**")||p.text.startsWith("*");
         const isThis=(p:Node)=>p.text.replace(/\s/g,"")==="this"||p.text.replace(/\s/g,"").startsWith("this:");
