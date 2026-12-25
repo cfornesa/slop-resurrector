@@ -343,8 +343,8 @@ Bound of that PASS: the fixture forms only. At the pin plus the modelled repair,
 6. May one NOT RESOLVED line stand for several source lines? FR-PSE-04 says "marked NOT RESOLVED in place". [Ruled Dec 24, 2026: R5, A. See section 8.]
 7. Is the one-line `if` with a split body (4.2) part of the defect 2 repair? [Ruled Dec 24, 2026: R4, A. See section 8.]
 8. Does a repair raise the tool version? [Ruled Dec 24, 2026: R6, A. See section 8.]
-9. PASS-form ruling: must the fixture set cover all relation kinds and parsers, or only those in the FAIL evidence?
-10. PASS-form ruling: does a known failure outside the fixture set block PASS?
+9. PASS-form ruling: must the fixture set cover all relation kinds and parsers, or only those in the FAIL evidence? [Ruled Dec 24, 2026: Q9, A. The full fixture sets as drafted. See section 8.]
+10. PASS-form ruling: does a known failure outside the fixture set block PASS? [Ruled Dec 24, 2026: Q10, A. A known failure of the statement's own kind blocks PASS. See section 8.]
 
 ## Not probed
 
@@ -364,8 +364,6 @@ The owner accepted all six recommendations on Dec 24, 2026.
 - R5 (open questions 5 and 6), Dec 24, 2026: A. The first line anchors a joined statement. One NOT RESOLVED line may stand for several source lines, as modelled.
 - R6 (open question 8), Dec 24, 2026: A. Each repair build raises the tool version. The defect 1 build sets 0.10.0. The defect 2 build, which runs after it, sets 0.11.0.
 
-Open questions 9 and 10 stay open. They belong to the PASS-form ruling, which is separate and later.
-
 Muse filed the repairs as GitHub issues on Dec 24, 2026: #40 for the defect 1 repair and #41 for the defect 2 repair.
 
 Lane order:
@@ -373,3 +371,5 @@ Lane order:
 1. The ruling record merges.
 2. The defect 1 build runs (#40).
 3. The defect 2 build runs (#41), after #40 merges.
+
+PASS-form addendum, Dec 24, 2026, issues #42 and #43. Q9, A: use the full fixture sets as drafted in sections 7.2 and 7.3. Q10, A: a known failure of the statement's own kind blocks PASS. The one-line if with a split body joins the FR-PSE-03 build under this rule. Build #42 first. Build #43 after it.
