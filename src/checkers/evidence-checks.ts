@@ -311,7 +311,7 @@ function definitionFixtures(): DefinitionFixture[] {
     callCase("Computed call", { "a.ts": "function g(x: any, k: string) { x[k](); }" }, "a.ts", 1, null),
     callCase("Library import", { "a.ts": 'import { f } from "library";\nf();' }, "a.ts", 2, null),
     callCase("Missing module", { "a.ts": 'import { f } from "./missing.js";\nf();' }, "a.ts", 2, null),
-    callCase("Target not parsed", { "a.ts": 'import { f } from "./large.js";\nf();', "large.ts": " ".repeat(128 * 1024 + 1) }, "a.ts", 2, null, ["large.ts"]),
+    callCase("Target not parsed", { "a.ts": 'import { f } from "./large.js";\nf();', "large.ts": " ".repeat(256 * 1024 + 1) }, "a.ts", 2, null, ["large.ts"]),
     callCase("Scope lookup", { "a.ts": "function f() {}\nfunction outer() {\n  function f() {}\n  f();\n}" }, "a.ts", 4, target("a.ts", 3, "f")),
     callCase("Export list", { "a.ts": "class C { run() {} }\nfunction run() {}\nexport { run, C };", "b.ts": 'import { run } from "./a.js";\nrun();' }, "b.ts", 2, target("a.ts", 2, "run", "function")),
     callCase("Export default", { "a.ts": "class C { run() {} }\nexport default function run() {}", "b.ts": 'import run from "./a.js";\nrun();' }, "b.ts", 2, target("a.ts", 2, "run", "function")),

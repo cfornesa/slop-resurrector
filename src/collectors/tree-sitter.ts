@@ -11,8 +11,8 @@ type FileUnit = { file: string; root: Node; nodes: Map<string, SymbolRecord>; sy
 export type TopLevelBlock = { startLine: number; endLine: number; lines: number; branches: number; maxNesting: number; text: string };
 
 const WASM_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../../node_modules/tree-sitter-wasms/out");
-const MAX_SOURCE_BYTES = 128 * 1024;
-const MAX_FILES_PER_RUN = 100;
+const MAX_SOURCE_BYTES = 256 * 1024;
+const MAX_FILES_PER_RUN = 1000;
 const EXTENSIONS: Record<string, string> = { ".js": "tree-sitter-javascript.wasm", ".jsx": "tree-sitter-javascript.wasm", ".mjs": "tree-sitter-javascript.wasm", ".cjs": "tree-sitter-javascript.wasm", ".ts": "tree-sitter-typescript.wasm", ".mts": "tree-sitter-typescript.wasm", ".cts": "tree-sitter-typescript.wasm", ".tsx": "tree-sitter-tsx.wasm", ".py": "tree-sitter-python.wasm" };
 const keyOf = (n: Node): string => `${n.type}:${n.startIndex}:${n.endIndex}`;
 const line = (n: Node): number => n.startPosition.row + 1;
@@ -129,13 +129,15 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
   await Parser.init(); const parser = new Parser(); const languages = new Map<string, Awaited<ReturnType<typeof Parser.Language.load>>>();
   const errors: string[] = []; const ordered = [...files].sort((a, b) => a.localeCompare(b)); const parseOrder = ordered.slice().sort((a,b) => priority(a)-priority(b) || a.localeCompare(b));
   function priority(file: string): number { const parts=file.split("/"); if(parts.some(p=>["migration-data","vendor","dist","build","coverage",".next"].includes(p)||p.startsWith(".phase"))) return 2; return ["src","apps","packages"].includes(parts[0]??"")?0:1; }
-  const skipped = new Set(parseOrder.slice(MAX_FILES_PER_RUN)); for (const f of skipped) errors.push(`${f}: This file is beyond the ${MAX_FILES_PER_RUN}-file parser limit. It was not parsed.`);
+  const skipped = new Set<string>(); let selectedFiles = 0;
   const units: FileUnit[] = []; const ids = new Set<string>(); let filesParsed = 0;
   // Pass one: parse every selected file and keep its declarations and module tables.
-  for (const file of parseOrder.slice(0, MAX_FILES_PER_RUN)) {
+  for (const file of parseOrder) {
     const wasm = EXTENSIONS[extname(file).toLowerCase()]; if (!wasm) continue;
     try {
-      const path = join(repo,file); if ((await stat(path)).size > MAX_SOURCE_BYTES) { errors.push(`${file}: This source file is larger than 128 KiB. It was not parsed.`); skipped.add(file); continue; }
+      const path = join(repo,file); if ((await stat(path)).size > MAX_SOURCE_BYTES) { errors.push(`${file}: This source file is larger than 256 KiB. It was not parsed.`); skipped.add(file); continue; }
+      if (selectedFiles >= MAX_FILES_PER_RUN) { errors.push(`${file}: This file is beyond the ${MAX_FILES_PER_RUN}-file parser limit. It was not parsed.`); skipped.add(file); continue; }
+      selectedFiles++;
       let lang=languages.get(wasm); if(!lang){lang=await Parser.Language.load(join(WASM_DIR,wasm));languages.set(wasm,lang);} parser.setLanguage(lang);
       const source=await readFile(path,"utf8"); const tree=parser.parse(source); if(!tree) throw new Error("Parser returned no syntax tree.");
       const root=tree.rootNode as unknown as Node; const nodeSymbols=new Map<string,SymbolRecord>(); const symbols:SymbolRecord[]=[]; const exports=new Map<string,SymbolRecord>();

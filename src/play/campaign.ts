@@ -65,6 +65,7 @@ export function coverage(p:Progress): string[] {
   if (!r) return ["No run has been imported."];
   const parsed = r.filesRead.length-r.failedFiles.length;
   return [`Files read: ${r.filesRead.length}. Files parsed: ${parsed}. Files failed: ${r.failedFiles.length}.`,
+    ...r.failedFiles.map(file => `File not parsed: ${file}.`),
     ...r.collectors.filter(c => c.status !== "ok").map(c => `Collector ${c.name}: ${c.status}. Coverage is reduced.`)];
 }
 export function card(i:Item, mode:Mode, number:number, p:Progress): string {
