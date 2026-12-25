@@ -378,15 +378,29 @@ Sizes and risks are **predictions**, unless a section above gives the measuremen
 
 ## Open questions
 
-1. Should a LIKELY dead-code finding become INDETERMINATE when a file is not parsed? `checkers/findings.ts:171-177` does this for exported functions only, and only when the export is on the declaration line. No remedy above includes this change.
-2. Should `QUAL-UNUSED-VARIABLE` carry the mark? A skip gives it no false positive (section 4).
-3. Imported variable reads are not recorded. #46 or another issue must hold this fact.
-4. Should the per-symbol walk at `collectors/tree-sitter.ts:214` be changed before or with a raise?
-5. What limit values? Should a run be able to set them?
-6. Must the mark show in play easy and medium modes?
-7. Should the CLI print the skipped files? Should a skip have its own exit signal, apart from an absent collector?
-8. The two cycle coverage findings name at most 3 skipped files. Is that enough?
-9. Should a file skipped for size still use one of the file places?
+1. Should a LIKELY dead-code finding become INDETERMINATE when a file is not parsed? `checkers/findings.ts:171-177` does this for exported functions only, and only when the export is on the declaration line. No remedy above includes this change. (Ruled: see section 10.)
+2. Should `QUAL-UNUSED-VARIABLE` carry the mark? A skip gives it no false positive (section 4). (Ruled: see section 10.)
+3. Imported variable reads are not recorded. #46 or another issue must hold this fact. (Ruled: see section 10.)
+4. Should the per-symbol walk at `collectors/tree-sitter.ts:214` be changed before or with a raise? (Ruled: see section 10.)
+5. What limit values? Should a run be able to set them? (Ruled: see section 10.)
+6. Must the mark show in play easy and medium modes? (Ruled: see section 10.)
+7. Should the CLI print the skipped files? Should a skip have its own exit signal, apart from an absent collector? (Ruled: see section 10.)
+8. The two cycle coverage findings name at most 3 skipped files. Is that enough? (Ruled: see section 10.)
+9. Should a file skipped for size still use one of the file places? (Ruled: see section 10.)
 10. Parse order depends on the process locale. Is that acceptable under NFR-02?
 11. A file with syntax errors is counted as parsed, with no record. Is that in scope?
 12. The issue text states the `improvementSystemPrompt` link as LIKELY, and says findings did not carry the gap. Sections 3 and "Fact for #46" differ. A correction is Muse's work.
+
+## 10. Ruling record
+
+Ruled by the owner on Dec 24, 2026, in the Slice R chat, on this probe's record. The remedy is raise + carry + guard, in one build. The build raises the tool version to 0.16.0.
+
+Raise. The size limit goes to 262,144 bytes (256 KiB, 0.262 MB). The file limit goes to 1,000. Both are fixed values in the code, not run settings (question 5). The size check runs before the count cut, so a file skipped for size no longer uses one of the file places (question 9).
+
+Carry. Findings of the coverage-dependent rules in section 4 carry the mark priced in section 7: one reducedCoverage property holding the count of files not parsed, and one sentence added to properties.evidence, 'N files were not parsed.' The message text does not change, and the property is not named coverage. The play screens name the skipped files in all modes, easy and medium included (question 6). The CLI names the skipped files at the end of a run (question 7, first part). No new exit signal is added for a skip (question 7, second part). The unused-variable rule QUAL-UNUSED-VARIABLE gets no mark, because a skip gives it no false positive (question 2). The two cycle findings keep their at-most-3-names form; the report header names all skipped files (question 8).
+
+Guard. An exported symbol reads INDETERMINATE, not LIKELY, for dead code when any file in the audited repo was not parsed, in every export form, including a later export default (question 1). This extends the guard that checkers/findings.ts already holds for the declaration-line export form, and it removes the false finding form proven in section 1.
+
+Not in this build. The one-walk lookup change at collectors/tree-sitter.ts:214 becomes its own issue after Slice R, with a record-by-record comparison as its proof (question 4). The imported-variable-reads fact is carried into #46 (question 3). The locale-dependent parse order (question 10) and the syntax-error record (question 11) stay parked as later issues. Question 12 is settled outside this document: Muse posted the correction on issue #49 as comment 8057754284.
+
+Order of work. This ruling record merges with the probe document first. The build starter is then written, re-pinned to the probe merge. Issue #49 stays open until the build merges and the record checks out.
