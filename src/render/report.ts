@@ -171,6 +171,12 @@ function explain(ruleId: string, message: string, props: Record<string, unknown>
     one: "The run found repeated code in two locations.", concept: "The two quoted locations contain the reported repeated code.", terms: ["duplicate code", "jscpd"],
     why: "A later change may need matching edits in both places to keep their behavior aligned.", next: "Review both locations. Share one implementation if both copies must stay in sync.",
   };
+  if (ruleId === "QUAL-DEAD-CODE" && props.verdict === "INDETERMINATE" && props.sharedName === true) return {
+    one: message, concept: "Two or more definitions share this name. The graph cannot identify which definition a call runs.",
+    terms: ["INDETERMINATE", "function", "call relation", "graph"],
+    why: "A call may run this definition, so a dead code claim may be wrong.",
+    next: "Check the definitions and their calls, then run this check again.",
+  };
   if (ruleId === "QUAL-DEAD-CODE" && props.verdict === "INDETERMINATE" && typeof props.shape === "string") {
     const shape = props.shape;
     const k = typeof props.K === "number" ? ` K is ${props.K}.` : "";

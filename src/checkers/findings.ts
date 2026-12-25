@@ -132,7 +132,10 @@ export async function createFindings(repo: string, output: string, files: string
       if (shape === "function" && !/^\s*(?:export|default|function)\b/.test(sourceLine) && methodLine.test(sourceLine)) shape = "method";
       const kName = symbol.property ?? symbol.name;
       const k = memberUses.get(kName) ?? 0;
-      if (uncertainty) {
+      if (symbol.sharedName) {
+        const reason = `INDETERMINATE: function ${symbol.name} shares its name with another definition. The tool cannot tell which definition a call runs.`;
+        results.push(result("QUAL-DEAD-CODE", reason, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", sharedName: true, symbol: symbol.name, evidence: reason }));
+      } else if (uncertainty) {
         const cause = symbol.decorated ? `decorator on ${symbol.name}` : `${bases[0]} base class for ${symbol.name}`;
         results.push(result("QUAL-DEAD-CODE", `INDETERMINATE: ${symbol.name} may be used by library code because of ${cause}. ${dependencyReason(dependencyState)}`, [location(symbol.file, symbol.startLine, symbol.endLine)], { verdict: "INDETERMINATE", dependencyState, unresolvedLibraryReason: cause, evidence: `${evidence} ${cause}. ${dependencyReason(dependencyState)}` }));
       } else if (shape === "closure-argument" || shape === "closure-invoked") {
