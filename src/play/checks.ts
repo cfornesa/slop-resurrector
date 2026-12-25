@@ -263,6 +263,27 @@ test("T14 a version change pays no points",() => {
   } finally {rmSync(root,{recursive:true,force:true});}
 });
 
+test("51 numbers name the screens after a dispute",() => {
+  const root=temp(); try {
+    const {repo,folder}=fixture(root), home=join(root,"state");
+    command(["import",folder],repo,home);
+    const path=join(home,readdirSync(home)[0]!,"events.jsonl");
+    const intent=(key:string,label:string) => item({matchKey:key,class:"INTENT GAP",ruleId:"INTENT-FAIL",
+      verdict:"FAIL",file:"intent.md",quote:label});
+    const items=[intent("a","NFR-01"),intent("b","FR-IF-01"),intent("c","NFR-04"),
+      ...Array.from({length:4},(_,n)=>item({matchKey:"s"+n,file:"m"+n+".js",quote:"join"+n}))];
+    writeFileSync(path,JSON.stringify({...run(1,items),repoPath:repo})+"\n");
+    const screens=["1","2","3"].map(n=>command(["show",n],repo,home));
+    assert.match(screens[0]!,/NFR-01/); assert.match(screens[1]!,/FR-IF-01/);
+    for(const [n,call] of [["1","dispute"],["2","confirm"],["3","defer"]])
+      command(["judge",n!,call!,"--reason","reviewed"],repo,home);
+    const events=readFileSync(path,"utf8").trim().split("\n").map(s=>JSON.parse(s) as Event);
+    assert.deepEqual(events.filter(e=>e.type==="judged").map(e=>e.matchKey),["a","b","s0"]);
+    for(const [n,label] of [["1","NFR-01"],["2","FR-IF-01"],["3","join0"]])
+      assert.ok(command(["show",n!],repo,home).includes(label!));
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
 test("P1 disputes name findings and intent statements",() => {
   const a=item(), b=item({matchKey:"b",class:"INTENT GAP",ruleId:"INTENT-FAIL",intentKey:"k"});
   const first=compute([run(1,[a,b]),judge(2,"dispute",a)]);
