@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { campaign, card, coverage } from "./campaign.js";
 import { readRun } from "./import.js";
@@ -27,7 +27,7 @@ export function main(args:string[]): string {
     if (previous) run.deletedFiles = [...new Set(previous.items.map(i => i.file).filter(f => f && !existsSync(join(repo,f))))];
     save(run);
     const p = compute(events);
-    return [...coverage(p),`Imported run ${seq}.`,...groupSummary(p),...deltaText(p)].join("\n")+"\n";
+    return [...coverage(p),`Imported run ${p.history.length} (folder ${basename(run.runFolder)}).`,...groupSummary(p),...deltaText(p)].join("\n")+"\n";
   }
   const p = compute(events);
   if (command === "mode") {
@@ -90,8 +90,8 @@ function groupSummary(p:ReturnType<typeof compute>): string[] {
 function deltaText(p:ReturnType<typeof compute>): string[] {
   if (!p.delta) return [];
   const d = p.delta;
-  return [`Since the last run: ${d.states.filter(s => s.state === "Resolved").length} resolved, ${d.states.filter(s => s.state === "Open").length} open, ${d.added.length} new, ${d.states.filter(s => s.state === "Unknown").length} unknown.`,
-    ...d.states.filter(s => s.state !== "Open").map(s => `${s.state}: ${s.item.ruleId} · ${s.item.file} · ${s.item.scope}`),
+  return [`Since the last run: ${p.pairResolved.length} resolved, ${d.states.filter(s => s.state === "Open").length} open, ${d.added.length} new, ${d.states.filter(s => s.state === "Unknown").length} unknown.`,
+    ...d.states.filter(s => s.state !== "Open" && (s.state !== "Resolved" || p.pairResolved.includes(s.item))).map(s => `${s.state}: ${s.item.ruleId} · ${s.item.file} · ${s.item.scope}`),
     ...d.added.map(i => `New: ${i.ruleId} · ${i.file} · ${i.scope}`)];
 }
 export function status(p:ReturnType<typeof compute>,md:boolean): string {
@@ -99,14 +99,18 @@ export function status(p:ReturnType<typeof compute>,md:boolean): string {
   const prefix = md ? "# " : "";
   const lines = [`${prefix}Intent alignment: ${m.pass+m.fail ? Math.round(100*m.pass/(m.pass+m.fail))+"%" : "No number"}`,
     "Statements with PASS divided by the sum of statements with PASS and statements with FAIL.",
-    `The tool could not decide ${m.undecided} of ${m.total} statements. You disputed ${m.disputed} items.`];
+    `The tool could not decide ${m.undecided} of ${m.total} statements. Disputed findings in total: ${m.disputedFindings}. Disputed intent statements: ${m.disputed}.`];
   if (!m.pass && !m.fail) lines.push("No statements have a PASS or FAIL verdict.");
   lines.push(`${prefix}Code quality`,"Open is the number in the newest run that you did not dispute.",
     "Resolved is the number that a comparable later run no longer reports and that no newer run reports again.",
     ...m.quality.map(q => `${q.class === "QUALITY" ? "QUALITY, confirmed by you" : q.class}: ${q.open} open, ${q.resolved} resolved. Unknown: ${q.unknown}. The tool cannot tell for unknown items.`),
     `${prefix}Points: ${p.points}. Level: ${1+Math.floor(p.points/50)}.`,
     `Mode: ${p.mode}.`,...coverage(p),"Health:");
-  for (const h of p.health) lines.push(h.comparable ? `Run ${h.fromRunSeq} to ${h.toRunSeq}. ${h.resolved} resolved, ${h.new} new.` : `Gap: ${h.reason}`);
+  for (const h of p.health) {
+    const from = p.history.findIndex(r => r.seq === h.fromRunSeq)+1;
+    const to = p.history.findIndex(r => r.seq === h.toRunSeq)+1;
+    lines.push(h.comparable ? `Run ${from} to ${to}. Spaghetti code and potential bugs only: ${h.resolved} resolved, ${h.new} new.` : `Gap: ${h.reason}`);
+  }
   if (!p.health.length) lines.push("A second run is needed.");
   return lines.join("\n")+"\n";
 }

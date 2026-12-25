@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { concept } from "./import.js";
-import { eligible, hotspot, uncertain, weights, type Progress } from "./progress.js";
+import { disputes, eligible, hotspot, uncertain, weights, type Progress } from "./progress.js";
 import { id, type Item, type Mode } from "./types.js";
 
 export const resources: Array<{concept:string;mode:Mode;title:string;provider:string;url:string;teaches:string;status:string}> =
@@ -90,9 +90,8 @@ export function card(i:Item, mode:Mode, number:number, p:Progress): string {
   }
   if (mode === "hard") lines.push(`Evidence: ${i.evidence}`,`Class check: ${weights[i.class]?.accuracy ?? "No record"}.`,
     "This pattern can be acceptable when it supports a clear design need.");
-  const disputes = p.run?.items.filter(x => x.ruleId === i.ruleId && p.calls.get(id(x)) === "dispute").length ?? 0;
-  const total = p.run?.items.filter(x => x.ruleId === i.ruleId).length ?? 0;
-  lines.push(`You disputed ${disputes} of ${total} items of this rule.`);
+  const disputed = disputes(p,i.ruleId);
+  lines.push(`Disputed findings of this rule in the newest run: ${disputed.byRule} of ${disputed.ruleTotal}.`);
   if (i.class === "QUALITY" && !uncertain(i) && !hotspot(i)) lines.push("Text matches before you confirm:",...i.matches.length ? i.matches : ["No text matches were available."]);
   for (const r of resources.filter(r => r.concept === concept(i.ruleId) && r.mode === mode))
     lines.push(`Resource (${r.status}): ${r.title} · ${r.provider}\n${r.url}\n${r.teaches}`);
