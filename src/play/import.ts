@@ -72,6 +72,7 @@ export function readRun(folder: string, seq: number): Run {
     }
     return {
       matchKey: hash(JSON.stringify(key)), ordinal: 0, ruleId: r.ruleId, class: String(p.class),
+      context: typeof p.sourceContext === "string" ? p.sourceContext : undefined,
       verdict: p.verdict ?? null, likelihood: p.likelihood ?? null, file, scope, message, quote,
       evidence: String(p.evidence ?? message), anchors, runFindingId: String(p.findingId),
       suggestion: suggestion?.text ?? p.suggestion ?? null, effect: suggestion?.effect ?? p.effect ?? null,

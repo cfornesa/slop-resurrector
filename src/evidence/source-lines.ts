@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
@@ -52,6 +53,8 @@ export async function attachSourceLines(repo: string, findings: Finding[]): Prom
         quotes.push({ file, line, text: null, reason: source === undefined ? "The anchored line is not present in the source file." : "The anchored source line is blank." });
         continue;
       }
+      if (quotes.length === 0) finding.properties.sourceContext = createHash("sha256")
+        .update(JSON.stringify(lines.slice(Math.max(0, line - 3), line + 2))).digest("hex");
       quotes.push(quoteLine(file, line, source));
     }
     finding.properties.sourceLine = quotes;
