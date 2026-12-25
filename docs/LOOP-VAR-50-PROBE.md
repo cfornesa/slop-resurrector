@@ -120,7 +120,20 @@ If the build leaves the catch or for-of gap open, mark the missing binding as un
 
 ## 6. Questions for the owner
 
-1. Which shape should the build use?
-2. Should `var` loops keep one shared variable as the language specifies, or should the tool separate them like `let`? Separation can give false results.
-3. Should this build cover the catch and for-of declaration gap, or should the owner file it apart?
-4. Is the risk of a read moving to a wrong declaration acceptable when the current result is ambiguous?
+1. Which shape should the build use? (Ruled: see section 7.)
+2. Should `var` loops keep one shared variable as the language specifies, or should the tool separate them like `let`? Separation can give false results. (Ruled: see section 7.)
+3. Should this build cover the catch and for-of declaration gap, or should the owner file it apart? (Ruled: see section 7.)
+4. Is the risk of a read moving to a wrong declaration acceptable when the current result is ambiguous? (Ruled: see section 7.)
+
+## 7. Ruling record
+
+The owner ruled the #50 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #50 by Muse as comment 8075121782. One build, version 0.21.0.
+
+- Question 1: shape D, complete. `let` and `const` loop-header declarations are scoped to the loop. `var` declarations are scoped to the function or program.
+- Question 2: `var` keeps one shared variable, as the language specifies. Repeated `var` declarations of one name in one function merge into one shared binding, with read accounting across the merged declarations. The tool does not separate what the language joins.
+- Question 3: the catch and for-of declaration gap is filed apart, as issue #54. This build does not touch it.
+- Question 4: no. A read moved to a wrong declaration is not acceptable. Shape C is ruled out on that ground, and shape A alone is ruled out because it breaks the single-`var`-loop case that works today.
+
+Named fallback, ruled in advance: if the shared-binding part proves materially larger than its price (15 to 35 source lines) when the build lane measures it, the build stops and the price returns to the owner. The fallback shape in that case is D without the merge: `let`/`const` fixed, repeated `var` left ambiguous as today, with no regression anywhere.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #50 and closes it after verifying the build merge.
