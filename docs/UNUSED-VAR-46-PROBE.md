@@ -251,16 +251,16 @@ A note on measuring: a first scratch patch used a nullable local named `a`. It r
 
 ## 9. Open questions
 
-1. **Which remedy shape?** A records the read. It changes the relation model (+360 `reads` on the evidence copy, +265 here) and also clears a false dead-code form. B1 keeps the relation counts, adds a field, and fixes this rule only. B0 is one line and hides unused imports.
-2. **What is the skipped-reader form?** A and B leave a plain finding. The #49 form (`INDETERMINATE` for an exported symbol) can be used here. It acts on any skipped file, related or not. Its export test misses a later declarator. The #49 ruling said this rule gets no mark, so the owner must rule whether that changes, and whether this rule also joins the `reducedCoverage` mark.
-3. **Does the destructuring fix join this build?** It is 1 line, independent of A and B, and alone clears `octets` and 4 other evidence findings. Without it, `const x = IMPORTED;` stays lost under A.
-4. **The other lost read forms: in or out?**
+1. **Which remedy shape?** A records the read. It changes the relation model (+360 `reads` on the evidence copy, +265 here) and also clears a false dead-code form. B1 keeps the relation counts, adds a field, and fixes this rule only. B0 is one line and hides unused imports. (Ruled: see section 11.)
+2. **What is the skipped-reader form?** A and B leave a plain finding. The #49 form (`INDETERMINATE` for an exported symbol) can be used here. It acts on any skipped file, related or not. Its export test misses a later declarator. The #49 ruling said this rule gets no mark, so the owner must rule whether that changes, and whether this rule also joins the `reducedCoverage` mark. (Ruled: see section 11.)
+3. **Does the destructuring fix join this build?** It is 1 line, independent of A and B, and alone clears `octets` and 4 other evidence findings. Without it, `const x = IMPORTED;` stays lost under A. (Ruled: see section 11.)
+4. **The other lost read forms: in or out?** (Ruled in part: see section 11.)
    - `export default X` (same line 282 test; 1 line; no effect on either repo).
    - Namespace member `lib.X` (no effect on either repo).
    - **Repeated block names.** `for (let i ...)` twice in one scope makes `i` ambiguous: `resolveName` (line 241) does not treat `for` as a scope, so the reads go to `UNRESOLVED` with `AMBIGUOUS` (**Measured**, fixture). On the evidence copy 8 of the 27 findings left are named `i`, in files that repeat a loop variable. The other 19 were not all read by hand.
    - `export * from`, `require()`, `await import()`, and Python module variables: the declared symbol keeps its finding.
-5. **Is the false dead-code form part of #46?** An imported function passed as a value reads as dead code. A clears it. B does not. It is a different rule from the issue's.
-6. **Imported and called variables.** The checker counts `reads` only, so a `calls` edge to a variable does not clear it. A records both for a named import. A `lib.x()` call through a namespace still records only `calls`. Does the rule also count `calls`?
+5. **Is the false dead-code form part of #46?** An imported function passed as a value reads as dead code. A clears it. B does not. It is a different rule from the issue's. (Ruled: see section 11.)
+6. **Imported and called variables.** The checker counts `reads` only, so a `calls` edge to a variable does not clear it. A records both for a named import. A `lib.x()` call through a namespace still records only `calls`. Does the rule also count `calls`? (Ruled in part: see section 11.)
 
 Seen in passing, not part of #46: a `catch (e)` or `for (const item of ...)` name is not a declaration, so its reads go to an outer variable of the same name (**Measured**).
 
@@ -282,3 +282,23 @@ Seen in passing, not part of #46: a `catch (e)` or `for (const item of ...)` nam
 | D2 | Sections 1 to 3, each with fixtures and a code line. |
 | D3 | Section 4: coverage and all five findings. |
 | D4 | Sections 5 to 9; `npm run build` passes on the branch; a plain self audit on the branch reads 40, 11, 33 of 84 with 9 lines excluded. |
+
+## 11. Ruling record
+
+Ruled by the owner on Dec 25, 2026, in the Slice R chat, on this probe's record. The remedy is shape A in full, in one build. The build raises the tool version to 0.17.0.
+
+Shape A (question 1). The collector records a reads relation for an imported name at its use site, to the declared symbol in the exporting file. The drop point is the identifier pass at collectors/tree-sitter.ts:283. The import statement itself never counts as a read; that test is part of the build, because without it an imported and never used name loses its finding, and false reads clear dead-code findings. Shape B1 is not used: its used field does not reach graph.db, and it fixes this rule only. B0 is rejected on the probe's fixtures.
+
+Extensions (question 4, in part). Two priced extensions join the build. A use through a namespace member records its read the same way (collectors/tree-sitter.ts:264-271). `export default X` of a name records its read (the line 282 test). Neither changes any finding on either audited repo (`export default X` adds 1 reads relation on the evidence copy; the namespace extension changes no count); each clears its fixture form.
+
+Destructuring fix (question 3). The section 8 fix joins this build. The declarator skip at line 282 takes only the declarator's name field, so the direct value side records its reads. Declared names and pattern bindings record no read.
+
+Guard and mark (question 2). An exported variable with any file unparsed reads INDETERMINATE for QUAL-UNUSED-VARIABLE, with the gap stated in the message, in the #49 form (probe section 7). This rule also joins the reducedCoverage mark. That supersedes the #49 ruling's exclusion of this rule: the exclusion rested on the fact, now replaced, that a skip gave this rule no false positive. With cross-file reads recorded, a skip does give one.
+
+Dead code effect (question 5). The false dead-code form the probe found (an imported function passed as a value) is cleared by shape A as a side effect. It is not a separate fix, and no other dead-code behaviour is in this build's scope.
+
+Call edges (question 6). The rule keeps counting reads only. Shape A records the read at a named import's use sites, call positions included, so no checker change is made for call edges. A call through a namespace still records only a calls relation; that stands as today.
+
+Not in this build. The repeated loop-variable ambiguity (resolveName does not treat `for` as a scope) is its own issue, #50, sequenced after #48. The catch and for-of name point stands on #50 as a related observation, unruled. `export * from`, `require()`, `await import()` and Python module variables keep their findings, as the probe records.
+
+Order of work. This ruling record merges with the probe document first. The build starter is then written, re-pinned to the probe merge. Issue #46 stays open until the build merges and the record checks out.
