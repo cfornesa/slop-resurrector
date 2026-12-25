@@ -215,6 +215,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
     return {status:candidates.some(c=>skipped.has(c))?"NOT-PARSED":"NOT-FOUND"};
   };
   const exportedTarget=(u:FileUnit,name:string,seen=new Set<string>()):SymbolRecord|undefined=>{const k=`${u.file}:${name}`;if(seen.has(k))return;seen.add(k);const direct=u.exports.get(name);if(direct)return direct;for(const n of descendants(u.root,["export_statement"])){const m=n.text.match(/\{([^}]*)\}\s*from\s*["']([^"']+)["']/);if(!m)continue;for(const item of m[1]!.split(",")){const bits=item.trim().split(/\s+as\s+/);if((bits[1]??bits[0])===name){const target=specTarget(u.file,m[2]!);if(target.unit)return exportedTarget(target.unit,bits[0]!,seen);}}}return;};
+  const mergedSymbols = new Set<SymbolRecord>();
   for(const unit of units){
     const imports=new Map<string,{target?:SymbolRecord;namespace?:FileUnit;reasonClass?:RelationRecord["reasonClass"];specifier:string;callLine:number}>();
     for(const binding of unit.imports){const result=specTarget(unit.file,binding.specifier);let target=result.unit?exportedTarget(result.unit,binding.imported):undefined;const rc=result.status==="LIBRARY"?"LIBRARY":result.status==="NOT-PARSED"?"NOT-PARSED":result.status==="NOT-FOUND"?"NOT-FOUND":target?undefined:"NOT-FOUND";
@@ -224,7 +225,37 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       else add({from:`module:${unit.file}`,to:"UNRESOLVED",kind:"imports",source:"tree-sitter",via:"import",callLine:binding.line,reasonClass:rc??"NOT-FOUND",reason:rc==="LIBRARY"?`Bare specifier ${binding.specifier} is a library.`:rc==="NOT-PARSED"?`Relative target ${binding.specifier} was not parsed.`:`Relative target ${binding.specifier} was not found or does not export ${binding.imported}.`});
     }
     const decls=new Map<string,Array<{name:string;symbol?:SymbolRecord;scope:Node|null}>>();
-    const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node,exactScope?:Node)=>{let p:Node|null=exactScope??n.parent;let scope:Node|null=exactScope??null;while(p&&!scope){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}p=p.parent;}const a=decls.get(name)??[];a.push({name,symbol,scope});decls.set(name,a);};
+    const varBindings = new Map<string, Map<string, SymbolRecord>>();
+    const addDecl=(name:string,symbol:SymbolRecord|undefined,n:Node,exactScope?:Node)=>{
+      let p:Node|null=exactScope??n.parent;
+      let scope:Node|null=exactScope??null;
+      const js = /\.[cm]?[jt]sx?$/.test(unit.file);
+      let declaration:Node|null=n;
+      while(declaration && !["variable_declarator","statement_block","program"].includes(declaration.type))declaration=declaration.parent;
+      const isVar = js && declaration?.type==="variable_declarator" && declaration.parent?.type==="variable_declaration";
+      if(isVar && !exactScope){
+        while(p && !["function_declaration","generator_function_declaration","arrow_function","function_expression","method_definition","program"].includes(p.type))p=p.parent;
+        scope=p;
+      }
+      while(p&&!scope){
+        if(js && ["lexical_declaration"].includes(p.type) && p.parent?.type==="for_statement"){
+          scope=p.parent;
+          break;
+        }
+        if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","program","module"].includes(p.type)){scope=p;break;}
+        p=p.parent;
+      }
+      if(isVar && scope && symbol){
+        const bindings=varBindings.get(keyOf(scope))??new Map<string,SymbolRecord>();
+        const existing=bindings.get(name);
+        if(existing){mergedSymbols.add(symbol);return;}
+        bindings.set(name,symbol);
+        varBindings.set(keyOf(scope),bindings);
+      }
+      const a=decls.get(name)??[];
+      a.push({name,symbol,scope});
+      decls.set(name,a);
+    };
     for(const s of unit.symbols){const n=[...unit.nodes].find(([,v])=>v===s)?.[0];const node=descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","class_declaration","class_definition","interface_declaration","type_alias_declaration","enum_declaration","struct_item","variable_declarator","assignment","arrow_function","function_expression"]).find(x=>keyOf(x)===n);if(node&&node.type!=="method_definition")addDecl(s.name,s,node);}for(const n of descendants(unit.root,["identifier","shorthand_property_identifier_pattern"])){const s=unit.nodes.get(keyOf(n));if(s?.kind==="variable")addDecl(s.name,s,n);}
     // Parameters shadow module and outer names in their function scope.
     const parameterNames=(node:Node):string[]=>{
@@ -249,7 +280,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       return [];
     };
     for(const fn of descendants(unit.root,["function_declaration","generator_function_declaration","function_definition","method_definition","arrow_function","function_expression"])) { const params=field(fn,"parameters")??descendants(fn,["formal_parameters","parameters"])[0];if(params)for(const name of parameterNames(params))addDecl(name,undefined,fn,fn); }
-    const scopeChain=(n:Node):Array<Node|null>=>{const a:Array<Node|null>=[];let p:Node|null=n;while(p){if(["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","class_declaration","class_definition","program","module"].includes(p.type))a.push(p);p=p.parent;}return a;};
+    const scopeChain=(n:Node):Array<Node|null>=>{const a:Array<Node|null>=[];let p:Node|null=n;while(p){if((/\.[cm]?[jt]sx?$/.test(unit.file)&&p.type==="for_statement")||["statement_block","block","function_declaration","function_definition","arrow_function","function_expression","method_definition","class_declaration","class_definition","program","module"].includes(p.type))a.push(p);p=p.parent;}return a;};
     const resolveName=(name:string,n:Node):{symbol?:SymbolRecord;imp?:typeof imports extends Map<string,infer V>?V:never;ambiguous?:boolean}=>{for(const scope of scopeChain(n)){const found=(decls.get(name)??[]).filter(d=>d.scope&&scope&&keyOf(d.scope)===keyOf(scope));if(found.length){if(found.length>1)return {ambiguous:true};return {symbol:found[0]!.symbol};}}const imp=imports.get(name);return imp?{imp}:{};};
     for(const n of descendants(unit.root,["call_expression","call"])){
       const callee=field(n,"function")??n.children[0];if(!callee)continue;const owner=ownerOf(n,unit.nodes,unit.file);let target:SymbolRecord|undefined;let unresolved:RelationRecord|undefined;let member:string|undefined;
@@ -313,7 +344,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
     }
   }
   parser.delete();
-  const symbols = allSymbols;
+  const symbols = allSymbols.filter(s => !mergedSymbols.has(s));
   symbols.sort((a,b)=>a.file.localeCompare(b.file)||a.startLine-b.startLine||a.id.localeCompare(b.id));
   relations.sort((a,b)=>a.from.localeCompare(b.from)||a.kind.localeCompare(b.kind)||a.to.localeCompare(b.to)||(a.via??"").localeCompare(b.via??"")||(a.reasonClass??"").localeCompare(b.reasonClass??""));
   return {symbols,relations,filesParsed,errors};

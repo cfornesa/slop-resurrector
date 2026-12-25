@@ -166,3 +166,37 @@ test("P8 reduced coverage mark", async () => {
   assert.equal(b[0]!.message.text, a[0]!.message.text);
   assert.ok(String(b[0]!.properties.evidence).endsWith("1 files were not parsed."));
 });
+
+async function loopCase(source: string, expectedLines: number[], unused: number) {
+  const r = await unusedCase({ "loop.js": source });
+  assert.deepEqual(r.collected.errors, []);
+  const symbols = r.collected.symbols.filter(s => s.name === "i");
+  const reads = new Set(r.collected.relations.filter(r => r.kind === "reads")
+    .map(r => r.to));
+  assert.deepEqual(symbols.filter(s => reads.has(s.id)).map(s => s.startLine).sort((a,b) => a-b), expectedLines);
+  assert.equal(r.findings.filter(f => f.ruleId === "QUAL-UNUSED-VARIABLE" && f.message.text.includes(" i ")).length, unused);
+}
+test("R1 two let loops target their headers", async () => {
+  await loopCase("function f() {\nfor (let i=0;i<2;i++) {}\nfor (let i=0;i<2;i++) {}\n}", [2,3], 0);
+});
+test("R2 two var loops share a binding", async () => {
+  await loopCase("function f() {\nfor (var i=0;i<2;i++) {}\nfor (var i=0;i<2;i++) {}\n}", [2], 0);
+  await loopCase("function f() {\nfor (var i=0;;) {break;}\nfor (var i=0;;) {break;}\n}", [], 1);
+});
+test("R3 loop shadow and outer reads", async () => {
+  await loopCase("let i=9; use(i);\nfor (let i=0;i<2;i++) {}\nuse(i);", [1,2], 0);
+  await loopCase("let i=9;\nfor (let i=0;;) {break;}\nuse(i);", [1], 1);
+});
+test("R4 unread loop variable", async () => {
+  await loopCase("for (let i=0;;) {break;}", [], 1);
+});
+test("R5 nested let loops", async () => {
+  await loopCase("for (let i=0;;) {\nfor (let i=0;;) {use(i);break;}\nuse(i);break;\n}", [1,2], 0);
+  await loopCase("for (let i=0;;) {\nfor (let i=0;;) {break;}\nuse(i);break;\n}", [1], 1);
+});
+test("R6 nested var loops", async () => {
+  await loopCase("function f() {\nfor (var i=0;;) {\nfor (var i=0;;) {use(i);break;}\nuse(i);break;\n}}", [2], 0);
+});
+test("R7 var read after loop", async () => {
+  await loopCase("function f() {\nfor (var i=0;;) {break;}\nreturn i;\n}", [2], 0);
+});
