@@ -47,3 +47,12 @@ for (const [name, body, expected, python] of cases) {
     if (name !== "return newline") assert.deepEqual(lines, [expected]);
   });
 }
+
+test("PSE-03 inline body and split inline body", async () => {
+  for (const body of ['if (id === "FR-IF-02") return interfaces();', "if (x) return foo();",
+    "if (x) return alpha +\n beta;", "if (x) return foo(\n beta);"]) {
+    const lines = await render(body);
+    assert.deepEqual(lines, ["NOT RESOLVED"], body);
+    assert.ok(!lines.some(line => line.startsWith("Check condition")));
+  }
+});

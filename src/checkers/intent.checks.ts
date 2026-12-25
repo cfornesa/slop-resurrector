@@ -355,31 +355,37 @@ test("FR-EXT-03 bounded outcomes and fixture cases", async () => {
   assert.match(failure.evidence, /test failure/);
 });
 
-test("FAIL-only sum patterns and controls", async () => {
-  const { sumFailOnly } = await import("./evidence-checks.js");
-  const cases = [
-    ["missing name", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha +." }, { line: 3, text: "NOT RESOLVED" }] }], "FAIL"],
-    ["missing number", [{ name: "number_case", lines: [{ line: 7, text: "Set total to alpha." }, { line: 8, text: "NOT RESOLVED" }] }], "FAIL"],
-    ["unresolved", [{ name: "name_case", lines: [{ line: 2, text: "NOT RESOLVED" }] }], "INDETERMINATE"],
-    ["name present", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha + beta." }] }], "INDETERMINATE"],
-    ["number present", [{ name: "number_case", lines: [{ line: 7, text: "Set total to alpha + 42." }] }], "INDETERMINATE"],
-    ["token on next line", [{ name: "name_case", lines: [{ line: 2, text: "Set total to alpha +." }, { line: 3, text: "Return beta." }] }], "INDETERMINATE"],
-    ["missing line", [{ name: "name_case", lines: [] }], "INDETERMINATE"],
-    ["missing function", [], "INDETERMINATE"]
-  ] as const;
-  for (const [name, input, expected] of cases) {
-    const result = await sumFailOnly(async () => input.map(fn => ({ name: fn.name, lines: fn.lines.map(l => ({ ...l })) })));
-    const only: "FAIL" | "INDETERMINATE" = result.verdict;
-    assert.equal(only, expected, name);
-    assert.notEqual(String(only), "PASS", name);
-  }
-  const failure = await sumFailOnly(async () => { throw new Error("test failure"); });
+test("FR-PSE-03 bounded fixture outcomes and defect stand-ins", async () => {
+  const { pseudoCheck, pseudoCases, pseudoCaseResult, pseudoBoundText } = await import("./evidence-checks.js");
+  const cases = await pseudoCases();
+  for (const c of cases) assert.equal(pseudoCaseResult(c).ok, true, c.name + ": " + c.text);
+  const actual = await pseudoCheck();
+  assert.equal(actual.verdict, "PASS");
+  assert.equal(actual.evidence, pseudoBoundText);
+  const wrong = cases.map(c => ({ ...c }));
+  const set = wrong.find(c => c.name === "set")!;
+  set.text = "Set total to alpha.";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "FAIL");
+  set.text = "Set total to alpha + beta + 3.";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "FAIL");
+  set.text = "NOT RESOLVED";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "FAIL");
+  set.text = set.required!;
+  const condition = wrong.find(c => c.name === "condition")!;
+  condition.text = "Check condition alpha < 2.";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "FAIL");
+  delete condition.required;
+  condition.text = "Check condition (alpha > 2).";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "PASS");
+  condition.text = "Check condition ((alpha > 2)).";
+  assert.equal((await pseudoCheck(async () => wrong)).verdict, "FAIL");
+  assert.equal((await pseudoCheck(async () => [])).verdict, "INDETERMINATE");
+  const failure = await pseudoCheck(async () => { throw new Error("test failure"); });
   assert.equal(failure.verdict, "INDETERMINATE");
   assert.match(failure.evidence, /test failure/);
-  assert.equal((await sumFailOnly()).verdict, "INDETERMINATE");
 });
 
-test("FAIL-only fingerprints, changed wording and repeat evidence", async () => {
+test("bounded fingerprints, changed wording and repeat evidence", async () => {
   const { fingerprint } = await import("./intent-checks.js");
   const records = await parseIntentFiles(resolve("."), ["SRS.md"]);
   for (const id of ["FR-EXT-03", "FR-PSE-03"]) {
@@ -390,12 +396,10 @@ test("FAIL-only fingerprints, changed wording and repeat evidence", async () => 
     assert.equal(changed?.verdict, "INDETERMINATE");
     const first = await runRegisteredCheck(context(resolve(".")), original, true, "source");
     const second = await runRegisteredCheck(context(resolve(".")), original, true, "source");
-    assert.equal(first?.verdict, id === "FR-EXT-03" ? "PASS" : "INDETERMINATE");
+    assert.equal(first?.verdict, "PASS");
     assert.equal(first?.evidence, second?.evidence);
-    if (id === "FR-EXT-03") {
-      const foreign = await runRegisteredCheck(context("/foreign-root"), original, true, "source");
-      assert.equal(foreign?.verdict, "INDETERMINATE");
-    }
+    const foreign = await runRegisteredCheck(context("/foreign-root"), original, true, "source");
+    assert.equal(foreign?.verdict, "INDETERMINATE");
   }
 });
 
