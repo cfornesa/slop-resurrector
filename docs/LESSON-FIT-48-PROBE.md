@@ -355,10 +355,24 @@ Readers of concept names and resources:
 
 ## 7. Questions for the owner
 
-1. **What must a mismatch item show?** (i) no link: (c), 1 line, or (b1), 5 lines; (ii) fitting links in all modes: (b1) + (d), about 35 lines, or (a2), about 29 lines; (iii) More on Functions at hard only, nothing at easy and medium: (b1) variant, 4 lines.
-2. **Does More on Functions count as fit for the mismatch rule?** (i) yes: it stays at hard; (ii) no: hard follows question 1. The probe rates it NEAR, borderline.
-3. **Which other rows are in scope?** (i) the mismatch rule only; (ii) also the MISS rows: BUG-RESOURCE-NOT-CLOSED (all modes), SPG-CYCLE-CALL medium, the "Validation and ESLint" entry, QUAL-HOTSPOT; (iii) also the NEAR rows. (ii) and (iii) need per-rule data: (b2), then +10 lines per new entry.
-4. **What does an unmapped rule get?** (i) today's fallback; (ii) no link: filter on list membership, `campaign.ts` 1 line (the "Pattern:" line still prints the fallback name); (iii) map QUAL-HOTSPOT to "Small functions": `import.ts` 1 line. Its lessons are about length, and hotspots also count branches.
-5. **Does an INDETERMINATE item get a lesson link?** (i) yes, as today; (ii) no: `campaign.ts` 1 line with `uncertain(i)`, which the file already imports.
-6. **Which standing check?** (i) (e1) pinned list, about 60 lines; (ii) (e2) topic tags, about 65 lines; (iii) none.
-7. **If new links are chosen, who opens them and sets VERIFIED?** (i) the owner before the build; (ii) they ship as UNVERIFIED, and the card shows that word.
+1. **What must a mismatch item show?** (i) no link: (c), 1 line, or (b1), 5 lines; (ii) fitting links in all modes: (b1) + (d), about 35 lines, or (a2), about 29 lines; (iii) More on Functions at hard only, nothing at easy and medium: (b1) variant, 4 lines. (Ruled: see section 8.)
+2. **Does More on Functions count as fit for the mismatch rule?** (i) yes: it stays at hard; (ii) no: hard follows question 1. The probe rates it NEAR, borderline. (Ruled: see section 8.)
+3. **Which other rows are in scope?** (i) the mismatch rule only; (ii) also the MISS rows: BUG-RESOURCE-NOT-CLOSED (all modes), SPG-CYCLE-CALL medium, the "Validation and ESLint" entry, QUAL-HOTSPOT; (iii) also the NEAR rows. (ii) and (iii) need per-rule data: (b2), then +10 lines per new entry. (Ruled: see section 8.)
+4. **What does an unmapped rule get?** (i) today's fallback; (ii) no link: filter on list membership, `campaign.ts` 1 line (the "Pattern:" line still prints the fallback name); (iii) map QUAL-HOTSPOT to "Small functions": `import.ts` 1 line. Its lessons are about length, and hotspots also count branches. (Ruled: see section 8.)
+5. **Does an INDETERMINATE item get a lesson link?** (i) yes, as today; (ii) no: `campaign.ts` 1 line with `uncertain(i)`, which the file already imports. (Ruled: see section 8.)
+6. **Which standing check?** (i) (e1) pinned list, about 60 lines; (ii) (e2) topic tags, about 65 lines; (iii) none. (Ruled: see section 8.)
+7. **If new links are chosen, who opens them and sets VERIFIED?** (i) the owner before the build; (ii) they ship as UNVERIFIED, and the card shows that word. (Ruled: see section 8.)
+
+## 8. Ruling record
+
+The owner ruled the #48 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #48 by Muse as comment 8062276589. One build, version 0.19.0.
+
+- Question 1: fitting links in all modes, by shapes (b1) and (d). Resource entries gain an optional `rules` list; the item filter reads it. The three "Clear function inputs" entries are restricted to `SPG-PARAMS`. Three new entries name `BUG-CALL-SIGNATURE-MISMATCH` only, from the candidates in section 5.
+- Question 2: yes. "More on Functions" counts as fit for the mismatch rule and stays for it at hard mode. Its topic is how types describe the ways to call a function, which is the mismatch rule's own topic in type terms.
+- Question 3: option (ii). The MISS rows are in scope: `BUG-RESOURCE-NOT-CLOSED` (all modes), `SPG-CYCLE-CALL` (medium), the "Validation and ESLint" entry, and `QUAL-HOTSPOT`. Each gets fitting entries under the same per-rule mechanism, or no link where no fitting entry is named. `QUAL-HOTSPOT`'s disposition is settled by question 4. The NEAR rows are out of scope for this build.
+- Question 4: option (ii). An unmapped rule gets no lesson link; the filter checks concept-list membership. The "Pattern:" line may still print the fallback concept name.
+- Question 5: option (ii). An `INDETERMINATE` item gets no lesson link.
+- Question 6: shape (e1). A pinned list of allowed (rule, mode, title) pairs stands in the play checks; a changed pair requires a changed list.
+- Question 7: option (ii). New entries ship with status `UNVERIFIED`; the card prints that word. Lifting a status is a later small change, after a person opens the page.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #48 and closes it after verifying the build merge.
