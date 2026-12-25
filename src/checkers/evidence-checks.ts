@@ -275,28 +275,6 @@ export function evidenceCheck(id: EvidenceId, context: Context, subject: Evidenc
 }
 export const evidenceIds = ids;
 
-type SearchResult = { verdict: "FAIL" | "INDETERMINATE"; evidence: string };
-type SearchCase = { defect: boolean; sentence: string };
-type SearchSubject = () => Promise<SearchCase[]>;
-type SumCase = { name: string; lines: Array<{ line: number; text: string }> };
-type SumSubject = () => Promise<SumCase[]>;
-
-async function failOnlyCheck(subject: SearchSubject, bound: string, reason: string): Promise<SearchResult> {
-  const frame = "Fixture grade D. Defect search, FAIL only. ";
-  const end = " Searched: " + bound + ". Not searched: all other code. This check cannot give PASS.";
-  try {
-    const cases = await subject();
-    const failed = cases.some(c => c.defect);
-    return {
-      verdict: failed ? "FAIL" : "INDETERMINATE",
-      evidence: frame + cases.map(c => c.sentence).join(" ") + " " +
-        (failed ? reason : "No defect was found in these fixtures. This does not show that the statement is true.") + end
-    };
-  } catch (error) {
-    return { verdict: "INDETERMINATE", evidence: frame + "The fixture could not run: " + String(error) + "." + end };
-  }
-}
-
 type DefinitionTarget = { file: string; line: number; name: string; shape?: SymbolRecord["shape"] };
 type DefinitionCase = { name: string; expected: string; actual: string };
 type DefinitionFixture = {
@@ -402,30 +380,117 @@ export function definitionCheck(subject: DefinitionSubject = definitionCases): P
   })();
 }
 
-async function sumFixture(): Promise<SumCase[]> {
-  return fixture({ "c.ts": "export function name_case(alpha: number, beta: number) {\n  const total = alpha +\n    beta;\n  return total;\n}\nexport function number_case(alpha: number) {\n  const total = alpha\n    + 42;\n  return total;\n}\n" },
-    async (root, _names, symbols) => {
-      const functions = await renderPseudocode(root, symbols);
-      return functions.filter(fn => fn.file === "c.ts").map(fn => ({ name: fn.name, lines: fn.lines }));
-    });
+type PseudoCase = {
+  name: string; language: string; source: string; form: string; text: string;
+  condition?: string; required?: string;
+};
+type PseudoSubject = () => Promise<PseudoCase[]>;
+const pseudoBound = "split trailing and leading operators, ternaries, member chains, callback chains, return parentheses, Python continuations, comments, split arguments, split conditions, values on the next line, Python parentheses, split for headers, split throws, return operators, return newline, one-line statements, inline bodies, split inline bodies, start, check condition, for each, while, catch, else, return, set, call, JavaScript, TypeScript, Python";
+const pseudoOutside = "TSX and JSX text, files with CRLF line endings, files with syntax errors, and code forms outside the fixture set";
+export const pseudoBoundText = "Bounded check. Checked: " + pseudoBound + ". Not checked: " + pseudoOutside + ". A PASS holds inside this bound only.";
+
+const tokenWords = (text: string): string[] => (text.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[A-Za-z_$][\w$]*|\d+(?:\.\d+)?/g) ?? [])
+  .filter(t => !["export", "function", "def", "const", "let", "var", "if", "elif", "else", "while", "for", "of", "in", "try", "catch", "return", "throw", "raise", "lambda"].includes(t));
+const foldCondition = (text: string): string => {
+  const folded = text.trim().replace(/\s+/g, " ");
+  if (!folded.startsWith("(") || !folded.endsWith(")")) return folded;
+  let depth = 0;
+  for (let i = 0; i < folded.length; i++) {
+    if (folded[i] === "(") depth++;
+    if (folded[i] === ")") depth--;
+    if (depth === 0 && i < folded.length - 1) return folded;
+  }
+  return folded.slice(1, -1).trim();
+};
+
+export function pseudoCaseResult(c: PseudoCase) {
+  const patterns: Record<string, RegExp> = {
+    start: /^Start (.+)\.$/, condition: /^Check condition (.+)\.$/,
+    each: /^For each (.+) in (.+), repeat the following actions\.$/,
+    while: /^Repeat the actions while (.+)\.$/,
+    catch: /^If an error occurs, handle error (.+)\.$/,
+    inline: /^Check condition (.+)\. (?:Return(?: (.+))?|Call (.+))\.$/,
+    else: /^Use the alternate path\.$/, return: /^Return(?: (.+))?\.$/,
+    set: /^Set (.+) to (.+)\.$/, call: /^Call (.+?)(?: with (.+))?\.$/
+  };
+  const match = c.text.match(patterns[c.form] ?? /$a/);
+  const sourceTokens = tokenWords((c.form === "condition" ? c.condition : undefined) ?? c.source.replace(/\/\/[^\n]*/g, ""));
+  const sentenceTokens = match ? tokenWords(match.slice(1).filter(Boolean).join(" ")) : [];
+  const sameTokens = JSON.stringify(sourceTokens) === JSON.stringify(sentenceTokens);
+  const conditionMatches = c.condition === undefined ||
+    Boolean(match?.[1] && foldCondition(match[1]) === foldCondition(c.condition));
+  const ok = c.text === "NOT RESOLVED" ? !c.required :
+    Boolean(match && sameTokens && conditionMatches && (!c.required || c.text === c.required));
+  return { ...c, sourceTokens, sentenceTokens, conditionMatches, ok };
 }
 
-export function sumFailOnly(subject: SumSubject = sumFixture): Promise<SearchResult> {
-  return failOnlyCheck(async () => {
-    const functions = await subject();
-    return [
-      { name: "name_case", line: 2, token: "beta", next: 3 },
-      { name: "number_case", line: 7, token: "42", next: 8 }
-    ].map(c => {
-      const lines = functions.find(fn => fn.name === c.name)?.lines ?? [];
-      const line = lines.find(l => l.line === c.line)?.text;
-      const token = new RegExp("\\b" + c.token + "\\b");
-      const defect = Boolean(line?.startsWith("Set total to alpha") && !lines.some(l => token.test(l.text)));
-      const sentence = defect
-        ? "Fixture c.ts splits a sum over lines " + c.line + " and " + c.next + ". Line " + c.line +
-          ' gave "' + line + '". The ' + (c.token === "beta" ? "name" : "number") + " " + c.token + " is not in the pseudocode."
-        : c.name + " line " + c.line + " gave " + (line ?? "no output") + ".";
-      return { defect, sentence };
-    });
-  }, "two sums split over two lines", "The pseudocode does not match the code.");
+export async function pseudoCases(): Promise<PseudoCase[]> {
+  type Spec = { name: string; source: string; form: string; condition?: string; required?: string; language?: string; standalone?: boolean };
+  const specs: Spec[] = [
+    { name: "trailing operator", source: "const total = alpha +\n beta;", form: "set" },
+    { name: "leading operator", source: "const total = alpha\n + 42;", form: "set" },
+    { name: "return operator", source: "return alpha &&\n beta;", form: "return" },
+    { name: "ternary", source: "const total = alpha > 1\n ? 3 : 4;", form: "set" },
+    { name: "member chain", source: "const total = alpha\n .beta;", form: "set" },
+    { name: "callback chain", source: "const names = items\n .map(x => x.name);", form: "set" },
+    { name: "return parentheses", source: "return (\n alpha + beta\n);", form: "return" },
+    { name: "Python continuation", source: "total = alpha + " + String.fromCharCode(92) + "\n beta", form: "set", language: "Python" },
+    { name: "comment after operator", source: "const total = alpha + // first\n beta;", form: "set" },
+    { name: "split arguments", source: "send(\n alpha,\n beta\n);", form: "call" },
+    { name: "split condition", source: "if (alpha > 1 &&\n beta > 2) {\n}", form: "condition", condition: "alpha > 1 && beta > 2" },
+    { name: "value on next line", source: "const total =\n alpha;", form: "set" },
+    { name: "Python parentheses", source: "total = (alpha +\n beta)", form: "set", language: "Python" },
+    { name: "split for header", source: "for (const item of\n items) {\n}", form: "each" },
+    { name: "split throw", source: "throw (\n error\n);", form: "throw" },
+    { name: "return newline", source: "return\n alpha + 5;", form: "return", required: "Return." },
+    { name: "inline body", source: 'if (id === "FR-IF-02") return interfaces();', form: "inline", condition: 'id === "FR-IF-02"' },
+    { name: "inline split return", source: "if (x) return alpha +\n beta;", form: "inline", condition: "x" },
+    { name: "inline split call control", source: "if (x) return foo(\n beta);", form: "inline", condition: "x" },
+    { name: "start", source: "function begin() {\n}", form: "start", standalone: true, required: "Start begin." },
+    { name: "condition", source: "if (alpha > 2) {\n}", form: "condition", condition: "alpha > 2", required: "Check condition alpha > 2." },
+    { name: "for each", source: "for (const item of items) {\n}", form: "each", required: "For each item in items, repeat the following actions." },
+    { name: "while", source: "while (alpha > 2) {\n}", form: "while", required: "Repeat the actions while alpha > 2." },
+    { name: "catch", source: "try {\n}\ncatch (error) {\n}", form: "catch", required: "If an error occurs, handle error error." },
+    { name: "else", source: "if (alpha) {\n}\nelse {\n}", form: "else", required: "Use the alternate path." },
+    { name: "return", source: "return alpha;", form: "return", required: "Return alpha." },
+    { name: "set", source: "const total = alpha + beta;", form: "set", required: "Set total to alpha + beta." },
+    { name: "call", source: "send(alpha, 42);", form: "call", required: "Call send with alpha, 42." },
+    { name: "JavaScript one line", source: "const total = alpha + 42;", form: "set", language: "JavaScript" },
+    { name: "Python one line", source: "total = alpha + 42", form: "set", language: "Python" },
+    { name: "Python condition", source: "if alpha > 2:\n    return alpha", form: "condition", condition: "alpha > 2", language: "Python" }
+  ];
+  const results: PseudoCase[] = [];
+  for (const spec of specs) {
+    const language = spec.language ?? "TypeScript";
+    const python = language === "Python";
+    const file = "case." + (python ? "py" : language === "JavaScript" ? "js" : "ts");
+    const body = spec.standalone ? spec.source : python
+      ? "def sample():\n" + spec.source.split("\n").map(l => "    " + l).join("\n")
+      : "function sample() {\n" + spec.source + "\n}";
+    const offset = spec.standalone ? 1 : 2;
+    const anchorOffset = spec.name === "catch" || spec.name === "else" ? 2 : 0;
+    const root = await mkdtemp(join(tmpdir(), "slop-pse03-"));
+    try {
+      await writeFile(join(root, file), body + "\n");
+      const symbol: SymbolRecord = { id: "sample", name: "sample", kind: "function", file, startLine: 1,
+        endLine: body.split("\n").length, signature: null, shape: "function", property: null, host: null, metrics: null, source: "tree-sitter" };
+      const functions = await renderPseudocode(root, [symbol]);
+      const text = functions[0]?.lines.find(l => l.line === offset + anchorOffset)?.text ?? "NO OUTPUT";
+      const source = spec.name === "return newline" ? "return" : anchorOffset ? spec.source.split("\n").slice(anchorOffset).join("\n") : spec.source;
+      results.push({ ...spec, source, language, text });
+    } finally { await rm(root, { recursive: true, force: true }); }
+  }
+  return results;
+}
+
+export async function pseudoCheck(subject: PseudoSubject = pseudoCases): Promise<CheckResult> {
+  try {
+    const cases = await subject();
+    if (!cases.length) return { verdict: "INDETERMINATE", evidence: "The fixture set is missing. " + pseudoBoundText };
+    const failures = cases.map(pseudoCaseResult).filter(c => !c.ok);
+    if (failures.length) return { verdict: "FAIL", evidence: failures.map(c => c.name + " gave " + c.text + ".").join(" ") + " " + pseudoBoundText };
+    return { verdict: "PASS", evidence: pseudoBoundText };
+  } catch (error) {
+    return { verdict: "INDETERMINATE", evidence: "The fixture could not run: " + String(error) + ". " + pseudoBoundText };
+  }
 }

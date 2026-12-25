@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { absenceCheck } from "./absence-checks.js";
-import { definitionCheck, sumFailOnly, evidenceCheck } from "./evidence-checks.js";
+import { definitionCheck, pseudoCheck, evidenceCheck } from "./evidence-checks.js";
 import { compare } from "../play/progress.js";
 import type { Item, Run } from "../play/types.js";
 import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
@@ -159,7 +159,7 @@ async function resolvedCases() {
 
 export const intentChecks: Check[] = [
   { id: "FR-EXT-03", fingerprint: "2aa588f00fa5d37c609836a62899b061dd6e2ada58eab77b435f6ea9ff58b8d6", clauses: "Bounded fixture check", phase: "source", grade: "D", cases: "FR-EXT-03", run: () => definitionCheck() },
-  { id: "FR-PSE-03", fingerprint: "c9ecb42247acf8ee39e957ac09aebf13eea69b2059b3097e6aa3dbc18e246e9a", clauses: "Defect search, FAIL only", phase: "source", grade: "D", cases: "FR-PSE-03", run: () => sumFailOnly() },
+  { id: "FR-PSE-03", fingerprint: "c9ecb42247acf8ee39e957ac09aebf13eea69b2059b3097e6aa3dbc18e246e9a", clauses: "Bounded fixture check", phase: "source", grade: "D", cases: "FR-PSE-03", run: () => pseudoCheck() },
   { id: "NFR-05", fingerprint: "f7c3b4790de2a511d1da282a69f579543b2551e5c2c02b2624236c104f1c4d18", clauses: "Report sentence length", phase: "output", needsSample: false, run: sentenceLength },
   { id: "FR-PLY-05", fingerprint: "a7b966448040f67f239e57bbbe33391e5e53bbcfa20baf98fb8a8988228825a2", clauses: "Bounded absence", phase: "source", grade: "D", cases: "FR-PLY-05", run: (context) => absenceCheck("FR-PLY-05", context) },
   { id: "FR-PLY-07", fingerprint: "a2dddf5a155642d0bbb081ea1b4a7a684c979b7ee8c2a21f46d40a8ecc3cd9cd", clauses: "Bounded absence", phase: "source", grade: "S", cases: "FR-PLY-07", run: (context) => absenceCheck("FR-PLY-07", context) },

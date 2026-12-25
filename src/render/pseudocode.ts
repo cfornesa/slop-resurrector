@@ -71,6 +71,11 @@ async function joinedStatements(file: string, source: string): Promise<Map<numbe
         result.set(startLine, { text: block ? "NOT RESOLVED" : joined, end: block && !unsupported.includes(node.type) ? startLine : endLine });
       }
       for (const child of node.namedChildren) visit(child);
+      // An inline body shares the header anchor. Do not render either part alone.
+      if (node.type === "if_statement" && body && body.type !== "statement_block" && body.type !== "block" &&
+          body.startPosition.row === node.startPosition.row) {
+        result.set(startLine, { text: "NOT RESOLVED", end: body.endPosition.row + 1 });
+      }
     };
     visit(tree.rootNode);
     tree.delete();
