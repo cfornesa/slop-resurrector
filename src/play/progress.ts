@@ -38,18 +38,42 @@ export function compare(a: Run, b: Run): Delta {
   const used = new Set<number>();
   const states: Delta["states"] = [];
   const pending: Item[] = [];
+  const pairs = new Map<Item, number>(), blocked = new Set<Item>(), sharedKeys = new Set<string>();
+  for (const key of new Set(a.items.map(i => i.matchKey))) {
+    const old = a.items.filter(i => i.matchKey === key);
+    const next = b.items.map((item,index) => ({item,index})).filter(x => x.item.matchKey === key);
+    if (old.length < 2 && next.length < 2) continue;
+    sharedKeys.add(key);
+    const legacy = old.some(i => !i.context) || next.some(x => !x.item.context);
+    if (legacy) {
+      for (const i of old) {
+        const n = next.find(x => x.item.ordinal === i.ordinal);
+        if (old.length === next.length && n) pairs.set(i,n.index);
+        else if (next.length) blocked.add(i);
+      }
+      continue;
+    }
+    for (const i of old) {
+      const matches = next.filter(x => x.item.context === i.context);
+      if (matches.length === 1 && old.filter(x => x.context === i.context).length === 1)
+        pairs.set(i,matches[0]!.index);
+    }
+    const remaining = next.some(x => ![...pairs.values()].includes(x.index));
+    for (const i of old) if (!pairs.has(i) && (remaining || next.some(x => x.item.context === i.context))) blocked.add(i);
+  }
   for (const old of a.items) {
     if (old.class === "INTENT GAP") {
       const {match,changed} = statement(a,b,old);
       const n = b.items.findIndex((x,j) => !used.has(j) && !!match && x.intentKey === match.key);
       if (n >= 0) { used.add(n); states.push({item:old,state:changed ? "Changed" : uncertain(b.items[n]!) ? "Unknown" : "Open"}); continue; }
     }
-    const n = old.class === "INTENT GAP" ? -1 : b.items.findIndex((x,j) => !used.has(j) && id(x) === id(old));
+    const n = old.class === "INTENT GAP" || blocked.has(old) ? -1 : pairs.get(old) ?? (sharedKeys.has(old.matchKey) ? -1 : b.items.findIndex((x,j) => !used.has(j) && id(x) === id(old)));
     if (n >= 0) { used.add(n); states.push({item:old,state:"Open"}); }
     else { states.push({item:old,state:"Unknown"}); pending.push(old); }
   }
   for (const old of pending) {
     const entry = states.find(s => s.item === old)!;
+    if (blocked.has(old)) continue;
     const same = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope && old.class !== "INTENT GAP");
     if (same >= 0) { used.add(same); entry.state = uncertain(b.items[same]!) ? "Unknown" : "Changed"; continue; }
     const moved = b.items.findIndex((x,j) => !used.has(j) && x.ruleId === old.ruleId && normalized(x.message) === normalized(old.message) && x.quote.trim() === old.quote.trim() && old.class !== "INTENT GAP");
@@ -130,12 +154,19 @@ export function compute(events: Event[]): Progress {
       }
       // Exact matches alone carry judgments to the new run.
       for (const i of e.items) {
-        const exact = delta.states.find(s => s.state === "Open" && (id(s.item) === id(i) ||
+        const shared = out.run!.items.filter(x => x.matchKey === i.matchKey).length > 1 ||
+          e.items.filter(x => x.matchKey === i.matchKey).length > 1;
+        const contextual = shared && out.run!.items.filter(x => x.matchKey === i.matchKey).every(x => !!x.context) &&
+          e.items.filter(x => x.matchKey === i.matchKey).every(x => !!x.context);
+        const exact = delta.states.find(s => s.state === "Open" && ((contextual ?
+          s.item.matchKey === i.matchKey && s.item.context === i.context : id(s.item) === id(i)) ||
           (s.item.class === "INTENT GAP" && statement(out.run!,e,s.item).match?.key === i.intentKey)));
         const t = exact ? current.get(id(exact.item)) : undefined;
         const existing = t ?? past.get(id(i));
         const track: Track = existing ? {...existing,item:i,resolved:false,...(!t ? {call:undefined,confirmedAt:undefined} : {})} :
           {item:i,paid:false,resolved:false,rewarded:false};
+        const prior = past.get(id(i));
+        if (prior?.resolved && prior !== t) past.set(id(i) + "@" + e.seq,prior);
         next.set(id(i),track); past.set(id(i),track);
       }
     } else for (const i of e.items) {

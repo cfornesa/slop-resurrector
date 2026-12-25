@@ -7,7 +7,7 @@ export type Item = {
   verdict: string | null; likelihood: string | null; file: string; scope: string;
   message: string; quote: string; evidence: string; anchors: string[];
   runFindingId: string; suggestion: string | null; effect: unknown;
-  intentKey?: string; pseudo: string[]; matches: string[]; prompts: Record<string, string>;
+  context?: string; intentKey?: string; pseudo: string[]; matches: string[]; prompts: Record<string, string>;
 };
 export type Run = {
   type: "run-imported"; seq: number; importedAt: string; repoPath: string;

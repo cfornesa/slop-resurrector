@@ -614,3 +614,27 @@ test("I7 unlabelled text survives renumbering and a written ID",() => {
     assert.equal(stateOf(a,ir(2,[[sid,"old","FAIL"]],[gap(sid)])),"Open");
   }
 });
+
+test("T53.1 slide does not move a judgment or resolve the survivor", () => {
+  const a=item({context:"a"}), b=item({ordinal:2,context:"b"}), survivor=item({context:"c"});
+  const p=compute([run(1,[a,b]),judge(2,"confirm",b),run(3,[survivor])]);
+  assert.equal(p.calls.size,0); assert.equal(p.points,1);
+  assert.ok(p.delta!.states.every(s=>s.state==="Unknown")); assert.equal(p.pairResolved.length,0);
+});
+test("T53.2 separate removal keeps the survivor judgment", () => {
+  const a=item({context:"a"}), b=item({ordinal:2,context:"b"}), survivor=item({context:"b"});
+  const p=compute([run(1,[a,b]),judge(2,"confirm",b),run(3,[survivor])]);
+  assert.equal(p.calls.get(id(survivor)),"confirm");
+  assert.deepEqual(p.delta!.states.map(s=>s.state),["Resolved","Open"]);
+});
+test("T53.3 changed context reads Unknown", () => {
+  const a=item({context:"a"}), b=item({ordinal:2,context:"b"});
+  const d=compare(run(1,[a,b]),run(2,[item({context:"c"}),b]));
+  assert.deepEqual(d.states.map(s=>s.state),["Unknown","Open"]); assert.equal(d.comparable,false);
+});
+test("T53.4 old shared state drops judgments when count changes", () => {
+  const a=item(), b=item({ordinal:2});
+  const p=compute([run(1,[a,b]),judge(2,"confirm",a),run(3,[a])]);
+  assert.equal(p.calls.size,0); assert.equal(p.points,1);
+  assert.ok(p.delta!.states.every(s=>s.state==="Unknown"));
+});
