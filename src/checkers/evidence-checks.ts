@@ -278,8 +278,6 @@ export const evidenceIds = ids;
 type SearchResult = { verdict: "FAIL" | "INDETERMINATE"; evidence: string };
 type SearchCase = { defect: boolean; sentence: string };
 type SearchSubject = () => Promise<SearchCase[]>;
-type DefinitionCase = { file: string; line: number; definitions: string[]; target: string | null };
-type DefinitionSubject = () => Promise<DefinitionCase[]>;
 type SumCase = { name: string; lines: Array<{ line: number; text: string }> };
 type SumSubject = () => Promise<SumCase[]>;
 
@@ -299,31 +297,109 @@ async function failOnlyCheck(subject: SearchSubject, bound: string, reason: stri
   }
 }
 
-async function definitionFixture(): Promise<DefinitionCase[]> {
-  return fixture({
-    "a.py": "def f():\n    return 1\n\ndef f():\n    return 2\n\nprint(f())\n",
-    "b.js": "function f() { return 1; }\nfunction f() { return 2; }\nfunction g() { return f(); }\ng();\n"
-  }, async (_root, _names, symbols, relations) => [
-    ...[["a.py", 7], ["b.js", 3]].map(([file, line]) => {
-      const definitions = symbols.filter(s => s.file === file && s.kind === "function" && s.name === "f")
-        .sort((a, b) => a.startLine - b.startLine).map(s => s.id);
-      const call = relations.find(r => r.kind === "calls" && r.callLine === line &&
-        definitions.includes(r.to) && (r.from === "module:" + file ||
-          symbols.some(s => s.id === r.from && s.file === file)));
-      return { file: String(file), line: Number(line), definitions, target: call?.to ?? null };
-    })
-  ]);
+type DefinitionTarget = { file: string; line: number; name: string; shape?: SymbolRecord["shape"] };
+type DefinitionCase = { name: string; expected: string; actual: string };
+type DefinitionFixture = {
+  name: string;
+  files: Files;
+  file: string;
+  line: number;
+  kind: RelationRecord["kind"];
+  target: DefinitionTarget | null;
+  unparsed?: string[];
+};
+type DefinitionSubject = () => Promise<DefinitionCase[]>;
+
+const target = (file: string, line: number, name: string, shape?: SymbolRecord["shape"]): DefinitionTarget =>
+  ({ file, line, name, ...(shape ? { shape } : {}) });
+const callCase = (name: string, files: Files, file: string, line: number, target: DefinitionTarget | null, unparsed?: string[]): DefinitionFixture =>
+  ({ name, files, file, line, kind: "calls", target, unparsed });
+
+// Each case checks a relation at one source line. A missing relation is a failure.
+function definitionFixtures(): DefinitionFixture[] {
+  return [
+    callCase("Python module duplicate", { "a.py": "def f():\n    return 1\ndef f():\n    return 2\nf()" }, "a.py", 5, null),
+    callCase("JavaScript script duplicate", { "a.js": "function f() {}\nfunction f() {}\nfunction g() {\n  f();\n}" }, "a.js", 4, null),
+    callCase("JavaScript module duplicate", { "a.mjs": "function f() {}\nfunction f() {}\nexport function g() { f(); }" }, "a.mjs", 3, null),
+    callCase("TypeScript function duplicate", { "a.ts": "function f() {}\nfunction f() {}\nf();" }, "a.ts", 3, null),
+    callCase("TypeScript const duplicate", { "a.ts": "const f = 1;\nconst f = 2;\nf();" }, "a.ts", 3, null),
+    callCase("Python nested duplicate", { "a.py": "def outer():\n    def f():\n        return 1\n    def f():\n        return 2\n    f()" }, "a.py", 6, null),
+    callCase("Python call between definitions", { "a.py": "def f():\n    return 1\nf()\ndef f():\n    return 2" }, "a.py", 3, null),
+    callCase("Python variable and method", { "a.py": "class A:\n    def run(self):\n        pass\ndef run():\n    pass\ndef go():\n    run = 1\n    run = 2\n    run()" }, "a.py", 9, null),
+    callCase("Python variables and two methods", { "a.py": "class A:\n    def run(self):\n        pass\nclass B:\n    def run(self):\n        pass\ndef go():\n    run = make()\n    run = wrap(run)\n    run()" }, "a.py", 10, null),
+    callCase("Python def then lambda", { "a.py": "def f():\n    pass\nf = lambda: 2\nf()" }, "a.py", 4, null),
+    callCase("Python if and else definitions", { "a.py": "if x:\n    def f():\n        pass\nelse:\n    def f():\n        pass\nf()" }, "a.py", 7, null),
+    callCase("Unknown receiver", { "a.ts": "function g(x: unknown) { x.run(); }" }, "a.ts", 1, null),
+    callCase("Computed call", { "a.ts": "function g(x: any, k: string) { x[k](); }" }, "a.ts", 1, null),
+    callCase("Library import", { "a.ts": 'import { f } from "library";\nf();' }, "a.ts", 2, null),
+    callCase("Missing module", { "a.ts": 'import { f } from "./missing.js";\nf();' }, "a.ts", 2, null),
+    callCase("Target not parsed", { "a.ts": 'import { f } from "./large.js";\nf();', "large.ts": " ".repeat(128 * 1024 + 1) }, "a.ts", 2, null, ["large.ts"]),
+    callCase("Scope lookup", { "a.ts": "function f() {}\nfunction outer() {\n  function f() {}\n  f();\n}" }, "a.ts", 4, target("a.ts", 3, "f")),
+    callCase("Export list", { "a.ts": "class C { run() {} }\nfunction run() {}\nexport { run, C };", "b.ts": 'import { run } from "./a.js";\nrun();' }, "b.ts", 2, target("a.ts", 2, "run", "function")),
+    callCase("Export default", { "a.ts": "class C { run() {} }\nexport default function run() {}", "b.ts": 'import run from "./a.js";\nrun();' }, "b.ts", 2, target("a.ts", 2, "run", "function")),
+    callCase("Re-export", { "a.ts": "class C { run() {} }\nfunction run() {}\nexport { run };", "b.ts": 'export { run as task } from "./a.js";', "c.ts": 'import { task } from "./b.js";\ntask();' }, "c.ts", 2, target("a.ts", 2, "run", "function")),
+    callCase("Python module export", { "a.py": "class C:\n    def run(self):\n        pass\ndef run():\n    pass", "b.py": "from a import run\nrun()" }, "b.py", 2, target("a.py", 4, "run", "function")),
+    callCase("This method", { "a.ts": "function run() {}\nclass C {\n  run() {}\n  go() { this.run(); }\n}" }, "a.ts", 4, target("a.ts", 3, "run", "method")),
+    callCase("Namespace import", { "a.ts": "class C { run() {} }\nexport function run() {}", "b.ts": 'import * as ns from "./a.js";\nns.run();' }, "b.ts", 2, target("a.ts", 2, "run", "function")),
+    callCase("One definition", { "a.py": "def f():\n    return 1\nf()" }, "a.py", 3, target("a.py", 1, "f", "function")),
+    callCase("TypeScript overload", { "a.ts": "function f(x: string): string;\nfunction f(x: number): number;\nfunction f(x: string | number) { return x; }\nf(1);" }, "a.ts", 4, target("a.ts", 3, "f", "function")),
+    callCase("Sibling scope first", { "a.ts": "function a() {\n  function f() {}\n  f();\n}\nfunction b() {\n  function f() {}\n  f();\n}" }, "a.ts", 3, target("a.ts", 2, "f")),
+    callCase("Sibling scope second", { "a.ts": "function a() {\n  function f() {}\n  f();\n}\nfunction b() {\n  function f() {}\n  f();\n}" }, "a.ts", 7, target("a.ts", 6, "f")),
+    callCase("Method overload", { "a.ts": "class C {\n  m(x: string): string;\n  m(x: number): number;\n  m(x: any) { return x; }\n  go() { this.m(1); }\n}" }, "a.ts", 5, target("a.ts", 4, "m", "method")),
+    { name: "Read", files: { "a.ts": "let value = 1;\nfunction f() {\n  return value;\n}" }, file: "a.ts", line: 3, kind: "reads", target: target("a.ts", 1, "value") },
+    { name: "Write", files: { "a.ts": "let value = 1;\nfunction f() {\n  value = 2;\n}" }, file: "a.ts", line: 3, kind: "writes", target: target("a.ts", 1, "value") },
+    { name: "Import", files: { "a.ts": "export function f() {}", "b.ts": 'import { f } from "./a.js";' }, file: "b.ts", line: 1, kind: "imports", target: target("a.ts", 1, "f") },
+    callCase("TSX parser", { "a.tsx": "function f() { return <div />; }\nf();" }, "a.tsx", 2, target("a.tsx", 1, "f"))
+  ];
 }
 
-export function definitionFailOnly(subject: DefinitionSubject = definitionFixture): Promise<SearchResult> {
-  return failOnlyCheck(async () => (await subject()).map(c => {
-    const defect = c.definitions.length === 2 && c.target === c.definitions[0];
-    const sentence = defect
-      ? "The tool recorded the call on line " + c.line + " to " + c.target + "."
-      : "Fixture " + c.file + " gave target " + (c.target ?? "no relation") + ".";
-    return { defect, sentence: defect ? "Fixture " + c.file + " defines f twice. " +
-      (c.file === "a.py" ? "Python runs the line 4 definition. " : "JavaScript runs the line 2 definition. ") + sentence : sentence };
-  }), "two fixtures that define one name twice", "The tool recorded a wrong target. It did not record UNRESOLVED.");
+export async function definitionCases(): Promise<DefinitionCase[]> {
+  const cases: DefinitionCase[] = [];
+  for (const c of definitionFixtures()) {
+    const root = await mkdtemp(join(tmpdir(), "slop-ext03-"));
+    try {
+      for (const [name, text] of Object.entries(c.files)) {
+        await mkdir(dirname(join(root, name)), { recursive: true });
+        await writeFile(join(root, name), text);
+      }
+      const graph = await collectTreeSitter(root, Object.keys(c.files));
+      const errors = graph.errors.filter(e => !c.unparsed?.some(f => e.startsWith(f + ":") && e.includes("was not parsed")));
+      if (errors.length || graph.filesParsed !== Object.keys(c.files).length - (c.unparsed?.length ?? 0)) {
+        throw new Error(c.name + ": " + graph.errors.join(" "));
+      }
+      const expected = c.target
+        ? graph.symbols.find(s => s.file === c.target!.file && s.startLine === c.target!.line && s.name === c.target!.name && (!c.target!.shape || s.shape === c.target!.shape))?.id
+        : "UNRESOLVED";
+      if (!expected) throw new Error(c.name + ": The expected declaration is missing.");
+      const owners = new Set(["module:" + c.file, ...graph.symbols.filter(s => s.file === c.file).map(s => s.id)]);
+      // Reads and writes have no source line in the relation record.
+      // Each of these fixtures has one function and one use of the variable.
+      const relations = graph.relations.filter(r => r.kind === c.kind && owners.has(r.from) &&
+        (c.kind === "reads" || c.kind === "writes"
+          ? graph.symbols.some(s => s.id === r.from && s.file === c.file && s.name === "f" && s.startLine === 2)
+          : r.callLine === c.line));
+      const actual = relations.map(r => r.to).join(", ") || "no relation";
+      cases.push({ name: c.name + " (" + c.kind + ")", expected, actual });
+    } finally { await rm(root, { recursive: true, force: true }); }
+  }
+  return cases;
+}
+
+const definitionBound = "duplicate definitions and variables, method collisions, def then lambda, if and else definitions, unknown receivers, computed calls, library imports, missing modules, unparsed targets, scope lookup, export lists, export default, re-exports, Python module exports, this methods, namespace imports, single definitions, overloads, sibling scopes, calls, reads, writes, imports, JavaScript, TypeScript, TSX, Python";
+const definitionOutside = ".jsx, .cjs, .mts, .cts, and code forms outside the fixture set";
+export function definitionCheck(subject: DefinitionSubject = definitionCases): Promise<{ verdict: "PASS" | "FAIL" | "INDETERMINATE"; evidence: string }> {
+  const bound = "Bounded check. Checked: " + definitionBound + ". Not checked: " + definitionOutside + ". A PASS holds inside this bound only.";
+  return (async () => {
+    try {
+      const cases = await subject();
+      if (!cases.length) return { verdict: "INDETERMINATE", evidence: "The fixture set is missing. " + bound };
+      const failures = cases.filter(c => c.actual !== c.expected);
+      if (failures.length) return { verdict: "FAIL", evidence: failures.map(c => c.name + " gave " + c.actual + ". Expected " + c.expected + ".").join(" ") + " " + bound };
+      return { verdict: "PASS", evidence: bound };
+    } catch (error) {
+      return { verdict: "INDETERMINATE", evidence: "The fixture could not run: " + String(error) + ". " + bound };
+    }
+  })();
 }
 
 async function sumFixture(): Promise<SumCase[]> {
