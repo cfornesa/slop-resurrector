@@ -304,20 +304,34 @@ Add these to `src/collectors/tree-sitter.checks.ts`. Each line checks the symbol
 
 ## 6. Questions for the owner
 
-1. Which shape should the build use?
+1. Which shape should the build use? (Ruled: see section 7.)
    - (a): correct targets for every form tried, except F14 (see question 4). It reports unread header and catch names.
    - (a-quiet): the same targets. It reports no unread header or catch name.
    - (c): removes the wrong outer reads only. It records no read of a header or catch name. It does not repair `var` headers.
    - (b) is not supported by the evidence. It gives wrong targets and 92 false findings.
-2. Is `for-in` in scope?
+2. Is `for-in` in scope? (Ruled: see section 7.)
    - Yes: the trials include it, and the fixtures pass.
    - No: add a test of the operator. F11e then stays a lost finding.
-3. Should a catch binding or a header name with no read in its scope get an unused-variable finding?
+3. Should a catch binding or a header name with no read in its scope get an unused-variable finding? (Ruled: see section 7.)
    - Yes, for both: three new findings on My Own Making. Two are `catch (error)`. One is `index` in an array pattern. The code must use `catch {` to remove the catch findings.
    - No, for both: shape (a-quiet).
    - Header names yes, catch names no: one new finding on My Own Making. This needs a mark for catch symbols only. Its price is an **ASSUMPTION**: the same as (a-quiet).
-4. Should the build also join a `var` with a parameter of the same name?
+4. Should the build also join a `var` with a parameter of the same name? (Ruled: see section 7.)
    - Yes: it repairs F14 and F15. About 2 to 5 source lines. **ASSUMPTION.**
    - Join only for header names: it repairs F14. F15 stays.
    - No: file it apart. Shape (a) then makes F14 worse than the pin.
-5. F13d shows that `for (x of xs)` records a read in place of a write. Should the owner file it apart, put it in this build, or leave it?
+5. F13d shows that `for (x of xs)` records a read in place of a write. Should the owner file it apart, put it in this build, or leave it? (Ruled: see section 7.)
+
+## 7. Ruling record
+
+The owner ruled the #54 remedy on Dec 25, 2026, as Muse recommended from this probe. The ruling is posted on issue #54 by Muse as comment 8078821099. One build, version 0.24.0.
+
+- Question 1: shape (a). `for_in_statement` and `catch_clause` join the symbol pass, with the #50 scope treatment: `let`, `const` and `catch` names take the loop or the clause as scope; a `var` header name takes the function scope with the shared binding. Pattern names in both places are declarations, walked as the existing pattern walk walks them.
+- Question 2: yes, `for-in` is in scope. It shares the node type with `for-of`, and the trials cover it.
+- Question 3: yes, for both. An unread header name or `catch` binding can draw an unused-variable finding. The three new findings shape (a) adds on My Own Making are all true (one unread destructured index; two catch bindings for errors no code reads, where the language offers `catch {`).
+- Question 4: yes, the full join. A `var` declaration joins a parameter of the same name in its function. This repairs F14 (where shape (a) alone makes the pin's correct answer worse) and F15 (a false finding that stands at the pin today for a plain `var` over a parameter). Priced by this probe at about 2 to 5 source lines (estimate); if the build lane measures it materially above that, it stops before committing and the price returns to the owner.
+- Question 5: filed apart as issue #58. The keyword-less header form (`for (x of ...)`) records a read in place of a write; that is an assignment-form defect, not a declaration gap.
+
+Evidence terms for the build: the fixtures of section 5 (L1 to L15) are the proof, checking symbol targets. The evidence figures are measured with the CLI audit method behind the standing record (at the pin, on the committed-tree archive of My Own Making: 19 unused-variable findings, 17,069 reads relations, 887 dead-code findings). Under this ruling the expected evidence outcome is: the three wrong reads of section 3 gone, no new `UNRESOLVED` reads, dead code unchanged, and exactly the three true new unused findings that question 3 allows.
+
+Order of work: this record, then the probe merge, then the build, then the build merge. Muse posts the record on #54 and closes it after verifying the build merge.
