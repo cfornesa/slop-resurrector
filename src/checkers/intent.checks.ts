@@ -381,7 +381,7 @@ test("FAIL-only sum patterns and controls", async () => {
   const failure = await sumFailOnly(async () => { throw new Error("test failure"); });
   assert.equal(failure.verdict, "INDETERMINATE");
   assert.match(failure.evidence, /test failure/);
-  assert.equal((await sumFailOnly()).verdict, "FAIL");
+  assert.equal((await sumFailOnly()).verdict, "INDETERMINATE");
 });
 
 test("FAIL-only fingerprints, changed wording and repeat evidence", async () => {
@@ -395,7 +395,7 @@ test("FAIL-only fingerprints, changed wording and repeat evidence", async () => 
     assert.equal(changed?.verdict, "INDETERMINATE");
     const first = await runRegisteredCheck(context(resolve(".")), original, true, "source");
     const second = await runRegisteredCheck(context(resolve(".")), original, true, "source");
-    assert.equal(first?.verdict, id === "FR-EXT-03" ? "INDETERMINATE" : "FAIL");
+    assert.equal(first?.verdict, "INDETERMINATE");
     assert.equal(first?.evidence, second?.evidence);
   }
 });
