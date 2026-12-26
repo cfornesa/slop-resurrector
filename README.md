@@ -17,10 +17,11 @@ Status: **prototype**. Local only. Not released. No hosted service, no billing.
 
 ## Start here
 
-1. Install the packages. Run this once inside the project folder.
+1. Install the packages with `npm install`. Then build once with `npm run build`. Run both commands inside the project folder.
 
    ```
    npm install
+   npm run build
    ```
 2. Make the sample run. The tool ships sample code in `fixtures/spaghetti` and a sample intent file. Run this command from the project folder.
 
@@ -59,6 +60,8 @@ npm run dashboard
 ```
 
 The server prints one address. Open it in a browser. The address holds a private token for this start only. Press Ctrl+C to stop the server.
+
+Run `npm run build` once after install before the CLI commands, and the dashboard command builds on its own.
 
 You can also use the CLI, alone or beside the dashboard. Use the companion with:
 
