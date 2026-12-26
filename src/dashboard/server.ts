@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { main, nextItem, orderedItems, promptText, status } from "../play/cli.js";
-import { card, coverage } from "../play/campaign.js";
+import { main, nextItem, orderedItems, promptText } from "../play/cli.js";
+import { frame, importPage, itemPage, promptPage, savedPage, showPage, startPage, statusPage, escape } from "./pages.js";
 import { readEvents, statePath, withLock } from "../play/state.js";
 import { compute } from "../play/progress.js";
 import { id } from "../play/types.js";
@@ -32,8 +32,16 @@ export function handleRequest(req:RequestFacts, dashboard:Dashboard):ResponseFac
   const route = parts[2]!;
   if (!["item","show","prompt","status","import","mode"].includes(route)) return refuse();
   if (req.method === "POST" && route === "status") return refuse();
+  const base = "/" + dashboard.token;
+  const page = (body:string, mode:ReturnType<typeof compute>["mode"], run:number) => ({
+    status:200, headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src " + (route === "prompt" ? "'unsafe-inline'" : "'none'") +
+        "; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"},
+    body:frame(base,mode,run,body,route === "prompt" && body.includes('id="prompt-text"'))
+  });
   try {
     const fields = new URLSearchParams(req.method === "GET" ? query : req.body ?? "");
+    let result = "";
     if (req.method === "POST") {
       const runSeq = fields.get("run");
       if (runSeq === null || !/^\d+$/.test(runSeq)) return refuse();
@@ -47,21 +55,30 @@ export function handleRequest(req:RequestFacts, dashboard:Dashboard):ResponseFac
         if (!key) return refuse();
         args = ["judge",fields.get("number") ?? "",fields.get("call") ?? "","--reason",fields.get("reason") ?? ""];
       }
-      return response(200,main(args,{repo:dashboard.repo,runSeq:Number(runSeq),itemKey:key}));
+      result = main(args,{repo:dashboard.repo,runSeq:Number(runSeq),itemKey:key});
     }
-    const path = statePath(dashboard.repo);
-    return withLock(path,"dashboard",()=>{
-      const events = readEvents(path);
+    const pathToState = statePath(dashboard.repo);
+    return withLock(pathToState,"dashboard",()=>{
+      const events = readEvents(pathToState);
       const p = compute(events);
-      if (route === "status") return response(200,status(p,false));
-      if (route === "import" || route === "mode") return response(200,route === "import" ? "Give the run folder.\n" : "Choose easy, medium or hard.\n");
-      if (!p.run) return response(200,"No run has been imported.\n");
+      const run = p.run?.seq ?? 0;
+      const render = (body:string) => page(body,p.mode,run);
+      if (req.method === "POST" && (route === "item" || route === "show") && fields.get("start") !== "yes")
+        return render(savedPage(base));
+      if (route === "status") return render(statusPage(p));
+      if (route === "import") return render(importPage(base,dashboard.repo,run,result));
+      if (route === "mode") return render("");
       const ordered = orderedItems(p,events);
       const number = fields.get("number") ?? "";
       const item = route === "item" ? nextItem(p,events) : /^[1-9]\d*$/.test(number) ? ordered[Number(number)-1] : undefined;
-      if (!item) return response(200,route === "item" ? (p.session ? "This session is complete.\n" : "Start a session.\n") : "Give a valid item number.\n");
-      if (route === "prompt") return response(200,promptText(item,fields.get("tool") ?? "codex"));
-      return response(200,[...coverage(p),card(item,p.mode,ordered.findIndex(i=>id(i) === id(item))+1,p)].join("\n")+"\n");
+      const itemNumber = item ? ordered.findIndex(i => id(i) === id(item))+1 : 0;
+      if (route === "prompt") {
+        const text = req.method === "POST" && item ? promptText(item,fields.get("tool") ?? "") : undefined;
+        return render((result ? "<p>" + escape(result) + "</p>" : "") + promptPage(base,item,itemNumber,run,text));
+      }
+      if (route === "show") return render(showPage(base,p,item,itemNumber));
+      if (!item) return render(p.session ? startPage(base,run,true) : startPage(base,run,false));
+      return render(itemPage(base,p,item,itemNumber));
     });
   } catch (error) {
     return response(409,(error instanceof Error ? error.message : "The request failed.")+"\n");
