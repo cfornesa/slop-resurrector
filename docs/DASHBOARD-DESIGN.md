@@ -1,14 +1,14 @@
 # Dashboard design (Slice D1)
 
-Status: design only. No code exists for the dashboard. Pin: `main` at `82c5881ef1c4ab6056cc8909748fc834ad997a9c`. Date: Dec 25, 2026. Base: [GAMIFIED-DESIGN.md](GAMIFIED-DESIGN.md) and the owner ruling of Dec 24, 2026: the local web dashboard is the first visual surface of the play companion.
+Status: RULED. The owner accepted the recommended answer to each of Q1 to Q7 on Dec 25, 2026 (section 9). This ruling is not a build go. No code exists for the dashboard. Pin: `main` at `82c5881ef1c4ab6056cc8909748fc834ad997a9c`. Date: Dec 25, 2026. Base: [GAMIFIED-DESIGN.md](GAMIFIED-DESIGN.md) and the owner ruling of Dec 24, 2026: the local web dashboard is the first visual surface of the play companion.
 
 ## How to read this document
 
 - **DECIDED** marks a settled point. The ground follows it: the record, the code, or this design.
-- **Q1** to **Q7** are open points. Section 9 holds them.
+- **Q1** to **Q7** were the open points. The owner ruled them. Section 9 holds the rulings and the options.
 - **PROVEN** marks a claim about the code that was read at the pin. The file and line follow it.
 - **READ** marks a claim from a record or from general knowledge of browsers. It was not traced or tested.
-- A decision that rests on an open question holds only for the recommended answer.
+- A point marked "for owner ruling" is now ruled as section 9 says.
 
 A hosted dashboard, accounts and any network service are future work. They are not in this design.
 
@@ -333,6 +333,24 @@ Proof lines that D2 should hold:
 New source files add to the files that a self audit reads. D2 must set its own audit baseline.
 
 ## 9. Questions for the owner
+
+### Rulings
+
+The owner accepted each recommended answer on Dec 25, 2026. The questions below stay as the record of the options.
+
+| Question | Ruling |
+|---|---|
+| Q1 | (a). A loopback server. |
+| Q2 | (a). The no-network reading of section 3, with its nine limits. |
+| Q3 | (a). Change NFR-01 to allow a loopback listener in one named file, with a control test, and add the dashboard entry point to the FR-PLY-07 search. This work needs its own lane. That lane also decides if the dashboard joins the FR-META-03 entry points. |
+| Q4 | (a). The lock is held for each read and write only. |
+| Q5 | (a). The decided share is the player meaning, with the words of line 4 in section 5. |
+| Q6 | (a). The card is shown line by line, with the CLI words. |
+| Q7 | (a). The SRS gets a line for the dashboard. FR-PLY-01 to FR-PLY-07 apply to it. |
+
+No SRS text and no code is changed by these rulings.
+
+### The questions
 
 **Q1. Which write shape?**
 (a) A loopback server. Recommended.
