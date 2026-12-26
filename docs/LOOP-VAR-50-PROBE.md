@@ -39,7 +39,7 @@ The archive has eight `i` findings among the 27 unused findings. All eight use `
 | `tests/phase4-15/prove.mjs` | 15, 17 | `i` | `let`, `let` |
 | `tests/site-navigation.mjs` | 26, 42 | `i` | `let`, `let` |
 
-The environment was macOS on ARM64 with Node `v24.15.0`. The AugmentrART checkout existed at `/Users/Fornesus/Code/augmentrart`. The My Own Making checkout existed at `~/slop-resurrector-test/my-own-making`. The three optional tools were absent. The audits exited 2 for reduced coverage.
+The environment was macOS on ARM64 with Node `v24.15.0`. The AugmentrART checkout existed. The My Own Making checkout existed at `~/slop-resurrector-test/my-own-making`. The three optional tools were absent. The audits exited 2 for reduced coverage.
 
 ## 3. The remedy shapes
 

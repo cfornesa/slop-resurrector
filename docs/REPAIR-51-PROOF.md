@@ -7,8 +7,8 @@ Pin `003a57e3e29b308b7c9c0eb8a4ab34532193d710`. Branch `codex/repair-51-item-num
 The ruling in ITEM-NUMBER-51-PROBE.md section 7 sets the scope. A number belongs to the newest import at this tool version. The order used to serve items can still change.
 
 - OS: Darwin 27.2.0 arm64. Node: v24.15.0.
-- AugmentrART exists at `/Users/Fornesus/Code/augmentrart`.
-- My Own Making exists at `/Users/Fornesus/Code/my-own-making-release-merge`.
+- AugmentrART exists.
+- My Own Making exists.
 - A fresh scratch clone had origin cfornesa/slop-resurrector, the exact pin, and a clean tree. Remote main matched the pin. The remote repair branch was absent.
 - Both version literals were 0.19.0. The source matched the probe: campaign rebuilt the order, next selected by identity and printed the current position, and show, judge and prompt used positions. State stored the key, ordinal and run sequence.
 - npm ci and npm run build passed. The full suite gave 103 checks, 102 passed, 0 failed and 1 skipped. T11 had no proof inputs.

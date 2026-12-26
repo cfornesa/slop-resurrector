@@ -7,8 +7,8 @@ Pin `76e02a2de0df0dd977fc72fa6495087ca0a86e0d`. Branch `codex/repair-47-display`
 Gate 0 passed under the revised ruling. The audit gate uses the verdicts from this environment. The Mac counts do not apply to this lane.
 
 - OS: Darwin 27.2.0 arm64. Node: v24.15.0.
-- AugmentrART checkout exists at `/Users/Fornesus/Code/augmentrart`.
-- My Own Making checkout exists at `/Users/Fornesus/Code/my-own-making-release-merge`.
+- AugmentrART checkout exists.
+- My Own Making checkout exists.
 - Plain baseline: 18 PASS, 2 FAIL, 64 INDETERMINATE. 84 statements. 9 excluded lines.
 - Sample baseline: 21 PASS, 2 FAIL, 61 INDETERMINATE. 84 statements. 9 excluded lines.
 - Pin verdict lists: `/tmp/repair47.PTUfYU/A/gap-table.json` and `/tmp/repair47.PTUfYU/C/gap-table.json`. Plain run B is in `/tmp/repair47.PTUfYU/B`.

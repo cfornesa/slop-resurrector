@@ -99,7 +99,7 @@ So a read is lost only when the name is the direct child of the declarator. This
 
 ## 4. Evidence recheck at the pin
 
-**Method.** The evidence folder is `~/slop-resurrector-test/my-own-making` at `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`. It was only read. `git archive HEAD` wrote a copy into a scratch folder, and the pin build audited that copy. No audit or subprocess tool ran inside the clone.
+**Method.** The evidence repository is `founder-problem-discovery` at `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`. It was only read. `git archive HEAD` wrote a copy into a scratch folder, and the pin build audited that copy. No audit or subprocess tool ran inside the clone.
 
 **Coverage.** **Measured.** 101 source files listed, 101 parsed, 0 skipped. `jscpd`, `opengrep` and `scip-typescript` are absent on this machine, so the run exits 2 for reduced coverage. `src/server.js` is 160,952 bytes (0.161 MB), under the 262,144-byte limit. 28,895 relations (11,301 `calls`, 16,687 `reads`, 542 `imports`, 365 `writes`). 34 unused-variable findings.
 

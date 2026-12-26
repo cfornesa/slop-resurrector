@@ -218,7 +218,7 @@ What remains of #49 without that link: the two limits, and the question of carry
 
 ## 5. The evidence clone
 
-**Measured**, read only. Folder `~/slop-resurrector-test/my-own-making`, origin `cfornesa/founder-problem-discovery`, at `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`. No audit and no subprocess tool ran on it. A scratch script listed the files with the rules of section 2 and read their sizes.
+**Measured**, read only. Repository `founder-problem-discovery`, origin `cfornesa/founder-problem-discovery`, at `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`. No audit and no subprocess tool ran on it. A scratch script listed the files with the rules of section 2 and read their sizes.
 
 | Fact | Value |
 |---|---|

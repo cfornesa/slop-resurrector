@@ -7,8 +7,8 @@ Pin `97911eb60c843d9a8a2408a4902cea552b64240c`. Branch `codex/repair-48-lesson-f
 The supplied ruling sets the allowed lessons. The two new links are assumptions. Their status is UNVERIFIED. The audit gate compares verdicts on this machine.
 
 - OS: Darwin 27.2.0 arm64. Node: v24.15.0.
-- AugmentrART checkout exists at `/Users/Fornesus/Code/augmentrart`.
-- My Own Making checkout exists at `/Users/Fornesus/Code/my-own-making-release-merge`.
+- AugmentrART checkout exists.
+- My Own Making checkout exists.
 - Origin matched cfornesa/slop-resurrector. HEAD and remote main matched the pin. The tree was clean. The remote branch did not exist.
 - `npm ci` and `npm run build` passed. The pin suite gave 102 tests, 101 passed, 0 failed and 1 skipped. T11 had no proof inputs.
 - The source mapping, 28 entries, titles, filter, uncertain test and both version literals matched the request. No code or check named Validation and ESLint. The design table named it.

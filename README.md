@@ -11,8 +11,8 @@ Status: **prototype**. Local only. Not released. No hosted service, no billing.
 - Extracts functions, classes, variables, and data structures into a graph, with file and line anchors.
 - Finds quality issues: duplicates, dead code candidates, unused variables, complexity hotspots.
 - Finds potential bugs: null or undefined use, unclosed resources, call and signature mismatch, error handling gaps. Every bug finding is labelled POTENTIAL and carries its evidence.
-- Checks code against your named intent files (AGENTS.md, an SRS, similar): each statement gets a verdict of PASS, FAIL, or INDETERMINATE, with evidence. It does not invent a check for a statement that has none.
-- Renders each function as plain English pseudocode (ASD-STE100), one action per sentence, each line anchored to its code.
+- Checks code against your named intent files (AGENTS.md, an SRS, similar): statements it can check get a verdict of PASS, FAIL, or INDETERMINATE, with evidence. Statements it cannot check get INDETERMINATE.
+- Renders functions it can resolve as plain English pseudocode (ASD-STE100), one action per sentence, each line anchored to its code. Unresolved constructs are marked NOT RESOLVED.
 - Writes repair meta prompts as text files, tailored per agent tool. It never runs another tool. You read the prompt. You paste it.
 
 ## Start here
@@ -84,7 +84,7 @@ The dashboard and companion share one event log in the play home folder. Set SLO
 
 ## Decisions behind this build
 
-Open core (the engine and adapters are open source under the Apache License 2.0). Local first: a run needs no network and sends nothing anywhere. TypeScript all the way, with no planned rewrite; a part may be swapped for Rust only after a measured bottleneck in the tool's own code is shown with numbers.
+The code is under the Apache License 2.0. The project is local only and not yet released. Local first: a run needs no network and sends nothing anywhere. TypeScript all the way, with no planned rewrite; a part may be swapped for Rust only after a measured bottleneck in the tool's own code is shown with numbers.
 
 ## Licence
 

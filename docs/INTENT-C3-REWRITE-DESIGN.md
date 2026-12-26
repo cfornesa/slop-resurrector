@@ -70,7 +70,7 @@ Candidate, rejected: "The package version shall be 0.1." Check form: a manifest 
 
 **INT-002**
 
-> Authority: decisions D1 to D7 in the exploration report at ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+> Authority: decisions D1 to D7 in a local research report (not in this repo).
 
 It names the source of the decisions. The source is outside the repo. It demands nothing. **Reclassify.**
 
