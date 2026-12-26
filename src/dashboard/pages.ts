@@ -48,7 +48,7 @@ export function promptPage(base:string, item:Item | undefined, number:number, ru
 }
 export const statusPage = (p:Progress) => lines(status(p,false).replace(/\n$/,""));
 export function importPage(base:string, repo:string, run:number, result = ""):string {
-  return lines(repo) + `<form ${action(base,"import")}>${hidden("run",run)}<label>Which run folder do you want to load? <input name="folder" required></label><button>Load this run</button></form>` + lines(result.replace(/\n$/,""));
+  return lines(repo) + "<p>New here? Make the sample run first. The Start here section of the README shows the one command. Then import its folder: samples/first-run.</p>" + `<form ${action(base,"import")}>${hidden("run",run)}<label>Which run folder do you want to load? <input name="folder" required></label><button>Load this run</button></form>` + lines(result.replace(/\n$/,""));
 }
 export function savedPage(base:string):string {
   return "Your judgment was saved. " + link(base,"item","Next item");
