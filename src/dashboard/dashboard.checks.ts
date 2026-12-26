@@ -170,3 +170,43 @@ test("Import refuses a missing origin",()=>refused({method:"POST",path:"/secret/
 test("Import refuses a foreign origin",()=>refused({method:"POST",path:"/secret/import",origin:"http://elsewhere"}));
 test("Import refuses a wrong host",()=>refused({method:"POST",path:"/secret/import",host:"localhost:1234"}));
 test("Import refuses the opaque browser origin",()=>refused({method:"POST",path:"/secret/import",origin:"null"}));
+
+import { createHash } from "node:crypto";
+import { frame, startPage, promptPage, statusPage, importPage, savedPage } from "./pages.js";
+
+const sha256 = (text:string) => createHash("sha256").update(text).digest("hex");
+
+test("Visual style matches the ruled block and has no outside resources",()=>screenFixture((_repo,_item,_run,request)=>{
+  const html = request("item").body;
+  const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+  assert.ok(style);
+  assert.equal(Buffer.byteLength(style),13091);
+  assert.equal(sha256(style),"00175c7a30c8a71c3bde7d6b75778f8d0bd6cd0fe9d74467ed5614966c00bda9");
+  assert.doesNotMatch(style,/url\(|@import|@font-face|https?:|<script/i);
+  assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1">'));
+}));
+
+test("Screen markup retains the pin text and attributes",()=>{
+  const item:Item = {matchKey:"a",ordinal:1,ruleId:"SPG-PARAMS",class:"SPAGHETTI CODE",
+    verdict:null,likelihood:null,file:"a.ts",scope:"f",message:"A finding.",quote:"</script><b>test</b>",
+    evidence:"Evidence.",anchors:["a.ts"],runFindingId:"F-1",suggestion:null,effect:null,pseudo:[],matches:[],
+    prompts:{codex:"Prompt </script><b>test</b>"}};
+  const run:Run = {type:"run-imported",seq:1,importedAt:"now",repoPath:"/repo",toolVersion:"1",
+    runDate:"today",runFolder:"/root",intentFiles:[],collectors:[],dependencyState:{},
+    filesRead:["a.ts"],failedFiles:[],unresolvedCounts:{imports:0,calls:0},intentVerdicts:[],items:[item]};
+  const p = compute([run]), b = "/secret";
+  const bodies = [startPage(b,1,false),startPage(b,1,true),itemPage(b,p,item,1),
+    showPage(b,p,item,1),showPage(b,p,undefined,0),promptPage(b,item,1,1),
+    promptPage(b,item,1,1,"Prompt </script><b>test</b>"),statusPage(p),importPage(b,"/repo",1),
+    importPage(b,"/repo",1,"Loaded."),savedPage(b)];
+  // These hashes are from the pin. Remove only the specified visual markup.
+  const expected = ["47ca8053a8a4ed0b039723f88e5eceb80568043a0047d3f8398c37c7c2e71da6", "9eda9411a601a427e22e91a6b95b409614fbb36e0cf8d575f0f1b348383536ba", "ad2cb83e5b9806eafee08816cea65ced59a946122e95e02da359efd3c8204aee", "57c39b78260da05905046ae5e317d0fffd38bf3935ae9135fc63a5dba36ebea3", "21adef8805a99bdb510fa4e7b610b218e91a0d8f9a05c0fb11a0b82fd90096b1", "4c90371719e02e04131c0ccd69a9bcc0b53164a3e9f22c7ac90f82ece47ee9dd", "91bdd00547ab74a61481d0386be392534d7e5a6126d2a853e4cc29f2102090bd", "d2683acef8ee563c1e8d87d6329a7b0163c7288514f37250526d7fbcdbc94ca9", "7440f2b4cf9c42087590c0d5675dcad06506cda57fd50829a930c155098bd146", "99b4a5fb1c69962695d6953e21809767357ac5f3af1aa88bd1f991e063700c7a", "5e415db8a20b6eb82a1d8a761fbd027227b944a2f71e14864fe05df0d76d1a32"];
+  for (const [i,body] of bodies.entries()) {
+    const html = frame(b,"easy",1,body,i === 6)
+      .replace(/<style>[\s\S]*?<\/style>/,"")
+      .replace('<meta name="viewport" content="width=device-width, initial-scale=1">',"")
+      .replace(/<div class="(?:coverage|card)">((?:<div class="line">[^<]*<\/div>)*)<\/div>/g,"$1")
+      .replace(/<p class="saved">([\s\S]*?)<\/p>/g,"$1");
+    assert.equal(sha256(html),expected[i],`Screen ${i}`);
+  }
+});
