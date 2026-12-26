@@ -113,10 +113,11 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - FR-PLY-05: The companion shall give no points for an INDETERMINATE item or for an unconfirmed quality finding.
 - FR-PLY-06: The companion shall record a disputed finding and shall remove it from the scored set.
 - FR-PLY-07: The companion shall make no network call and no model call, and shall not run any agent tool.
+- FR-PLY-08: The local web dashboard is a surface of the companion and is in scope. FR-PLY-01 to FR-PLY-07 shall apply to it. (Owner ruling on Q7, Dec 25, 2026.)
 
 ## 4. Non-functional requirements
 
-- NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. (Decision D2.)
+- NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. One file, src/dashboard/server.ts, may import createServer and types from node:http, to listen on the loopback address 127.0.0.1 only. That listener shall open no connection. This is the only exception to this rule. (Decision D2; owner ruling on Q3, Dec 25, 2026.)
 - NFR-02: Deterministic. The same repo state and the same intent files shall produce the same findings. Any step that uses a model shall be marked in the run record, and its output shall be marked UNVERIFIED.
 - NFR-03: Open core. The engine and adapters are open source under the Apache License 2.0. (Decision D1, licence named Nov 24, 2026.)
 - NFR-04: TypeScript on Node, with web-tree-sitter WASM grammars. No planned rewrite. A Rust component may replace one part only after a measured bottleneck in the tool's own code is shown with numbers. (Decision D6.)
@@ -145,6 +146,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - 2026-11-24 — FR-SPG-01 to FR-SPG-08 added. The implementation notes the owner accepted the same day are folded into the requirement text. Timing is recorded under the section heading. Source: owner additions; notes proposed by Muse and accepted by the owner.
 - 2026-11-25 — The candidate set was removed and replaced by the Expanded set, a requirement section in standard form under section 3, timed as future work under its heading. The eleven lines are FR-ARC-01, FR-ARC-02, FR-MD-01, FR-MD-02, FR-DOC-01, FR-PSE-06, FR-INT-08, FR-REP-11, FR-APL-01, FR-APL-02, and FR-APL-03. The requirement count is now 61. This line supersedes the scope ruling line below and the candidate set line under it: no candidate section remains, and no item of the set is unruled. Source: owner ruling, Nov 25, 2026: the set is integrated into the SRS in full, labelled as future work, in accordance with SRS standards.
 <!-- intent-excluded: revision history -->
+- 2026-12-25 — NFR-01 amended to allow one loopback listener in src/dashboard/server.ts. FR-PLY-08 added for the local web dashboard. Source: owner rulings on Q3 and Q7 in docs/DASHBOARD-DESIGN.md.
 - 2026-11-25 — Scope ruling corrected and recorded: CAND-01 is ruled into scope for implementation, and CAND-07 (apply step) and CAND-08 (diff context document) are added to the candidate set and ruled into scope with it, in the form the owner ruled on Nov 25, 2026. The three form a later batch after the Spaghetti set and enter no S1 to S8 scope. CAND-02 to CAND-06 stay unruled. This line corrects the candidate set line below, which held the whole set as unruled. Source: owner ruling, stated in the main chat on Nov 25, 2026 and confirmed in the side chat the same day after a record check.
 - 2026-11-25 — Candidate set CAND-01 to CAND-06 recorded as UNRULED under its own heading, with the editor note. No requirement text changed. Source: owner ideas of Nov 25, 2026; feasibility notes by Muse, accepted for recording only.
 - 2026-12-24 — Exclusion markers added. Seven lines are excluded from the counted set under rulings R1 and R2. NFR-05 rewritten under ruling R6. Source: docs/INTENT-C3-REWRITE-DESIGN.md.
