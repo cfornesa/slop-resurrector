@@ -156,3 +156,17 @@ test("Import shows the sample run guidance",()=>screenFixture((_repo,_item,_run,
   assert.ok(html.includes(guidance));
   assert.ok(html.indexOf(guidance) < html.indexOf('name="folder"'));
 }));
+
+test("Import accepts the browser origin at the refusal gate",()=>screenFixture((repo)=>{
+  const result = handleRequest({method:"POST",path:"/secret/import",host:"127.0.0.1:1234",
+    origin:"http://127.0.0.1:1234",body:"run=1&folder="},{repo,port:1234,token:"secret"});
+  assert.equal(result.status,409);
+  assert.match(result.body,/Give the run folder/);
+  const page = handleRequest({method:"GET",path:"/secret/import",host:"127.0.0.1:1234"},
+    {repo,port:1234,token:"secret"});
+  assert.equal(page.headers["Referrer-Policy"],"same-origin");
+}));
+test("Import refuses a missing origin",()=>refused({method:"POST",path:"/secret/import",origin:undefined}));
+test("Import refuses a foreign origin",()=>refused({method:"POST",path:"/secret/import",origin:"http://elsewhere"}));
+test("Import refuses a wrong host",()=>refused({method:"POST",path:"/secret/import",host:"localhost:1234"}));
+test("Import refuses the opaque browser origin",()=>refused({method:"POST",path:"/secret/import",origin:"null"}));
