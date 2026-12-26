@@ -116,7 +116,7 @@ Run 2 has no change. `confirm` on `K:1` stays on `K:1`. `confirm` on `K:2` stays
 | This repo, sample C at the pin | 394 | 331 | 27 | 90 | 15 |
 | My Own Making `8b0660aa…`, archive copy | 1,249 | 1,204 | 25 | 70 | 17 |
 
-All **PROVEN**. The My Own Making copy is a `git archive` of commit `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`, in a scratch folder. Its intent file was `DESIGN.md`. The only checkout found with that commit is `~/slop-resurrector-test/my-own-making`. Only its git objects were read.
+All **PROVEN**. The My Own Making copy is a `git archive` of commit `8b0660aa7b864df9e8f65310be0b29465ef5f2d9`, in a scratch folder. Its intent file was `DESIGN.md`. The only checkout found with that commit is `my-own-making`. Only its git objects were read.
 
 The largest groups: on this repo, 15 `BUG-NULL-USE` findings in `addDecl` (`src/collectors/tree-sitter.ts`). On My Own Making, 17 `QUAL-HOTSPOT` findings in `renderProjectForm` (`public/app.js`), on one long line.
 
