@@ -15,7 +15,8 @@
     "build": "tsc -p tsconfig.json",
     "slopres": "node dist/cli.js",
     "play": "node dist/play/cli.js",
-    "mcp": "node dist/mcp.js"
+    "mcp": "node dist/mcp.js",
+    "dashboard": "npm run build && node dist/dashboard/server.js"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
