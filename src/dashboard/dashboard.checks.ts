@@ -142,3 +142,10 @@ test("T-e reads do not write and a judgment writes once",()=>screenFixture((repo
   assert.equal(added.length,1);
   assert.equal(JSON.parse(added[0]!).type,"judged");
 }));
+
+test("E4 T-c dashboard pages show the shared judgment card",()=>screenFixture((repo,item,_run,request)=>{
+  const result = request("item","POST",new URLSearchParams({run:"1",key:id(item),number:"1",call:"confirm",reason:"Checked carefully"}).toString());
+  assert.equal(result.status,200);
+  const html = request("show?number=1").body;
+  assert.ok(html.includes('<div class="line">Your call: Confirm.</div><div class="line">Your reason: Checked carefully</div>'));
+}));

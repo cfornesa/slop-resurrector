@@ -100,5 +100,11 @@ export function card(i:Item, mode:Mode, number:number, p:Progress): string {
   if (i.class === "QUALITY" && !uncertain(i) && !hotspot(i)) lines.push("Text matches before you confirm:",...i.matches.length ? i.matches : ["No text matches were available."]);
   for (const r of (uncertain(i) ? [] : servedResources(i.ruleId, mode)))
     lines.push(`Resource (${r.status}): ${r.title} · ${r.provider}\n${r.url}\n${r.teaches}`);
+  const call = p.calls.get(id(i));
+  if (call && call !== "note") {
+    lines.push(`Your call: ${call[0]!.toUpperCase() + call.slice(1)}.`);
+    const reason = p.reasons.get(id(i));
+    if (reason) lines.push(`Your reason: ${reason}`);
+  }
   return lines.join("\n");
 }
