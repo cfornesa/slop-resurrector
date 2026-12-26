@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, lstatSync, readlinkSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, unlinkSync, appendFileSync, existsSync, lstatSync, readlinkSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hash } from "./import.js";
 import type { Event } from "./types.js";
@@ -31,6 +31,29 @@ export function statePath(repo:string): string {
   if (inside(root,folder)) throw new Error("The state folder must be outside the audited repo.");
   if (inside(root,canonical(path))) throw new Error("The event log points into the audited repo. The command cannot run.");
   return path;
+}
+// Hold the record for one operation. Never remove a record made by another surface.
+export function withLock<T>(path:string, surface:string, action:()=>T): T {
+  const folder = dirname(path);
+  mkdirSync(folder,{recursive:true});
+  const lock = join(folder,"events.lock");
+  let fd: number;
+  try { fd = openSync(lock,"wx"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      let owner = "surface";
+      try { owner = JSON.parse(readFileSync(lock,"utf8")).surface || owner; } catch { /* The record can be incomplete or already removed. */ }
+      throw new Error(`The ${owner} is using the play log now. Nothing was saved. Try again. If no slopres program runs, delete this file: ${lock}.`);
+    }
+    throw error;
+  }
+  try {
+    writeFileSync(fd,JSON.stringify({surface,pid:process.pid,time:new Date().toISOString()}));
+    return action();
+  } finally {
+    closeSync(fd);
+    unlinkSync(lock);
+  }
 }
 export function readEvents(path:string): Event[] {
   if (!existsSync(path)) return [];
