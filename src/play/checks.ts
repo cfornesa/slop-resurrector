@@ -740,3 +740,36 @@ test("D2 stale browser judgment writes nothing",()=>{
     rmSync(root,{recursive:true,force:true});
   }
 });
+
+test("T-a imported evidence records the bounded PASS count", () => {
+  const root=temp(); try {
+    const {folder}=fixture(root);
+    write(join(folder,"gap-table.json"),{statements:[
+      {sourceFile:"SRS.md",id:"A",verdict:"PASS",evidence:"Bounded search. Searched: files."},
+      {sourceFile:"SRS.md",id:"B",verdict:"PASS",evidence:"A direct check."},
+      {sourceFile:"SRS.md",id:"C",verdict:"FAIL",evidence:"Bounded search."}
+    ]});
+    const r=readRun(folder,1);
+    assert.deepEqual(r.intentVerdicts.map(v=>v.bounded),[true,false,true]);
+    const lines=status(compute([r]),false).split("\n");
+    assert.equal(lines[2],"1 of the 2 statements with PASS hold inside a stated bound only.");
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test("T-b old imports do not report a bounded count", () => {
+  const r={...run(1),intentVerdicts:[{key:"a",verdict:"PASS"}]};
+  assert.equal(status(compute([r]),false).split("\n")[2],
+    "The tool does not know how many PASS statements have a stated bound. Import a new run to see this number.");
+});
+
+test("T-c decided share excludes defers and hotspots", () => {
+  const a=item(), b=item({matchKey:"b"}), c=item({matchKey:"c"});
+  const h=item({matchKey:"h",ruleId:"QUAL-HOTSPOT"});
+  const p=compute([run(1,[a,b,c,h]),judge(2,"confirm",a),judge(3,"dispute",b),judge(4,"defer",c)]);
+  assert.equal(status(p,false).split("\n")[3],"You have decided 2 of 3 items that the tool decided.");
+});
+
+test("T-d no engine-decided non-hotspot items", () => {
+  const p=compute([run(1,[item({ruleId:"QUAL-HOTSPOT"}),item({matchKey:"u",verdict:"INDETERMINATE"})])]);
+  assert.equal(status(p,false).split("\n")[3],"The tool decided no item in this run.");
+});
