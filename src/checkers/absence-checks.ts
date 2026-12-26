@@ -14,10 +14,18 @@ export function boundResult(verdict: CheckResult["verdict"], detail: string, sea
 }
 
 type Node = { parent: Node | null; type: string; text: string; namedChildren: Node[]; childForFieldName(name: string): Node | null; hasError(): boolean };
-export type Inventory = { file: string; imports: string[]; calls: string[]; hidden: string[]; writes: string[]; names: string[]; launches?: string[]; companionImports?: string[]; companionLoads?: Array<{ spec: string; names: string[] }>; pointsWrites?: boolean; repoWrite?: boolean; clocks?: string[] };
+export type Inventory = { file: string; imports: string[]; calls: string[]; hidden: string[]; writes: string[]; names: string[]; launches?: string[]; companionImports?: string[]; companionLoads?: Array<{ spec: string; names: string[] }>; coveredHttp?: boolean; pointsWrites?: boolean; repoWrite?: boolean; clocks?: string[] };
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const field = (n: Node, name: string) => n.childForFieldName(name);
 const literal = (n: Node | null): string | undefined => n?.type === "string" ? n.text.slice(1, -1) : undefined;
+export const dashboardEntry = "src/dashboard/server.ts";
+const coveredImport = /\bimport\s+(?:type\s+\{\s*(?:\w+(?:\s+as\s+\w+)?\s*,?\s*)+\}|\{\s*(?:(?:type\s+\w+(?:\s+as\s+\w+)?|createServer(?:\s+as\s+\w+)?)\s*,?\s*)+\})\s+from\s+["']node:http["']\s*;?/g;
+export function withoutCoveredImports(text: string): string {
+  return text.replace(coveredImport, "");
+}
+export function hasCoveredImport(text: string): boolean {
+  return withoutCoveredImports(text) !== text;
+}
 export async function inventory(root: string, entries: string[]): Promise<Inventory[]> {
   await Parser.init();
   const parser = new Parser();
@@ -36,7 +44,9 @@ export async function inventory(root: string, entries: string[]): Promise<Invent
         if (n.type === "import_statement" || n.type === "export_statement") {
           const spec = literal(field(n, "source"));
           if (spec) {
-            row.imports.push(spec);
+            if (file === dashboardEntry && n.type === "import_statement" && spec === "node:http" &&
+                hasCoveredImport(n.text) && withoutCoveredImports(n.text).trim() === "") row.coveredHttp = true;
+            else row.imports.push(spec);
             if (spec.includes("/play/") && !/^(?:import|export) type\b/.test(n.text)) {
               const clause = n.namedChildren.find(c => c.type === "import_clause" || c.type === "export_clause");
               const names: string[] = [];
@@ -105,6 +115,18 @@ const agentNames = ["codex", "claude", "opencode", "vibe"];
 const networkModule = (s: string) => /^(?:node:)?(?:https?|http2|net|tls|dgram)$|^(?:axios|node-fetch|undici|openai|@anthropic-ai\/sdk)(?:\/|$)/.test(s);
 const starts = (r: Inventory) => r.calls.filter(c => /^(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|.*\.connect)$/.test(c));
 const companionEntries = ["src/play/cli.ts"];
+const writeEntries = ["src/play/cli.ts"];
+const pointsEntries = ["src/play/cli.ts"];
+async function entrySet(root: string, base: string[], requireDashboard: boolean): Promise<{ entries: string[]; missing: boolean }> {
+  let files: string[];
+  try { files = await readdir(join(root, "src/dashboard")); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { entries: [...base], missing: false };
+    throw error;
+  }
+  if (files.includes("server.ts")) return { entries: [...base, dashboardEntry], missing: false };
+  return { entries: [...base], missing: requireDashboard && files.some(f => f.endsWith(".ts")) };
+}
 const auditEntries = ["src/cli.ts", "src/mcp.ts"];
 const note = (verdict: CheckResult["verdict"], detail: string, searched: string, outside: string) => boundResult(verdict, detail, searched, outside);
 type Mode = "clean" | "inside" | "outside";
@@ -179,10 +201,10 @@ function inventoryVerdict(id: string, rows: Inventory[]): "PASS" | "FAIL" | "IND
 
 export async function absenceCheck(id: string, context: Context, subject: Subject = {}): Promise<CheckResult> {
   const bounds: Record<string, [string, string]> = {
-    "FR-PLY-05": ["compute, 5000 sequences of three runs, and the points assignment in progress.ts", "longer histories and edited event logs"],
-    "FR-PLY-07": ["the companion CLI import closure and its calls", "Node module internals, changed build files and links printed for a person"],
-    "FR-META-03": ["the three entry point source closures and the fixture agent programs", "dependency code, PATH program identity and person actions"],
-    "FR-PLY-02": ["the companion source write calls and temporary state path cases", "Node writes and links changed between the test and the write"],
+    "FR-PLY-05": ["compute, 5000 sequences of three runs, and the CLI and dashboard points assignments", "longer histories and edited event logs"],
+    "FR-PLY-07": ["the companion CLI and dashboard entry source closures and their calls", "Node module internals, changed build files and links printed for a person"],
+    "FR-META-03": ["the audit CLI, MCP and dashboard entry source closures", "dependency code, PATH program identity and person actions"],
+    "FR-PLY-02": ["the companion CLI and dashboard source write calls and temporary state path cases", "Node writes and links changed between the test and the write"],
     "FR-INT-01": ["named.md and the AGENTS.md, CLAUDE.md, SRS.md and README.md decoys in two fixture audits", "other names, file types and repository layouts"],
     "FR-PLY-01": ["the audit source closure and the listed companion commands on a fixture", "other commands, changed installed files and concurrent commands"],
     "NFR-02": ["two fixture audits, SARIF results, statement verdicts and the audit source clock and model uses", "other inputs, machines, locales, collector versions and rare differences"]
@@ -211,7 +233,9 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
         if ((cls === "INDETERMINATE" || verdict === "INDETERMINATE" || hot) && p.points !== 0) bad++;
         if (cls === "QUALITY" && first !== "confirm" && second !== "confirm" && p.points !== 0) bad++;
       }
-      const pointRows = subject.mode ? [] : await inventory(context.repo, companionEntries);
+      const pointEntries = subject.mode ? { entries: pointsEntries, missing: false } : await entrySet(context.repo, pointsEntries, true);
+      if (pointEntries.missing) return finish("INDETERMINATE", "The dashboard entry file is absent.");
+      const pointRows = subject.mode ? [] : await inventory(context.repo, pointEntries.entries);
       if (pointRows.some(r => r.pointsWrites && r.file !== "src/play/progress.ts") || (!subject.mode && !pointRows.some(r => r.pointsWrites && r.file === "src/play/progress.ts"))) return finish("INDETERMINATE", "The points assignment is outside the enumeration.");
       const control = run([make(1, [{ ...base, class: "SPAGHETTI CODE" }]), { type: "judged", seq: 2, decidedAt: "", runSeq: 1, matchKey: "x", ordinal: 1, call: "confirm", reason: "", actTool: null }, make(3, [])]).points > 0;
       if (!control) return finish("INDETERMINATE", "The control did not give points.");
@@ -219,7 +243,11 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
       return finish(bad ? "FAIL" : "PASS", count + " event sequences were checked. " + bad + " violations. The control gave points." + (subject.mode === "outside" ? " The planted history is longer than three runs." : ""));
     }
     if (["FR-PLY-07", "FR-META-03", "FR-PLY-02"].includes(id)) {
-      const rows = subject.rows ?? (subject.mode ? inventoryFixture(id, subject.mode) : await inventory(context.repo, id === "FR-PLY-07" || id === "FR-PLY-02" ? companionEntries : auditEntries));
+      const base = id === "FR-PLY-07" ? companionEntries : id === "FR-PLY-02" ? writeEntries : auditEntries;
+      const set = subject.mode || subject.rows ? { entries: base, missing: false } :
+        await entrySet(context.repo, base, id !== "FR-META-03");
+      if (set.missing) return finish("INDETERMINATE", "The dashboard entry file is absent.");
+      const rows = subject.rows ?? (subject.mode ? inventoryFixture(id, subject.mode) : await inventory(context.repo, set.entries));
       const control = inventoryVerdict(id, inventoryFixture(id, "inside"));
       if (control === "PASS") return finish("INDETERMINATE", "The control did not find the planted instance.");
       const v = inventoryVerdict(id, rows);
@@ -253,6 +281,9 @@ export async function absenceCheck(id: string, context: Context, subject: Subjec
         if (result.outcome === "FAIL") return finish("FAIL", "The event log link caused the companion to create a file in the audited repo.");
         if (result.outcome !== "PASS") return finish("INDETERMINATE", "The companion failed without the state-path refusal.");
       }
+      if (id === "FR-PLY-07" && !subject.mode && !subject.rows)
+        return finish("PASS", set.entries.includes(dashboardEntry) ? "The search covered the CLI and the dashboard." :
+          "No dashboard entry file exists. The search did not cover a dashboard.");
       return finish("PASS", "The source inventory found no prohibited construct. The control found the planted instance." + (subject.mode === "outside" ? " The plant is in " + (id === "FR-META-03" ? "node_modules/example/index.ts" : "src/other.checks.ts") + "." : ""));
     }
     if (subject.mode) {
