@@ -1,13 +1,13 @@
 # Dashboard check changes (Slice D2 preparation, part P7 design)
 
-Status: DESIGN. Four questions are open in section 8. This document is not a build go. It changes no code and no SRS text. Pin: `main` at `1e4156b0e9f315bb68afcbf08a91d21a513ec972`. Date: Dec 25, 2026. Base: [DASHBOARD-DESIGN.md](DASHBOARD-DESIGN.md), ruled Q1 to Q7.
+Status: RULED. The owner accepted the recommended answer to each of Q1 to Q4 on Dec 25, 2026 (section 8). This ruling is not a build go. This document changes no code and no SRS text. Pin: `main` at `1e4156b0e9f315bb68afcbf08a91d21a513ec972`. Date: Dec 25, 2026. Base: [DASHBOARD-DESIGN.md](DASHBOARD-DESIGN.md), ruled Q1 to Q7.
 
 How to read the marks:
 
 - **DECIDED** marks a settled point. The ground follows it.
 - **PROVEN** marks a claim about the code that was read at the pin. The file and line follow it.
 - **READ** marks a claim from a record or from general knowledge. It was not traced or tested.
-- **Q1** to **Q4** are open. Section 8 holds them. Where a section depends on one, it uses the recommended answer and says so.
+- **Q1** to **Q4** were the open points. The owner ruled them. Section 8 holds the rulings and the options. Where a section depends on one, it uses the recommended answer and says so.
 
 "The named file" means `src/dashboard/server.ts`. It does not exist at the pin. Part P5 creates it.
 
@@ -300,13 +300,28 @@ New code in `intent.ts` must not hold the text that its own pattern finds. The p
 ### Pass lines
 
 1. The controls P7-a to P7-g pass. This includes the five planted cases: the named file (a), a different file (b), an import that is not covered (c), the dashboard entry (d) and the CLI set (e).
-2. The suite reads 142 tests, 141 passed, 0 failed, 1 skipped. The only new tests are P7-a to P7-g. A ruling of Q1 (b) adds one test, P7-h. A ruling of Q4 (a) adds two tests, P7-i and P7-j. The build lane states the expected count from the rulings before it starts.
+2. The suite reads 144 tests, 143 passed, 0 failed, 1 skipped. The only new tests are P7-a to P7-g, P7-i and P7-j. P7-i and P7-j are the two controls of ruling Q4: one for the FR-PLY-02 search and one for the FR-PLY-05 search.
 3. Both self audits run on this repo, with the amendment merged and no server. NFR-01 reads PASS with the same evidence form as before the amendment. The exemption is not used, because the named file does not exist.
 4. Each of the 85 verdicts matches the baseline of the build lane at its own pin.
 5. FR-PLY-07 reads PASS. Its evidence says that no dashboard entry file exists.
 6. No package is added. No file outside the three files above changes.
 
 ## 8. Questions for the owner
+
+### Rulings
+
+The owner accepted each recommended answer on Dec 25, 2026. The questions below stay as the record of the options.
+
+| Question | Ruling |
+|---|---|
+| Q1 | (a). No. P7 adds no text check of the listen address. The P5 test of the real address proves it. |
+| Q2 | (a). Not in this work. A separate design lane decides if NFR-01 reads `node:net` and similar modules. GitHub issue #60 holds that lane. It is open, behind the current D2 order. Its timing is not ruled. |
+| Q3 | (a). Yes. The dashboard joins the FR-META-03 entry points. Caveat: the fixture fault of section 4 is open as GitHub issue #59. Until that repair is ruled and built, the join gives entry list coverage. It does not give fixture coverage. |
+| Q4 | (a). Yes, in P7. The FR-PLY-02 and FR-PLY-05 searches also follow the dashboard. This adds the controls P7-i and P7-j. The expected suite after the P7 build is 144 tests, 143 passed, 0 failed, 1 skipped. |
+
+No SRS text and no code is changed by these rulings.
+
+### The questions
 
 **Q1. Does P7 also check the listen address in the text?**
 (a) No. P5 proof B1 reads the real address. Recommended.
