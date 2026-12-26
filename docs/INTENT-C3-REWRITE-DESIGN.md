@@ -266,7 +266,7 @@ A new history line must go inside the block. A history line with no ID outside i
 
 **Play layer.** This is from reading the code. It was not probed. The match key of an intent item holds the statement text (`src/play/import.ts`). The rewritten NFR-05 is a new item. A dispute or deferral on the old item does not carry over. The old item was INDETERMINATE, so no points follow. Excluded lines leave the statement list, so the "could not decide" line of `status` shows a smaller total. Each build step changes the tool version, so `compare` in `src/play/progress.ts` marks the runs as not comparable and pays nothing.
 
-**Decided share.** The share stands next to the alignment number: "73%, on 49 of 84 statements decided (7 lines excluded)". The excluded count belongs in that line. `run.json` today adds other INDETERMINATE findings to its verdict counts (diagnosis, run fact 2). The figures here are intent statements only.
+**Decided share.** The share stands next to the alignment number: "73%, on 49 of 84 statements decided (9 lines excluded)". The excluded count belongs in that line. `run.json` today adds other INDETERMINATE findings to its verdict counts (diagnosis, run fact 2). The figures here are intent statements only.
 
 **SRS amendment route.** A later lane edits `SRS.md` under its own starter, and only for the changes the owner accepts. It adds a revision history line inside the excluded block.
 
