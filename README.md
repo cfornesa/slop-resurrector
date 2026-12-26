@@ -17,12 +17,35 @@ Status: **prototype**. Local only. Not released. No hosted service, no billing.
 
 ## Run it (prototype)
 
+You need Node.js version 20 or newer.
+
+Inside the project folder, install the packages once.
+
 ```
 npm install
-npx slopres audit --repo <path-to-repo> --intent AGENTS.md --out ./runs/first
 ```
 
-Open `runs/first/report.html` in a browser. No server and no build step are needed to read the report.
+Start the dashboard from the project folder you want to use as the subject.
+
+```
+npm run dashboard
+```
+
+The server prints one address. Open it in a browser. The address holds a private token for this start only. Press Ctrl+C to stop the server.
+
+You can also use the CLI, alone or beside the dashboard. Use the companion with:
+
+```
+npm run play -- <command>
+```
+
+Run an audit with:
+
+```
+npm run slopres -- audit --repo <path> --intent <file> --out <folder>
+```
+
+The dashboard and companion share one event log in the play home folder. Set SLOPRES_PLAY_HOME to name a different folder.
 
 ## Documents
 
