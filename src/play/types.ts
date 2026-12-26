@@ -14,7 +14,7 @@ export type Run = {
   toolVersion: string; runDate: string; runFolder: string; intentFiles: string[];
   collectors: Array<{ name: string; status: string }>; dependencyState: unknown;
   filesRead: string[]; failedFiles: string[]; deletedFiles?: string[]; unresolvedCounts: { imports: number; calls: number };
-  intentVerdicts: Array<{ key: string; verdict: string; sourceFile?: string; id?: string; text?: string }>; items: Item[];
+  intentVerdicts: Array<{ key: string; verdict: string; sourceFile?: string; id?: string; text?: string; bounded?: boolean }>; items: Item[];
 };
 export type Judgment = { type: "judged"; seq: number; decidedAt: string; matchKey: string; ordinal: number; runSeq: number; call: Call; reason: string; actTool: string | null };
 export type Event = Run | Judgment | { type: "mode-set" | "session-started"; seq: number; decidedAt: string; mode: Mode };

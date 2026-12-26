@@ -99,6 +99,6 @@ export function readRun(folder: string, seq: number): Run {
       imports: relations.filter(r => r.kind === "imports" && r.to === "UNRESOLVED").length,
       calls: relations.filter(r => r.kind === "calls" && r.to === "UNRESOLVED").length
     },
-    intentVerdicts: statements.map(s => ({key: intentKey(s.sourceFile,s.id), verdict:s.verdict, sourceFile:s.sourceFile, id:s.id, text:s.text})), items
+    intentVerdicts: statements.map(s => ({key: intentKey(s.sourceFile,s.id), verdict:s.verdict, sourceFile:s.sourceFile, id:s.id, text:s.text, bounded:String(s.evidence ?? "").includes("Bounded search.")})), items
   };
 }

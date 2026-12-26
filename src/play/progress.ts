@@ -197,8 +197,13 @@ export function metrics(p: Progress) {
   const pass = statements.filter(v => v.verdict === "PASS").length;
   const fail = statements.filter(v => v.verdict === "FAIL").length;
   const undecided = statements.filter(v => v.verdict === "INDETERMINATE").length;
+  const all = run?.intentVerdicts ?? [];
+  const passes = all.filter(v => v.verdict === "PASS");
+  const decided = (run?.items ?? []).filter(i => !uncertain(i) && !hotspot(i));
+  const share = decided.filter(i => ["confirm","dispute"].includes(p.calls.get(id(i)) ?? "")).length;
+  const bounded = run && all.every(v => v.bounded !== undefined) ? {count:passes.filter(v => v.bounded).length, total:passes.length} : undefined;
   const classes = ["SPAGHETTI CODE","POTENTIAL BUG","QUALITY"];
-  return {pass,fail,undecided,total:statements.length,disputed:disputed.statements.size, disputedFindings:disputed.findings,
+  return {bounded,decided:decided.length,share,pass,fail,undecided,total:statements.length,disputed:disputed.statements.size, disputedFindings:disputed.findings,
     quality:classes.map(c => ({class:c,
       open:(run?.items ?? []).filter(i => i.class === c && eligible(i,p.calls.get(id(i))) && (c !== "POTENTIAL BUG" || i.verdict === "POTENTIAL")).length,
       resolved:(c === "QUALITY" ? p.confirmedResolved : p.resolved).filter(i => i.class === c).length,

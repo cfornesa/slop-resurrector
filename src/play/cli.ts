@@ -130,6 +130,9 @@ export function status(p:ReturnType<typeof compute>,md:boolean): string {
   const prefix = md ? "# " : "";
   const lines = [`${prefix}Intent alignment: ${m.pass+m.fail ? Math.round(100*m.pass/(m.pass+m.fail))+"%" : "No number"}`,
     "Statements with PASS divided by the sum of statements with PASS and statements with FAIL.",
+    m.bounded ? `${m.bounded.count} of the ${m.bounded.total} statements with PASS hold inside a stated bound only.` :
+      "The tool does not know how many PASS statements have a stated bound. Import a new run to see this number.",
+    m.decided ? `You have decided ${m.share} of ${m.decided} items that the tool decided.` : "The tool decided no item in this run.",
     `The tool could not decide ${m.undecided} of ${m.total} statements. Disputed findings in total: ${m.disputedFindings}. Disputed intent statements: ${m.disputed}.`];
   if (!m.pass && !m.fail) lines.push("No statements have a PASS or FAIL verdict.");
   lines.push(`${prefix}Code quality`,"Open is the number in the newest run that you did not dispute.",
