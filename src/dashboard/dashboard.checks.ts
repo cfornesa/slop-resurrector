@@ -149,3 +149,10 @@ test("E4 T-c dashboard pages show the shared judgment card",()=>screenFixture((r
   const html = request("show?number=1").body;
   assert.ok(html.includes('<div class="line">Your call: Confirm.</div><div class="line">Your reason: Checked carefully</div>'));
 }));
+
+test("Import shows the sample run guidance",()=>screenFixture((_repo,_item,_run,request)=>{
+  const html = request("import").body;
+  const guidance = "New here? Make the sample run first. The Start here section of the README shows the one command. Then import its folder: samples/first-run.";
+  assert.ok(html.includes(guidance));
+  assert.ok(html.indexOf(guidance) < html.indexOf('name="folder"'));
+}));

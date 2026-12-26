@@ -15,6 +15,33 @@ Status: **prototype**. Local only. Not released. No hosted service, no billing.
 - Renders each function as plain English pseudocode (ASD-STE100), one action per sentence, each line anchored to its code.
 - Writes repair meta prompts as text files, tailored per agent tool. It never runs another tool. You read the prompt. You paste it.
 
+## Start here
+
+1. Install the packages. Run this once inside the project folder.
+
+   ```
+   npm install
+   ```
+2. Make the sample run. The tool ships sample code in `fixtures/spaghetti` and a sample intent file. Run this command from the project folder.
+
+   ```
+   npm run slopres -- audit --repo fixtures/spaghetti --intent "$(pwd)/samples/first-run-intent.md" --out samples/first-run
+   ```
+
+   The command reads the sample code and writes its findings to `samples/first-run`. The intent path uses `$(pwd)` because the tool looks for the intent file from the sample code's folder.
+3. Start the dashboard on the sample code.
+
+   ```
+   SLOPRES_PLAY_REPO=fixtures/spaghetti npm run dashboard
+   ```
+
+   Open the address that the server prints.
+4. On Import, load `samples/first-run`.
+5. Start a session. Judge three items with any calls. Write a reason for each call. On one item, read the lesson and open one resource link.
+6. Open the Prompt screen for an item. Copy one prompt. Open Status. Find the alignment number and your decided share.
+
+For your own code, start the dashboard from your project's folder instead. Import a run you make from it the same way.
+
 ## Run it (prototype)
 
 You need Node.js version 20 or newer.
