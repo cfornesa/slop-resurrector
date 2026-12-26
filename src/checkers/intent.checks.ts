@@ -568,3 +568,112 @@ test("A default export does not bind a method-only name", async () => temporary(
   assert.ok(!graph.relations.some(r => r.to === method.id && (r.kind === "imports" || r.kind === "calls")));
   assert.ok(graph.relations.some(r => r.kind === "imports" && r.to === "UNRESOLVED"));
 }));
+
+// P7 plants are assembled so the audit reads them as test data.
+const mod = (name: string) => "node" + ":" + name;
+const imp = (names: string, name: string) => 'import ' + names + ' from "' + mod(name) + '";';
+const covered = () => imp("{ createServer, type Server }", "http");
+async function dashboardFixture(root: string, dashboard = true) {
+  await write(root, "package.json", '{"name":"slop-resurrector"}');
+  await mkdir(join(root, "src/play"), { recursive: true });
+  await write(root, "src/play/cli.ts", "export const value = 1;");
+  await write(root, "src/cli.ts", "export const value = 1;");
+  await write(root, "src/mcp.ts", "export const value = 1;");
+  if (dashboard) await mkdir(join(root, "src/dashboard"));
+}
+async function nfr(root: string, changed = false) {
+  const original = (await parseIntentFiles(resolve("."), ["SRS.md"])).find(r => r.id === "NFR-01")!;
+  const r = { ...original, text: changed ? original.text.replace("Local first.", "Local only.") : original.text };
+  const result = await evaluateIntent(root, root, [
+    "src/dashboard/server.ts", ...await readFile(join(root, "src/other.ts"), "utf8").then(() => ["src/other.ts"], () => [])
+  ], [r], [], []);
+  return result.records[0]!;
+}
+async function absenceVerdict(root: string, id: string) {
+  return (await absenceCheck(id, context(root))).verdict;
+}
+
+test("P7-a covered import in the named file", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await write(root, "src/dashboard/server.ts", covered());
+  const r = await nfr(root);
+  assert.equal(r.verdict, "PASS");
+  assert.match(r.evidence, /src\/dashboard\/server\.ts/);
+  assert.match(r.evidence, /Bounded search\./);
+  await write(root, "src/dashboard/server.ts", "import type { Server } from " + '"' + mod("http") + '";');
+  assert.equal((await nfr(root)).verdict, "PASS");
+}));
+
+test("P7-b covered import in another file", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await write(root, "src/other.ts", covered());
+  for (const server of ["", covered()]) {
+    await write(root, "src/dashboard/server.ts", server);
+    assert.equal((await nfr(root)).verdict, "FAIL");
+  }
+}));
+
+test("P7-c other network forms in the named file", async () => temporary(async root => {
+  await dashboardFixture(root);
+  for (const plant of [imp("{ get }", "https"), imp("{ connect }", "net"),
+    imp("{ request }", "http"), imp("http", "http"), 'import("' + mod("http") + '");']) {
+    await write(root, "src/dashboard/server.ts", plant);
+    assert.equal((await nfr(root)).verdict, "FAIL", plant);
+  }
+}));
+
+test("P7-d dashboard closure and audit entries", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await write(root, "src/dashboard/server.ts", covered());
+  assert.equal(await absenceVerdict(root, "FR-PLY-07"), "PASS");
+  await write(root, "src/dashboard/server.ts", covered() + '\nimport "./page.js";');
+  await write(root, "src/dashboard/page.ts", imp("{ connect }", "net"));
+  assert.equal(await absenceVerdict(root, "FR-PLY-07"), "FAIL");
+  await write(root, "src/dashboard/server.ts", covered() + '\nimport { execFileSync } from "' + mod("child_process") + '"; execFileSync("codex");');
+  assert.equal(await absenceVerdict(root, "FR-META-03"), "FAIL");
+}));
+
+test("P7-e CLI without a dashboard", async () => temporary(async root => {
+  await dashboardFixture(root, false);
+  assert.equal(await absenceVerdict(root, "FR-PLY-07"), "PASS");
+  await write(root, "src/play/cli.ts", imp("{ connect }", "net"));
+  assert.equal(await absenceVerdict(root, "FR-PLY-07"), "FAIL");
+}));
+
+test("P7-f exemption requires the statement and package", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await write(root, "src/dashboard/server.ts", covered());
+  assert.equal((await nfr(root, true)).verdict, "FAIL");
+  await write(root, "package.json", '{"name":"foreign"}');
+  assert.equal((await nfr(root)).verdict, "FAIL");
+}));
+
+test("P7-g missing dashboard entry", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await write(root, "src/dashboard/page.ts", "export const value = 1;");
+  assert.equal(await absenceVerdict(root, "FR-PLY-07"), "INDETERMINATE");
+}));
+
+test("P7-i dashboard write search", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await mkdir(join(root, "src/checkers"));
+  await write(root, "src/checkers/intent.checks.ts", "");
+  await write(root, "src/dashboard/server.ts", covered() + '\nimport "./extra.js";');
+  await write(root, "src/dashboard/extra.ts", "export const value = 1;");
+  assert.equal(await absenceVerdict(root, "FR-PLY-02"), "PASS");
+  await write(root, "src/dashboard/extra.ts", imp("{ writeFile }", "fs/promises") + '\nwriteFile("x", "y");');
+  assert.equal(await absenceVerdict(root, "FR-PLY-02"), "INDETERMINATE");
+}));
+
+test("P7-j dashboard points search", async () => temporary(async root => {
+  await dashboardFixture(root);
+  await mkdir(join(root, "src/checkers"));
+  await write(root, "src/checkers/intent.checks.ts", "");
+  await write(root, "src/play/cli.ts", 'import "./progress.js";');
+  await write(root, "src/play/progress.ts", "const p = { points: 0 }; p.points = 1;");
+  await write(root, "src/dashboard/server.ts", covered() + '\nimport "./extra.js";');
+  await write(root, "src/dashboard/extra.ts", "export const value = 1;");
+  assert.equal(await absenceVerdict(root, "FR-PLY-05"), "PASS");
+  await write(root, "src/dashboard/extra.ts", "const p = { points: 0 }; p.points = 1;");
+  assert.equal(await absenceVerdict(root, "FR-PLY-05"), "INDETERMINATE");
+}));

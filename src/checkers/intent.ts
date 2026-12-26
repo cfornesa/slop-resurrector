@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
+import { fingerprint, checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
+import { dashboardEntry, hasCoveredImport, withoutCoveredImports } from "./absence-checks.js";
 import type { IntentRecord } from "../intent/registry.js";
 import type { PseudocodeFunction } from "../render/pseudocode.js";
 
@@ -108,9 +109,20 @@ export async function evaluateIntent(repo: string, output: string, files: string
       }
     } else if (record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
-      const match = texts.some((text) => networkPattern.test(text));
+      const allowed = self && record.sourceFile === "SRS.md" &&
+        fingerprint(record.text) === "cf544a350d25be035416f2fc63ccf4714b7a03bf096735b6ee4f23d736ca1731";
+      let used = false;
+      const match = source.some(([file, text]) => {
+        if (!allowed || file !== dashboardEntry) return networkPattern.test(text);
+        if (hasCoveredImport(text)) used = true;
+        const rest = withoutCoveredImports(text);
+        const moduleRef = /["'](?:node:)?(?:https?|http2|net|tls|dgram|axios|node-fetch|undici)["']/;
+        return networkPattern.test(rest) || moduleRef.test(rest);
+      });
       verdict = match ? "FAIL" : "PASS";
-      evidence = match ? "A network request API appears in an audited source file." : `No network request API appears in ${files.length} audited source files.`;
+      evidence = match ? "A network request API appears in an audited source file." :
+        used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
+        `No network request API appears in ${files.length} audited source files.`;
     } else if (record.id === "NFR-04") {
       const dependencies = { ...(packageJson.dependencies as Record<string, string> | undefined), ...(packageJson.devDependencies as Record<string, string> | undefined) };
       const pass = typeof dependencies["web-tree-sitter"] === "string" && typeof dependencies["tree-sitter-wasms"] === "string";
