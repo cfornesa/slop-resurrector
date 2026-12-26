@@ -1,6 +1,6 @@
 # Design Note — Interpretability Engine Prototype (codename: Slop Resurrector)
 
-Version 0.1, 2026-11-24. Companion to SRS.md in this folder. Authority: decisions D1 to D7 in ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+Version 0.1, 2026-11-24. Companion to SRS.md in this folder. Authority: decisions D1 to D7 in a local research report (not in this repo).
 
 ## 1. Shape
 

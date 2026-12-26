@@ -247,7 +247,7 @@ Each statement is quoted in full from the run output, with its ID, source line, 
   - Statement: Version 0.1, 2026-11-24. Status: prototype scope only.
   - Document metadata.
 - **INT-002** (SRS.md:4, second C5)
-  - Statement: Authority: decisions D1 to D7 in the exploration report at ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+  - Statement: Authority: decisions D1 to D7 in a local research report (not in this repo).
   - Document metadata. It points at a report outside this repo.
 - **INT-004** (SRS.md:9, second C1)
   - Statement: The tool reads a codebase and its explicitly identified markdown intent. It shows, in plain English, where the code and the intent differ, where the code can break, and what each function does. The mission is interpretability: the vibes work with the intent, and the intent is evaluated as code.

@@ -2,7 +2,7 @@
 
 <!-- intent-excluded: document metadata -->
 Version 0.1, 2026-11-24. Status: prototype scope only.
-Authority: decisions D1 to D7 in the exploration report at ~/workspace/research_notes/intent-gap-verifier-tam-sam-som-20261124/report.md.
+Authority: decisions D1 to D7 in a local research report (not in this repo).
 <!-- intent-included -->
 This document is written in the product's own intent format. Each requirement has one ID and one statement. The prototype must be checkable against this document by its own gap table.
 
