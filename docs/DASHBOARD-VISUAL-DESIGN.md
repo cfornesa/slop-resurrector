@@ -1,13 +1,14 @@
 # Dashboard visual design (proposal)
 
-Status: PROPOSAL. The owner has not ruled. This document builds nothing. Pin: `main` at `d421be969efe3b63c26531f097d0285146326168`. Date: Dec 25, 2026. Companion to [DASHBOARD-DESIGN.md](DASHBOARD-DESIGN.md), which sets what each screen does. This document sets only how each screen looks.
+Status: RULED. The owner accepted the recommended answer to each of Q1 to Q10 on Dec 25, 2026 (section 7). This ruling is not a build go. This document builds nothing. Pin: `main` at `d421be969efe3b63c26531f097d0285146326168`. Date: Dec 25, 2026. Companion to [DASHBOARD-DESIGN.md](DASHBOARD-DESIGN.md), which sets what each screen does. This document sets only how each screen looks.
 
 ## How to read this document
 
 - **TRIED** marks a fact seen in a throwaway copy of the pin, with the proposed build shape applied. That copy was not committed.
 - **PROPOSED** marks a design choice.
 - **READ** marks a claim from general knowledge of browsers. It was not tested.
-- **Q1** to **Q10** are the points for the owner. They are in section 7.
+- **Q1** to **Q10** were the points for the owner. Section 7 holds the rulings and the options.
+- A point marked PROPOSED or "Recommendation" is now ruled as section 7 says.
 
 ## 1. Assumptions and bounds
 
@@ -243,6 +244,27 @@ New class names: `card`, `coverage`, `saved`. These are wrapper elements, not on
 6. A person looks at each screen: light, dark, 320px, 200 percent zoom, keyboard only, forced colors.
 
 ## 7. Questions for the owner
+
+### Rulings
+
+The owner accepted each recommended answer on Dec 25, 2026. The questions below stay as the record of the options.
+
+| Question | Ruling |
+|---|---|
+| Q1 | (a). Simple.css 2.3.9 with the additions. |
+| Q2 | (a). The Simple.css blue, with a red for Dispute. |
+| Q3 | (a). Keep the dark appearance. |
+| Q4 | (a). Confirm and Dispute filled, Defer and Note outlined. |
+| Q5 | (a). A 45rem column and one text size. |
+| Q6 | (a). Three wrapper class names are allowed. |
+| Q7 | Add the viewport line. |
+| Q8 | (a). Refused requests stay plain text. |
+| Q9 | No new word. |
+| Q10 | (a). The sheet is copied by hand, with no package. |
+
+No code is changed by these rulings.
+
+### The questions
 
 **Q1. Which styling route?** (a) Simple.css 2.3.9 with the additions. (b) A hand-written block. (c) Another candidate of section 2. **Recommendation: (a).**
 
