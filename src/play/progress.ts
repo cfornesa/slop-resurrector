@@ -98,16 +98,16 @@ export function compare(a: Run, b: Run): Delta {
   return {comparable: !reason, reason, states, added:b.items.filter((_,j) => !used.has(j))};
 }
 
-type Track = { item: Item; call?: Call; paid: boolean; confirmedAt?: number; resolved: boolean; rewarded: boolean };
+type Track = { item: Item; call?: Call; reason?: string; paid: boolean; confirmedAt?: number; resolved: boolean; rewarded: boolean };
 export type Progress = {
-  run?: Run; mode: Mode; session?: { mode: Mode; seq: number }; calls: Map<string,Call>;
+  run?: Run; mode: Mode; session?: { mode: Mode; seq: number }; calls: Map<string,Call>; reasons: Map<string,string>;
   points: number; ledger: Array<{eventSeq:number; matchKey:string; kind:string; points:number; ruleRef:string; weightsVersion:string}>;
   health: Array<{fromRunSeq:number; toRunSeq:number; resolved:number; new:number; comparable:boolean; reason:string}>;
   delta?: Delta; pairResolved: Item[]; resolved: Item[]; confirmedResolved: Item[]; unknown: Item[]; history: Run[];
 };
 
 export function compute(events: Event[]): Progress {
-  const out: Progress = {mode:"easy", calls:new Map(), points:0, ledger:[], health:[], pairResolved:[], resolved:[], confirmedResolved:[], unknown:[], history:[]};
+  const out: Progress = {mode:"easy", calls:new Map(), reasons:new Map(), points:0, ledger:[], health:[], pairResolved:[], resolved:[], confirmedResolved:[], unknown:[], history:[]};
   let current = new Map<string,Track>();
   const past = new Map<string,Track>();
   const award = (seq:number, item:Item, kind:string, points:number, ruleRef:string) => {
@@ -127,6 +127,7 @@ export function compute(events: Event[]): Progress {
         award(e.seq,i,"judgment",weights[i.class]?.judgment ?? 0,"R1"); t.paid = true;
       }
       t.call = e.call;
+      t.reason = e.reason;
       if (e.call === "confirm" && t.confirmedAt === undefined) t.confirmedAt = e.seq;
       if (e.call === "dispute") t.confirmedAt = undefined;
       continue;
@@ -163,7 +164,7 @@ export function compute(events: Event[]): Progress {
           (s.item.class === "INTENT GAP" && statement(out.run!,e,s.item).match?.key === i.intentKey)));
         const t = exact ? current.get(id(exact.item)) : undefined;
         const existing = t ?? past.get(id(i));
-        const track: Track = existing ? {...existing,item:i,resolved:false,...(!t ? {call:undefined,confirmedAt:undefined} : {})} :
+        const track: Track = existing ? {...existing,item:i,resolved:false,...(!t ? {call:undefined,reason:undefined,confirmedAt:undefined} : {})} :
           {item:i,paid:false,resolved:false,rewarded:false};
         const prior = past.get(id(i));
         if (prior?.resolved && prior !== t) past.set(id(i) + "@" + e.seq,prior);
@@ -176,6 +177,7 @@ export function compute(events: Event[]): Progress {
     current = next; out.run = e; out.history.push(e);
   }
   out.calls = new Map([...current].filter(([,t]) => t.call).map(([k,t]) => [k,t.call!]));
+  out.reasons = new Map([...current].filter(([,t]) => t.call && t.reason).map(([k,t]) => [k,t.reason!]));
   const resolved = [...past.values()].filter(t => t.resolved && t.call !== "dispute");
   out.resolved = resolved.map(t => t.item);
   out.confirmedResolved = resolved.filter(t => t.confirmedAt !== undefined).map(t => t.item);

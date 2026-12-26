@@ -773,3 +773,34 @@ test("T-d no engine-decided non-hotspot items", () => {
   const p=compute([run(1,[item({ruleId:"QUAL-HOTSPOT"}),item({matchKey:"u",verdict:"INDETERMINATE"})])]);
   assert.equal(status(p,false).split("\n")[3],"The tool decided no item in this run.");
 });
+
+test("E4 T-a card shows the latest call and reason", () => {
+  const i = item();
+  const p = compute([run(1),judge(2,"dispute"),judge(3,"confirm")]);
+  assert.ok(card(i,"easy",1,p).endsWith("Your call: Confirm.\nYour reason: test"));
+});
+
+test("E4 T-b card shows a call without a reason and preserves an unjudged card", () => {
+  const i = item({ruleId:"UNKNOWN"});
+  const judgment = {...judge(2,"dispute",i),reason:""} as Event;
+  const plain = card(i,"easy",1,compute([run(1,[i])]));
+  assert.equal(plain,[
+    "Your source line (a.ts):"," > ".trimStart() + "function f() {",
+    "Item 1 · UNKNOWN","Location: a.ts","The tool could not map this rule.",
+    "The tool measured this. In the last check, 10 of 10 items like this were correct.",
+    "This is the pattern the tool saw. Your code can have a good reason for it.",
+    "Check the evidence with your agent.","What did this check measure?",
+    "Pseudocode: NOT RESOLVED.","Disputed findings of this rule in the newest run: 0 of 1."
+  ].join("\n"));
+  assert.equal(card(i,"easy",1,compute([run(1,[i]),judgment])),plain.replace("0 of 1.","1 of 1.") + "\nYour call: Dispute.");
+});
+
+test("E4 T-d CLI show carries the saved call and reason", () => {
+  const root = temp();
+  try {
+    const {repo,folder} = fixture(root), home = join(root,"state");
+    command(["import",folder],repo,home);
+    command(["judge","1","confirm","--reason","Checked carefully"],repo,home);
+    assert.ok(command(["show","1"],repo,home).endsWith("Your call: Confirm.\nYour reason: Checked carefully\n"));
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
