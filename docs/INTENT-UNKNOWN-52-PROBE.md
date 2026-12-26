@@ -46,7 +46,7 @@ The status line already reads the fix: alignment goes from 25% to 50%. Only the 
 3. `compute()` is at lines 61-127. The brief's range 90-127 is its second part.
 4. The brief does not name lines 35-36 as a cause. This probe adds it as candidate (v).
 
-Gate 0 passed: origin, HEAD, clean tree, absent branch, `npm ci` (2 vulnerabilities reported: 1 low, 1 critical), `npm run build`, the suite (111 tests, 110 passed, 0 failed, 1 skipped), and the three audits (section 4). The AugmentrART checkout exists at `~/Code/augmentrart`. The My Own Making checkout exists at `~/Code/my-own-making-release-merge`. jscpd, opengrep and scip-typescript are absent. Each audit exits 2.
+Gate 0 passed: origin, HEAD, clean tree, absent branch, `npm ci` (2 vulnerabilities reported: 1 low, 1 critical), `npm run build`, the suite (111 tests, 110 passed, 0 failed, 1 skipped), and the three audits (section 4). The AugmentrART checkout exists at `augmentrart`. The My Own Making checkout exists at `my-own-making-release-merge`. jscpd, opengrep and scip-typescript are absent. Each audit exits 2.
 
 ## 2. The fix forms
 
