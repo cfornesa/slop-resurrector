@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { conceptRules, hash } from "./import.js";
 import { readRun } from "./import.js";
 import { campaign, card, servedResources } from "./campaign.js";
-import { status } from "./cli.js";
-import { statePath } from "./state.js";
+import { status, main, orderedItems } from "./cli.js";
+import { handleRequest } from "../dashboard/server.js";
+import { statePath, readEvents } from "./state.js";
 import { compare, compute, metrics } from "./progress.js";
 import { id, type Event, type Item, type Mode, type Run } from "./types.js";
 
@@ -637,4 +638,105 @@ test("T53.4 old shared state drops judgments when count changes", () => {
   const p=compute([run(1,[a,b]),judge(2,"confirm",a),run(3,[a])]);
   assert.equal(p.calls.size,0); assert.equal(p.points,1);
   assert.ok(p.delta!.states.every(s=>s.state==="Unknown"));
+});
+
+test("D2 simultaneous writers leave a valid log",async()=>{
+  const root=temp(), previous=process.env.SLOPRES_PLAY_HOME;
+  try {
+    const {repo}=fixture(root), home=join(root,"state");
+    const script = `
+      import { main } from ${JSON.stringify(new URL("./cli.js",import.meta.url).href)};
+      for (let n=0;n<20;n++) {
+        for (;;) {
+          try { main(["mode","easy"]); break; }
+          catch (e) {
+            if (!String(e).includes("using the play log now")) throw e;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2);
+          }
+        }
+      }`;
+    const writer = () => new Promise<void>((resolve,reject)=>{
+      const child=spawn(process.execPath,["--input-type=module","-e",script],{
+        env:{...process.env,SLOPRES_PLAY_HOME:home,SLOPRES_PLAY_REPO:repo},stdio:["ignore","ignore","pipe"]});
+      let error="";
+      child.stderr.on("data",chunk=>{error+=String(chunk);});
+      child.on("error",reject);
+      child.on("close",code=>code===0 ? resolve() : reject(new Error(error)));
+    });
+    await Promise.all([writer(),writer()]);
+    process.env.SLOPRES_PLAY_HOME=home;
+    assert.equal(readEvents(statePath(repo)).length,40);
+  } finally {
+    if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME;
+    else process.env.SLOPRES_PLAY_HOME=previous;
+    rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("D2 left-over lock refuses in CLI and dashboard",()=>{
+  const root=temp(), previous=process.env.SLOPRES_PLAY_HOME, oldRepo=process.env.SLOPRES_PLAY_REPO;
+  try {
+    const {repo}=fixture(root);
+    process.env.SLOPRES_PLAY_HOME=join(root,"state"); process.env.SLOPRES_PLAY_REPO=repo;
+    const path=statePath(repo), lock=join(resolve(path,".."),"events.lock");
+    mkdirSync(resolve(path,".."),{recursive:true});
+    const record=JSON.stringify({surface:"CLI",pid:123,time:"old"});
+    writeFileSync(lock,record);
+    const message=`The CLI is using the play log now. Nothing was saved. Try again. If no slopres program runs, delete this file: ${lock}.`;
+    assert.throws(()=>main(["mode","hard"]),{message});
+    const result=handleRequest({method:"POST",path:"/t/mode",host:"127.0.0.1:1234",origin:"http://127.0.0.1:1234",body:"run=0&mode=hard"},{repo,port:1234,token:"t"});
+    assert.equal(result.body,message+"\n");
+    assert.equal(existsSync(path),false); assert.equal(readFileSync(lock,"utf8"),record);
+  } finally {
+    if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME; else process.env.SLOPRES_PLAY_HOME=previous;
+    if (oldRepo === undefined) delete process.env.SLOPRES_PLAY_REPO; else process.env.SLOPRES_PLAY_REPO=oldRepo;
+    rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("D2 reads do not append and a judgment appends once",()=>{
+  const root=temp(), previous=process.env.SLOPRES_PLAY_HOME;
+  try {
+    const {repo,folder}=fixture(root);
+    process.env.SLOPRES_PLAY_HOME=join(root,"state");
+    main(["import",folder],{repo});
+    const path=statePath(repo), events=readEvents(path), p=compute(events);
+    const key=id(orderedItems(p,events)[0]!);
+    const config={repo,port:1234,token:"t"};
+    for (const route of ["item","status","show"]) {
+      const result=handleRequest({method:"GET",path:"/t/"+route+"?number=1",host:"127.0.0.1:1234"},config);
+      assert.equal(result.status,200);
+    }
+    assert.deepEqual(readEvents(path),events);
+    const result=handleRequest({method:"POST",path:"/t/show",host:"127.0.0.1:1234",origin:"http://127.0.0.1:1234",
+      body:new URLSearchParams({run:String(p.run!.seq),key,number:"1",call:"confirm",reason:"reviewed carefully"}).toString()},config);
+    assert.equal(result.status,200);
+    const after=readEvents(path);
+    assert.equal(after.length,events.length+1);
+    assert.equal(after.at(-1)!.type,"judged");
+    assert.equal((after.at(-1) as Extract<Event,{type:"judged"}>).reason,"reviewed carefully");
+  } finally {
+    if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME; else process.env.SLOPRES_PLAY_HOME=previous;
+    rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("D2 stale browser judgment writes nothing",()=>{
+  const root=temp(), previous=process.env.SLOPRES_PLAY_HOME;
+  try {
+    const {repo,folder}=fixture(root);
+    process.env.SLOPRES_PLAY_HOME=join(root,"state");
+    main(["import",folder],{repo});
+    const path=statePath(repo), events=readEvents(path), key=id(orderedItems(compute(events),events)[0]!);
+    main(["import",folder],{repo});
+    const before=readEvents(path);
+    const result=handleRequest({method:"POST",path:"/t/show",host:"127.0.0.1:1234",origin:"http://127.0.0.1:1234",
+      body:new URLSearchParams({run:"1",key,number:"1",call:"confirm",reason:"reviewed"}).toString()},{repo,port:1234,token:"t"});
+    assert.equal(result.status,409);
+    assert.match(result.body,/A new run was imported after this page opened/);
+    assert.deepEqual(readEvents(path),before);
+  } finally {
+    if (previous === undefined) delete process.env.SLOPRES_PLAY_HOME; else process.env.SLOPRES_PLAY_HOME=previous;
+    rmSync(root,{recursive:true,force:true});
+  }
 });

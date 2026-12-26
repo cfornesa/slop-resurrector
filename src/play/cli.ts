@@ -4,19 +4,49 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { campaign, card, coverage } from "./campaign.js";
 import { readRun } from "./import.js";
 import { compute, hotspot, metrics, size, uncertain } from "./progress.js";
-import { append, readEvents, statePath, writePrompt } from "./state.js";
+import { append, readEvents, statePath, withLock, writePrompt } from "./state.js";
 import { id, type Call, type Event, type Item, type Mode } from "./types.js";
 
 const help = "Commands: import <runFolder> | next [--new] | show <n> | judge <n> confirm|dispute|defer|note --reason <text> | prompt <n> --tool <name> | status [--md] | mode easy|medium|hard\n";
 const modes = ["easy","medium","hard"];
 const tools = ["codex","claude-code","opencode","vibe"];
-export function main(args:string[]): string {
+export type WriteGuard = { repo:string; runSeq?:number; itemKey?:string };
+export function main(args:string[], guard?:WriteGuard): string {
+  const command = args[0];
+  if (!command || command === "--help") return help;
+  const repo = command === "import" && args[1] ? readRun(args[1],1).repoPath :
+    resolve(guard?.repo ?? process.env.SLOPRES_PLAY_REPO ?? process.cwd());
+  if (guard && resolve(repo) !== resolve(guard.repo)) throw new Error("This run is for a different repository. Nothing was saved.");
+  return withLock(statePath(repo),guard ? "dashboard" : "CLI",()=>execute(args,repo,guard));
+}
+export function orderedItems(p:ReturnType<typeof compute>, events:Event[]): Item[] {
+  if (!p.run) return [];
+  return campaign(compute(events.filter(e => e.seq <= p.run!.seq))).ordered;
+}
+export function nextItem(p:ReturnType<typeof compute>, events:Event[]): Item | undefined {
+  const ordered = orderedItems(p,events);
+  const session = events.filter(e => e.type === "session-started").at(-1);
+  if (!session || !("mode" in session)) return undefined;
+  const before = compute(events.filter(e => e.seq < session.seq));
+  const batch = campaign(before).ordered.filter(i => !before.calls.has(id(i)) && !hotspot(i)).slice(0,size[session.mode]);
+  return batch.map(i => ordered.find(x => id(x) === id(i))).find(i => i && !p.calls.has(id(i)));
+}
+function execute(args:string[], repo:string, guard?:WriteGuard): string {
   const [command,...rest] = args;
   if (!command || command === "--help") return help;
   // Run commands from the audited repo, or select it with SLOPRES_PLAY_REPO.
-  const repo = command === "import" && rest[0] ? readRun(rest[0],1).repoPath : resolve(process.env.SLOPRES_PLAY_REPO ?? process.cwd());
   const path = statePath(repo);
   const events = readEvents(path);
+  if (guard?.runSeq !== undefined) {
+    const current = compute(events);
+    if ((current.run?.seq ?? 0) !== guard.runSeq ||
+        (guard.itemKey !== undefined && !orderedItems(current,events).some(i => id(i) === guard.itemKey))) {
+      throw new Error("A new run was imported after this page opened. Nothing was saved. Read the item again.");
+    }
+    if ((command === "judge" || command === "prompt") &&
+        (!orderedItems(current,events)[Number(rest[0])-1] || id(orderedItems(current,events)[Number(rest[0])-1]!) !== guard.itemKey))
+      throw new Error("A new run was imported after this page opened. Nothing was saved. Read the item again.");
+  }
   const seq = events.length+1;
   const now = new Date().toISOString();
   const save = (event:Event) => { append(path,event); events.push(event); };
@@ -37,7 +67,7 @@ export function main(args:string[]): string {
   }
   if (command === "status") return status(p,rest.includes("--md"));
   if (!p.run) throw new Error("Import a run first.");
-  const ordered = campaign(compute(events.filter(e => e.seq <= p.run!.seq))).ordered;
+  const ordered = orderedItems(p,events);
   const find = (n:string|undefined): Item => {
     if (!n || !/^[1-9]\d*$/.test(n) || !ordered[Number(n)-1]) throw new Error("Give a valid item number.");
     return ordered[Number(n)-1]!;
@@ -46,10 +76,7 @@ export function main(args:string[]): string {
   if (command === "show") return screen(find(rest[0]));
   if (command === "next") {
     if (!p.session || rest.includes("--new")) save({type:"session-started",seq,decidedAt:now,mode:p.mode});
-    const session = events.filter(e => e.type === "session-started").at(-1)!;
-    const before = compute(events.filter(e => e.seq < session.seq));
-    const batch = campaign(before).ordered.filter(i => !before.calls.has(id(i)) && !hotspot(i)).slice(0,size[p.session?.mode ?? p.mode]);
-    const next = batch.map(i => ordered.find(x => id(x) === id(i))).find(i => i && !p.calls.has(id(i)));
+    const next = nextItem(p,events);
     if (!next) return "This session is complete. Use next --new to start another.\n";
     return screen(next);
   }
@@ -68,18 +95,22 @@ export function main(args:string[]): string {
     const i = find(rest[0]); const tool = rest[rest.indexOf("--tool")+1];
     if (!tool || !tools.includes(tool)) throw new Error("Choose codex, claude-code, opencode or vibe with --tool.");
     if (uncertain(i) || hotspot(i)) throw new Error("This item has no repair prompt.");
-    if (i.prompts[tool]) return `Prompt file: ${writePrompt(path,tool,i.prompts[tool]!)}\n`;
-    const template = readFileSync(fileURLToPath(new URL(`../../templates/prompts/${tool}.md`,import.meta.url)),"utf8");
-    const first = i.class === "QUALITY" ? "Prove that no use exists before you remove code.\n" : "";
-    const text = first + template.replace("{{finding}}",[
-      `Rule: ${i.ruleId}`,`Finding: ${i.message}`,`Anchors: ${i.anchors.join(", ")}`,
-      `Source: ${i.quote || "NOT RESOLVED"}`,`Evidence: ${i.evidence}`,
-      `Suggestion: ${i.suggestion ?? "No suggestion is available."}`,
-      `Effect: ${JSON.stringify(i.effect)}`
-    ].join("\n"));
-    return `Prompt file: ${writePrompt(path,tool,text)}\n`;
+    return `Prompt file: ${writePrompt(path,tool,promptText(i,tool))}\n`;
   }
   throw new Error("Unknown command. Use --help.");
+}
+export function promptText(i:Item, tool:string): string {
+  if (!tools.includes(tool)) throw new Error("Choose codex, claude-code, opencode or vibe with --tool.");
+  if (uncertain(i) || hotspot(i)) throw new Error("This item has no repair prompt.");
+  if (i.prompts[tool]) return i.prompts[tool]!;
+  const template = readFileSync(fileURLToPath(new URL(`../../templates/prompts/${tool}.md`,import.meta.url)),"utf8");
+  const first = i.class === "QUALITY" ? "Prove that no use exists before you remove code.\n" : "";
+  return first + template.replace("{{finding}}",[
+    `Rule: ${i.ruleId}`,`Finding: ${i.message}`,`Anchors: ${i.anchors.join(", ")}`,
+    `Source: ${i.quote || "NOT RESOLVED"}`,`Evidence: ${i.evidence}`,
+    `Suggestion: ${i.suggestion ?? "No suggestion is available."}`,
+    `Effect: ${JSON.stringify(i.effect)}`
+  ].join("\n"));
 }
 function groupSummary(p:ReturnType<typeof compute>): string[] {
   const c = campaign(p);
