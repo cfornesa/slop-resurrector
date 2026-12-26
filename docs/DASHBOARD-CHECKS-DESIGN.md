@@ -123,7 +123,7 @@ DECIDED: P7 comes before P5. Ground: if P5 lands first, NFR-01 reads FAIL on thi
 
 ## 3. The control tests
 
-DECIDED. The P7 build adds seven tests to `src/checkers/intent.checks.ts`. They run in the suite file `dist/checkers/intent.checks.js`.
+DECIDED. The P7 build adds nine tests to `src/checkers/intent.checks.ts`. They run in the suite file `dist/checkers/intent.checks.js`.
 
 ### How each plant is made
 
@@ -145,6 +145,10 @@ The test source builds each planted import from joined parts, for example `"node
 | P7-e | No `src/dashboard/` folder. A clean `cli.ts`, then a `cli.ts` that imports `node:net` | FR-PLY-07 PASS, then FAIL, as at the pin |
 | P7-f | The covered import in the named file, with the old NFR-01 text. Then with a different package name | NFR-01 FAIL in both cases |
 | P7-g | `src/dashboard/page.ts` exists. The named file does not | FR-PLY-07 INDETERMINATE |
+| P7-i | In `src/checkers/intent.checks.ts`. The named file imports `./extra.js`. The clean `extra.ts` holds no write call. The planted `extra.ts` holds a `writeFile` call, which the FR-PLY-02 search reads (PROVEN: `src/checkers/absence-checks.ts:222`) | FR-PLY-02 PASS clean. INDETERMINATE planted (PROVEN: `:175`). The plant changes the verdict, so the search reaches the dashboard |
+| P7-j | In `src/checkers/intent.checks.ts`. `cli.ts` imports `progress.ts`, which holds a points write. The named file imports `./extra.js`. The planted `extra.ts` holds a second points write, which the FR-PLY-05 search reads (PROVEN: `src/checkers/absence-checks.ts:214-215`) | FR-PLY-05 PASS clean. INDETERMINATE planted (PROVEN: `:215`). The plant changes the verdict, so the search reaches the dashboard |
+
+**Limit:** the FAIL line of the FR-PLY-02 source search is set only by the hand-made control fixture. No reading of real source sets it. So a real stray write reads INDETERMINATE in both checks, as they are built. PROVEN: `src/checkers/absence-checks.ts:148,174`.
 
 P7-d also starts an agent program in a dashboard file, with a small `src/cli.ts` and `src/mcp.ts` in the folder. FR-META-03 then reads FAIL. This part of P7-d depends on the recommended answer to Q3.
 
@@ -289,7 +293,7 @@ Needs: the amendment lane of section 6 is merged. Q1 to Q4 are ruled.
 |---|---|---|
 | `src/checkers/absence-checks.ts` | The function for the covered form. The row mark in the inventory. The dashboard entry set. A separate list for FR-PLY-02. The new verdict rows and evidence. | Small (about 35 to 45 lines) |
 | `src/checkers/intent.ts` | The three conditions, the stricter rule for the named file and the evidence text. | Small (about 20 lines) |
-| `src/checkers/intent.checks.ts` | The seven tests of section 3. | Tests, not counted |
+| `src/checkers/intent.checks.ts` | The nine tests of section 3. | Tests, not counted |
 
 No other file changes. P5 adds the file of section 5, not P7.
 
