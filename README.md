@@ -1,4 +1,6 @@
 # Slop Resurrector (codename)
+<img src="assets/logo-slop-resurrector.jpg" alt="Slop Resurrector logo" width="185">
+
 
 > Codename note: "Slop Resurrector" is the working codename and community voice for this project. The public product name will be a neutral, client-safe name, ruled after a claim-level domain and handle check (Decision D3). Nothing in this repo is a name claim.
 
