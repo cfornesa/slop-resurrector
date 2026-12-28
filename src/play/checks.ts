@@ -626,7 +626,7 @@ test("T53.2 separate removal keeps the survivor judgment", () => {
   const a=item({context:"a"}), b=item({ordinal:2,context:"b"}), survivor=item({context:"b"});
   const p=compute([run(1,[a,b]),judge(2,"confirm",b),run(3,[survivor])]);
   assert.equal(p.calls.get(id(survivor)),"confirm");
-  assert.deepEqual(p.delta!.states.map(s=>s.state),["Resolved","Open"]);
+  assert.deepEqual(p.delta!.states.map(s=>s.state),["Unknown","Open"]);
 });
 test("T53.3 changed context reads Unknown", () => {
   const a=item({context:"a"}), b=item({ordinal:2,context:"b"});

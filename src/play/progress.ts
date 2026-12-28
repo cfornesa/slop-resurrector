@@ -91,6 +91,7 @@ export function compare(a: Run, b: Run): Delta {
     if (old.ruleId === "SPG-CYCLE-IMPORT" && b.unresolvedCounts.imports > a.unresolvedCounts.imports) continue;
     if (old.ruleId === "SPG-CYCLE-CALL" && b.unresolvedCounts.calls > a.unresolvedCounts.calls) continue;
     if (uncertain(old)) continue;
+    if (old.class !== "INTENT GAP" && b.items.some(x => x.ruleId === old.ruleId && x.file === old.file && x.scope === old.scope)) continue;
     entry.state = "Resolved";
   }
   const unknown = states.some(s => s.state === "Unknown" && !uncertain(s.item));
