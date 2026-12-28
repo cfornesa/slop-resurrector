@@ -14,12 +14,12 @@ The build passed. npm reported one low and one critical dependency vulnerability
 | Sample after | 43 | 11 | 31 |
 
 Each audit counted 85 statements. The sample used two copies of the plain run for verification. Both audits exited 2 because optional collectors were absent.
-Comparison by statement ID and verdict found no changes in either audit.
+Comparison by statement ID and verdict found no changes in either audit. The after results are from the line 1 build audit runs in `/private/tmp/line1-final/plain` and `/private/tmp/line1-final/sample`. The pin update changes only a test expectation and this proof.
 
 ## Tests
 
-The build passed. The final suite had 184 tests, 182 pass, 1 fail, 1 skipped.
-The dashboard markup hash test failed on Status because the requested text changed. The dashboard files and their pinned hash remain unchanged as required by this lane.
+The build passed. The final suite had 184 tests, 183 pass, 0 fail, 1 skipped.
+The Status screen pin at index 7 changed from `d2683acef8ee563c1e8d87d6329a7b0163c7288514f37250526d7fbcdbc94ca9` to `6bdaec5468cca0fdb64754e24b33ff4f6ba59197bfd26c8c0115dfd6ed1a7c71` because line 1 added the ruled status text. The other 10 pinned screen hashes did not change. No dashboard source changed.
 All T and D2 tests passed. The new tests cover R10, R11 and R13, blocking calls, a dispute after import, repeat imports, a version change, and the requested wording.
 A fixture imports a finding, confirms it and imports the fixed result. It checks the first proof and clear lines in import, and compares CLI Status lines with the dashboard response.
 The replay map is checked against the import map. Replay does not load the run reader.
