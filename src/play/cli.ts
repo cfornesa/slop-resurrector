@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { campaign, card, coverage } from "./campaign.js";
 import { readRun } from "./import.js";
+import { conceptRules, group } from "./groups.js";
 import { compute, hotspot, metrics, size, uncertain } from "./progress.js";
 import { append, readEvents, statePath, withLock, writePrompt } from "./state.js";
 import { id, type Call, type Event, type Item, type Mode } from "./types.js";
@@ -53,11 +54,12 @@ function execute(args:string[], repo:string, guard?:WriteGuard): string {
   if (command === "import") {
     if (!rest[0]) throw new Error("Give the run folder.");
     const run = readRun(rest[0],seq);
-    const previous = compute(events).run;
+    const before = compute(events);
+    const previous = before.run;
     if (previous) run.deletedFiles = [...new Set(previous.items.map(i => i.file).filter(f => f && !existsSync(join(repo,f))))];
     save(run);
     const p = compute(events);
-    return [...coverage(p),`Imported run ${p.history.length} (folder ${basename(run.runFolder)}).`,...groupSummary(p),...deltaText(p)].join("\n")+"\n";
+    return [...coverage(p),`Imported run ${p.history.length} (folder ${basename(run.runFolder)}).`,...groupSummary(p),...deltaText(p),...newAchievements(before,p)].join("\n")+"\n";
   }
   const p = compute(events);
   if (command === "mode") {
@@ -125,6 +127,26 @@ function deltaText(p:ReturnType<typeof compute>): string[] {
     ...d.states.filter(s => s.state !== "Open" && (s.state !== "Resolved" || p.pairResolved.includes(s.item))).map(s => `${s.state}: ${s.item.ruleId} · ${s.item.file} · ${s.item.scope}`),
     ...d.added.map(i => `New: ${i.ruleId} · ${i.file} · ${i.scope}`)];
 }
+function newAchievements(before:ReturnType<typeof compute>,p:ReturnType<typeof compute>): string[] {
+  return [
+    ...(!before.firstProof && p.firstProof ? ["First proof: A finding has resolved in a comparable run."] : []),
+    ...[...p.cleared.keys()].filter(name => !before.cleared.has(name)).map(name => `Concept cleared: ${name}. No open item of this topic is left in the newest run. This does not prove the code is safe.`)
+  ];
+}
+function clearingStatus(p:ReturnType<typeof compute>): string[] {
+  return [
+    `Concepts cleared: ${p.cleared.size} of ${Object.keys(conceptRules).length}`,
+    ...[...p.cleared].map(([name,clear]) => {
+      const open = (p.run?.items ?? []).filter(i => conceptRules[name]!.includes(i.ruleId) &&
+        group(i) < 3 && p.calls.get(id(i)) !== "dispute").length;
+      const run = p.history.findIndex(r => r.seq === clear.runSeq)+1;
+      return `Concept cleared: ${name} (run ${run}). ` + (open ?
+        `The newest run has ${open} open item(s) of this topic.` :
+        "No open item of this topic is left in the newest run. This does not prove the code is safe.");
+    }),
+    ...(p.firstProof ? ["First proof: A finding has resolved in a comparable run."] : [])
+  ];
+}
 export function status(p:ReturnType<typeof compute>,md:boolean): string {
   const m = metrics(p);
   const prefix = md ? "# " : "";
@@ -138,6 +160,7 @@ export function status(p:ReturnType<typeof compute>,md:boolean): string {
   lines.push(`${prefix}Code quality`,"Open is the number in the newest run that you did not dispute.",
     "Resolved is the number that a comparable later run no longer reports and that no newer run reports again.",
     ...m.quality.map(q => `${q.class === "QUALITY" ? "QUALITY, confirmed by you" : q.class}: ${q.open} open, ${q.resolved} resolved. Unknown: ${q.unknown}. The tool cannot tell for unknown items.`),
+    ...clearingStatus(p),
     `${prefix}Points: ${p.points}. Level: ${1+Math.floor(p.points/50)}.`,
     `Mode: ${p.mode}.`,...coverage(p),"Health:");
   for (const h of p.health) {

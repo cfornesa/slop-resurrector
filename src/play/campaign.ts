@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { concept, conceptRules } from "./import.js";
 import { disputes, eligible, hotspot, uncertain, weights, type Progress } from "./progress.js";
+import { group } from "./groups.js";
 import { id, type Item, type Mode } from "./types.js";
 
 export const resources: Array<{concept:string;mode:Mode;title:string;provider:string;url:string;teaches:string;status:string;rules?:string[]}> =
@@ -30,13 +31,6 @@ const lessons: Record<string,[string,string,string]> = {
   "QUAL-HOTSPOT":["The tool counted branches in this function.","The branch count can be too high.","Can you show the paths through this function?"],
   "INTENT-FAIL":["A local check disagrees with an intent statement.","The check can use the wrong rule for your file.","Can you compare the statement with the check evidence?"]
 };
-export function group(i:Item): number {
-  if (uncertain(i)) return 4;
-  if (hotspot(i)) return 3;
-  if (i.class === "SPAGHETTI CODE") return 0;
-  if (i.class === "POTENTIAL BUG" || i.class === "INTENT GAP") return 1;
-  return 2;
-}
 const pathOrder = (a:Item,b:Item) => a.file.localeCompare(b.file) || a.ordinal-b.ordinal || a.matchKey.localeCompare(b.matchKey);
 export function campaign(p:Progress) {
   const items = p.run?.items ?? [];

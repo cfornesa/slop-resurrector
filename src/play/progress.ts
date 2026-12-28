@@ -1,4 +1,6 @@
 import { resolve } from "node:path";
+import { conceptRules, group, hotspot, uncertain } from "./groups.js";
+export { hotspot, uncertain } from "./groups.js";
 import { intentKey, id, type Call, type Delta, type Event, type Item, type Mode, type Run, type State } from "./types.js";
 
 export const weights: Record<string, { judgment: number; resolved: number; accuracy: string }> = {
@@ -8,8 +10,6 @@ export const weights: Record<string, { judgment: number; resolved: number; accur
   "QUALITY": { judgment: 0, resolved: 2, accuracy: "4 of 20" }
 };
 export const size: Record<Mode,number> = {easy:3, medium:5, hard:10};
-export const uncertain = (i: Item): boolean => i.verdict === "INDETERMINATE" || i.class === "INDETERMINATE";
-export const hotspot = (i: Item): boolean => i.ruleId === "QUAL-HOTSPOT";
 export const eligible = (i: Item, call?: Call): boolean => !uncertain(i) && !hotspot(i) && call !== "dispute" &&
   (i.class === "SPAGHETTI CODE" || (i.class === "POTENTIAL BUG" && i.verdict === "POTENTIAL") ||
   (i.class === "INTENT GAP" && i.verdict === "FAIL") || (i.class === "QUALITY" && call === "confirm"));
@@ -104,17 +104,32 @@ export type Progress = {
   run?: Run; mode: Mode; session?: { mode: Mode; seq: number }; calls: Map<string,Call>; reasons: Map<string,string>;
   points: number; ledger: Array<{eventSeq:number; matchKey:string; kind:string; points:number; ruleRef:string; weightsVersion:string}>;
   health: Array<{fromRunSeq:number; toRunSeq:number; resolved:number; new:number; comparable:boolean; reason:string}>;
+  cleared: Map<string,{eventSeq:number; runSeq:number}>; firstProof?: {eventSeq:number; item:Item};
   delta?: Delta; pairResolved: Item[]; resolved: Item[]; confirmedResolved: Item[]; unknown: Item[]; history: Run[];
 };
 
 export function compute(events: Event[]): Progress {
-  const out: Progress = {mode:"easy", calls:new Map(), reasons:new Map(), points:0, ledger:[], health:[], pairResolved:[], resolved:[], confirmedResolved:[], unknown:[], history:[]};
+  const out: Progress = {mode:"easy", calls:new Map(), reasons:new Map(), points:0, ledger:[], health:[], pairResolved:[], resolved:[], confirmedResolved:[], unknown:[], history:[], cleared:new Map()};
   let current = new Map<string,Track>();
   const past = new Map<string,Track>();
   const award = (seq:number, item:Item, kind:string, points:number, ruleRef:string) => {
     if (!points) return;
     out.points += points;
     out.ledger.push({eventSeq:seq, matchKey:id(item), kind, points, ruleRef, weightsVersion:"1"});
+  };
+  const proofs = new Map<string,Item>();
+  let comparable = false;
+  const checkClears = (seq:number) => {
+    if (!out.run || !comparable) return;
+    for (const [name,rules] of Object.entries(conceptRules)) {
+      const proof = proofs.get(name);
+      if (!proof || out.cleared.has(name)) continue;
+      const open = [...current.values()].some(t => rules.includes(t.item.ruleId) &&
+        group(t.item) < 3 && t.call !== "dispute");
+      if (open) continue;
+      out.cleared.set(name,{eventSeq:seq,runSeq:out.run.seq});
+      award(seq,proof,"concept",20,"R10");
+    }
   };
   for (const e of events) {
     if (e.type === "mode-set") { out.mode = e.mode; continue; }
@@ -131,12 +146,13 @@ export function compute(events: Event[]): Progress {
       t.reason = e.reason;
       if (e.call === "confirm" && t.confirmedAt === undefined) t.confirmedAt = e.seq;
       if (e.call === "dispute") t.confirmedAt = undefined;
+      checkClears(e.seq);
       continue;
     }
     if (e.type !== "run-imported") continue;
     const next = new Map<string,Track>();
     if (out.run) {
-      const delta = compare(out.run,e); out.delta = delta;
+      const delta = compare(out.run,e); out.delta = delta; comparable = delta.comparable;
       out.pairResolved = delta.states.filter(s => s.state === "Resolved" && current.get(id(s.item))?.call !== "dispute").map(s => s.item);
       const relevant = (i:Item) => !uncertain(i) && !hotspot(i) && (i.class === "SPAGHETTI CODE" || i.class === "POTENTIAL BUG");
       out.health.push({fromRunSeq:out.run.seq,toRunSeq:e.seq,comparable:delta.comparable,reason:delta.reason,
@@ -149,7 +165,13 @@ export function compute(events: Event[]): Progress {
         if (out.pairResolved.includes(s.item)) {
           t.resolved = true;
           if (t.confirmedAt !== undefined && t.confirmedAt < e.seq && !t.rewarded && eligible(t.item,t.call)) {
-            award(e.seq,t.item,"resolved",weights[t.item.class]?.resolved ?? 0,"R6"); t.rewarded = true;
+            const points = weights[t.item.class]?.resolved ?? 0;
+            award(e.seq,t.item,"resolved",points,"R6"); t.rewarded = true;
+            if (comparable && points > 0) {
+              out.firstProof ??= {eventSeq:e.seq,item:t.item};
+              for (const [name,rules] of Object.entries(conceptRules))
+                if (rules.includes(t.item.ruleId)) proofs.set(name,t.item);
+            }
           }
         }
         if (s.state === "Unknown" && !uncertain(s.item)) out.unknown.push(s.item);
@@ -176,6 +198,7 @@ export function compute(events: Event[]): Progress {
       next.set(id(i),t); past.set(id(i),t);
     }
     current = next; out.run = e; out.history.push(e);
+    checkClears(e.seq);
   }
   out.calls = new Map([...current].filter(([,t]) => t.call).map(([k,t]) => [k,t.call!]));
   out.reasons = new Map([...current].filter(([,t]) => t.call && t.reason).map(([k,t]) => [k,t.reason!]));
