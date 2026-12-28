@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { conceptRules, hash } from "./import.js";
+import { conceptRules as replayConceptRules } from "./groups.js";
 import { readRun } from "./import.js";
 import { campaign, card, servedResources } from "./campaign.js";
 import { status, main, orderedItems } from "./cli.js";
@@ -81,13 +82,13 @@ test("T5 R5 quality judgment gives zero",() => {
 });
 test("T5 R6 resolved points require prior confirmation",() => {
   assert.equal(compute([run(1),empty(2)]).points,0);
-  assert.equal(compute([run(1),judge(2,"confirm"),empty(3)]).points,11);
+  assert.equal(compute([run(1),judge(2,"confirm"),empty(3)]).points,31);
 });
 test("T5 R7 resolved points are paid once",() => {
   const again={...run(4),deletedFiles:[]};
   const events:Event[]=[run(1),judge(2,"confirm"),empty(3),again,
     {type:"judged",seq:5,decidedAt:"now",matchKey:"a",ordinal:1,runSeq:4,call:"confirm",reason:"again",actTool:null},empty(6)];
-  assert.equal(compute(events).points,11);
+  assert.equal(compute(events).points,31);
 });
 test("T5 R8 indeterminate gives zero",() => {
   const u=item({verdict:"INDETERMINATE"}); assert.equal(compute([run(1,[u]),judge(2,"confirm",u),empty(3)]).points,0);
@@ -579,7 +580,7 @@ test("I1 fixed markdown intent resolves and pays once",() => {
   const a=beforeGap(), b=ir(3,[["NFR-01","old","PASS"]]);
   assert.equal(stateOf(a,b),"Resolved");
   const p=compute([a,judge(2,"confirm",a.items[0]!),b,{...b,seq:4}]);
-  assert.equal(p.points,5); assert.equal(p.ledger.filter(l=>l.kind==="resolved").length,1);
+  assert.equal(p.points,25); assert.equal(p.ledger.filter(l=>l.kind==="resolved").length,1);
   assert.equal(compute([a,judge(2,"confirm",a.items[0]!),b]).pairResolved.length,1);
 });
 test("I2 missing or unreadable intent stays unknown",() => {
@@ -804,3 +805,64 @@ test("E4 T-d CLI show carries the saved call and reason", () => {
     assert.ok(command(["show","1"],repo,home).endsWith("Your call: Confirm.\nYour reason: Checked carefully\n"));
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
+
+test("R10 R11 R13 clear and first proof require a confirmed comparable resolution",() => {
+  const events:Event[] = [run(1),judge(2,"confirm"),empty(3)];
+  const p=compute(events);
+  assert.deepEqual([...p.cleared], [["Clear function inputs",{eventSeq:3,runSeq:3}]]);
+  assert.equal(p.firstProof?.eventSeq,3);
+  assert.deepEqual(p.ledger.filter(l=>l.kind==="concept").map(l=>[l.points,l.ruleRef]),[[20,"R10"]]);
+  assert.deepEqual(compute(events).ledger,p.ledger);
+  const third=compute([...events,empty(4)]);
+  assert.deepEqual(third.ledger,p.ledger);
+  assert.equal(compute([run(1),empty(2)]).cleared.size,0);
+  assert.equal(compute([run(1),empty(2)]).firstProof,undefined);
+});
+test("R10 waits for disputes and blocks confirmed, deferred and unjudged items",() => {
+  const other=item({matchKey:"b",file:"b.ts",scope:"g",quote:"function g() {",message:"g has many inputs."});
+  for (const call of [undefined,"confirm","defer"] as const) {
+    const events:Event[]=[run(1,[item(),other]),judge(2,"confirm"),run(3,[other])];
+    if (call) events.push({type:"judged",seq:4,decidedAt:"now",matchKey:"b",ordinal:1,runSeq:3,call,reason:"test",actTool:null});
+    assert.equal(compute(events).cleared.size,0);
+    events.push({type:"judged",seq:5,decidedAt:"now",matchKey:"b",ordinal:1,runSeq:3,call:"dispute",reason:"test",actTool:null});
+    assert.equal(compute(events).cleared.get("Clear function inputs")?.eventSeq,5);
+  }
+});
+test("R11 a new item is shown without another clear payment",() => {
+  const events:Event[]=[run(1),judge(2,"confirm"),empty(3),run(4,[item({matchKey:"new"})])];
+  const p=compute(events);
+  assert.equal(p.ledger.filter(l=>l.kind==="concept").length,1);
+  assert.match(status(p,false),/The newest run has 1 open item/);
+});
+test("R13 no achievement comes from a version change",() => {
+  const p=compute([run(1),judge(2,"confirm"),{...empty(3),toolVersion:"2"}]);
+  assert.equal(p.cleared.size,0); assert.equal(p.firstProof,undefined);
+});
+test("Clearing text and dashboard status use the same lines",() => {
+  const root=temp(), previous=process.env.SLOPRES_PLAY_HOME;
+  try {
+    const {repo,folder}=fixture(root);
+    process.env.SLOPRES_PLAY_HOME=join(root,"state");
+    main(["import",folder],{repo});
+    main(["judge","1","confirm","--reason","test"],{repo});
+    const file=join(folder,"findings.sarif");
+    write(file,{runs:[{results:[]}]});
+    const imported=main(["import",folder],{repo});
+    assert.match(imported,/First proof:/);
+    assert.match(imported,/Concept cleared:/);
+    const cli=main(["status"],{repo});
+    const page=handleRequest({method:"GET",path:"/t/status",host:"127.0.0.1:1234"},{repo,port:1234,token:"t"});
+    assert.equal(page.status,200);
+    for (const line of cli.split("\n").filter(l=>l.startsWith("Concept") || l.startsWith("First proof"))) {
+      assert.ok(page.body.includes(line),line);
+      assert.doesNotMatch(line,/clean|passed/i);
+      if (!line.includes("does not prove the code is safe")) assert.doesNotMatch(line,/safe/i);
+    }
+    assert.doesNotMatch(main(["import",folder],{repo}),/First proof:|Concept cleared:/);
+  } finally {
+    if (previous===undefined) delete process.env.SLOPRES_PLAY_HOME; else process.env.SLOPRES_PLAY_HOME=previous;
+    rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("Replay and import use the same concept rules",() => assert.deepEqual(replayConceptRules,conceptRules));
