@@ -12,7 +12,7 @@ export type Item = {
 export type Run = {
   type: "run-imported"; seq: number; importedAt: string; repoPath: string;
   toolVersion: string; runDate: string; runFolder: string; intentFiles: string[];
-  collectors: Array<{ name: string; status: string }>; dependencyState: unknown;
+  collectors: Array<{ name: string; status: string }>; dependencyState: unknown; licenceAnswer?: string;
   filesRead: string[]; failedFiles: string[]; deletedFiles?: string[]; unresolvedCounts: { imports: number; calls: number };
   intentVerdicts: Array<{ key: string; verdict: string; sourceFile?: string; id?: string; text?: string; bounded?: boolean }>; items: Item[];
 };

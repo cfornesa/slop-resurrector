@@ -1,0 +1,254 @@
+{
+  "rulesVersion": "1",
+  "use": "You change this code, then give it, sell it, or host it for others.",
+  "licences": [
+    {
+      "id": "MIT",
+      "aliases": [
+        "MIT License"
+      ],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Keep the copyright notice.",
+        "Keep the licence text."
+      ],
+      "texts": [
+        {
+          "file": "MIT.txt",
+          "source": "https://opensource.org/license/mit",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "ISC",
+      "aliases": [],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Keep the copyright notice.",
+        "Keep the licence text."
+      ],
+      "texts": [
+        {
+          "file": "ISC.txt",
+          "source": "https://opensource.org/license/isc",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "BSD-2-Clause",
+      "aliases": [],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Keep the copyright notice.",
+        "Keep the licence text."
+      ],
+      "texts": [
+        {
+          "file": "BSD-2-Clause.txt",
+          "source": "https://opensource.org/license/bsd-2-clause",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "BSD-3-Clause",
+      "aliases": [],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Keep the copyright notice.",
+        "Keep the licence text.",
+        "Do not use the authors' names to promote your product."
+      ],
+      "texts": [
+        {
+          "file": "BSD-3-Clause.txt",
+          "source": "https://opensource.org/license/bsd-3-clause",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "Apache-2.0",
+      "aliases": [],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Include the licence text.",
+        "Keep the copyright notices.",
+        "Say which files you changed.",
+        "Keep the NOTICE file if there is one."
+      ],
+      "texts": [
+        {
+          "file": "Apache-2.0.txt",
+          "source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "0BSD",
+      "aliases": [],
+      "answer": "Allowed",
+      "conditions": [],
+      "texts": [
+        {
+          "file": "0BSD.txt",
+          "source": "https://opensource.org/license/0bsd",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "Unlicense",
+      "aliases": [],
+      "answer": "Allowed",
+      "conditions": [],
+      "texts": [
+        {
+          "file": "text-Unlicense.txt",
+          "source": "https://unlicense.org/UNLICENSE",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "MPL-2.0",
+      "aliases": [],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Keep changed files from this part under MPL-2.0.",
+        "Make their source code available.",
+        "Keep the notices."
+      ],
+      "texts": [
+        {
+          "file": "MPL-2.0.txt",
+          "source": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "LGPL-3.0",
+      "aliases": [
+        "LGPL-3.0-only",
+        "LGPL-3.0-or-later"
+      ],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Share the source code of your changes to this library.",
+        "Let users replace the library.",
+        "Include the licence text."
+      ],
+      "texts": [
+        {
+          "file": "LGPL-3.0.txt",
+          "source": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": [
+        "GPL-3.0"
+      ]
+    },
+    {
+      "id": "GPL-2.0",
+      "aliases": [
+        "GPL-2.0-only",
+        "GPL-2.0-or-later"
+      ],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "If you give or sell the program, give its full source code under GPL-2.0.",
+        "Include the licence text.",
+        "Keep the notices."
+      ],
+      "texts": [
+        {
+          "file": "GPL-2.0.txt",
+          "source": "https://www.gnu.org/licenses/gpl-2.0.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "GPL-3.0",
+      "aliases": [
+        "GPL-3.0-only",
+        "GPL-3.0-or-later"
+      ],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "If you give or sell the program, give its full source code under GPL-3.0.",
+        "Include the licence text.",
+        "Say what you changed."
+      ],
+      "texts": [
+        {
+          "file": "GPL-3.0.txt",
+          "source": "https://www.gnu.org/licenses/gpl-3.0.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "AGPL-3.0",
+      "aliases": [
+        "AGPL-3.0-only",
+        "AGPL-3.0-or-later"
+      ],
+      "answer": "Allowed with conditions",
+      "conditions": [
+        "Give the full source code under AGPL-3.0.",
+        "This also applies to people who use it over a network.",
+        "Keep the notices."
+      ],
+      "texts": [
+        {
+          "file": "AGPL-3.0.txt",
+          "source": "https://www.gnu.org/licenses/agpl-3.0.txt",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "PolyForm-Noncommercial-1.0.0",
+      "aliases": [],
+      "answer": "Not allowed",
+      "conditions": [
+        "This licence forbids commercial use."
+      ],
+      "texts": [
+        {
+          "file": "PolyForm-Noncommercial-1.0.0.txt",
+          "source": "https://raw.githubusercontent.com/polyformproject/polyform-licenses/1.0.0/PolyForm-Noncommercial-1.0.0.md",
+          "retrieved": "2026-12-28"
+        }
+      ],
+      "alsoShips": []
+    },
+    {
+      "id": "Elastic-2.0",
+      "aliases": [],
+      "answer": "Not allowed",
+      "conditions": [
+        "This licence forbids hosting the software for others as a service."
+      ],
+      "texts": [],
+      "alsoShips": []
+    }
+  ]
+}

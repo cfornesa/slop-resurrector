@@ -16,6 +16,8 @@ In scope: one local CLI, one local HTML report, JS, TS, and Python files, three 
 one local companion command that reads run folders and keeps user decisions on the user's machine.
 Out of scope: any hosted service, any billing, any public release, any name claim, any orchestration of other agent tools (Decision D5, deferred), any language beyond JS, TS, and Python.
 
+one local licence inspection command, for JavaScript and Python projects.
+
 ## 3. Functional requirements
 
 ### Extraction
@@ -115,6 +117,21 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - FR-PLY-07: The companion shall make no network call and no model call, and shall not run any agent tool.
 - FR-PLY-08: The local web dashboard is a surface of the companion and is in scope. FR-PLY-01 to FR-PLY-07 shall apply to it. (Owner ruling on Q7, Dec 25, 2026.)
 
+### Licence inspection
+- FR-LIC-01: The tool shall report, for one stated use, one of four answers: Allowed, Allowed with conditions, Not allowed, or Unclear. The use is: you change this code, then give it, sell it, or host it for others.
+- FR-LIC-02: The tool shall read licence files, notice files, package fields, installed package metadata, and licence notices in JavaScript and Python source files.
+- FR-LIC-03: The tool shall name the file and line behind each answer.
+- FR-LIC-04: The tool shall report a part with no readable licence as Unclear. It shall never report such a part as Allowed.
+- FR-LIC-05: The tool shall identify a licence from text only when the cleaned text equals a known text. A near match shall be Unclear.
+- FR-LIC-06: The total answer shall be the worst part, in this order: Not allowed, Unclear, Allowed with conditions, Allowed.
+- FR-LIC-07: The tool shall show development-only packages apart. They shall not change the total.
+- FR-LIC-08: The tool shall ask whether the user wrote the code. The answer shall change only the reading of the root project.
+- FR-LIC-09: Each licence answer shall say that it is information, not legal advice.
+- FR-LIC-10: The tool shall state that it cannot find code copied with no notice, and that it does not prove provenance.
+- FR-LIC-11: The command `slopres licence` shall need no intent file and shall write no file.
+- FR-LIC-12: An audit shall write licence.json in the run folder and a summary in run.json. A licence answer shall not change the exit code.
+- FR-LIC-13: The tool shall list each part that it could not read, with the reason.
+
 ## 4. Non-functional requirements
 
 - NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. One file, src/dashboard/server.ts, may import createServer and types from node:http, to listen on the loopback address 127.0.0.1 only. That listener shall open no connection. This is the only exception to this rule. (Decision D2; owner ruling on Q3, Dec 25, 2026.)
@@ -136,6 +153,8 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - KILL-01: The prototype fails, and the idea returns to a report, if the hand checked sample is under 50% correct, or if any test subject needs manual repair per repo for its run to finish.
 
 ## 7. Revision history
+
+- 2026-12-28 — FR-LIC-01 to FR-LIC-13 added for licence inspection. Source: owner rulings on the build order, R-2 and R-3; design in docs/LICENCE-DESIGN.md.
 
 - 2026-12-24: FR-PLY-01 to FR-PLY-07 added. Source: owner ruling.
 

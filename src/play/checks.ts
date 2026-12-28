@@ -866,3 +866,18 @@ test("Clearing text and dashboard status use the same lines",() => {
 });
 
 test("Replay and import use the same concept rules",() => assert.deepEqual(replayConceptRules,conceptRules));
+
+test("Licence version gap has no resolution or clear",() => {
+  const before = {...run(1), toolVersion:"0.25.0"};
+  const after = {...empty(3), toolVersion:"0.26.0"};
+  const p = compute([before,judge(2,"confirm"),after]);
+  assert.equal(compare(before,after).reason,"The tool version changed.");
+  assert.equal(p.health.length,1);
+  assert.equal(p.health[0]?.reason,"The tool version changed.");
+  assert.ok(p.delta?.states.every(s => s.state !== "Resolved"));
+  assert.equal(p.ledger.filter(l => l.kind === "resolved" || l.kind === "concept").length,0);
+  assert.equal(p.firstProof,undefined);
+  assert.equal(p.cleared.size,0);
+  const next = compute([before,judge(2,"confirm"),after,{...empty(4),toolVersion:"0.26.0"}]);
+  assert.equal(next.health[1]?.comparable,true);
+});

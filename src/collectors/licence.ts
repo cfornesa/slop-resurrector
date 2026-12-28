@@ -1,0 +1,422 @@
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
+
+export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
+export type OwnCode = "yes" | "no" | "not answered";
+type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
+type Rules = { rulesVersion: string; use: string; licences: Rule[] };
+export type Part = {
+  kind: "root" | "bundled" | "dependency"; name: string; path: string; version: string | null;
+  dev: boolean; foundIn: "licence-file" | "package-field" | "lock-field" | "installed-metadata" | "spdx-line" | "source-block" | "none";
+  licenceId: string | null; chosen: string | null; file: string | null; line: number | null;
+  answer: Answer; conditions: string[]; reason: string | null;
+};
+export type Licence = {
+  schemaVersion: "1.0"; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
+  decidedBy: { name: string; file: string | null; line: number | null } | null;
+  parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
+};
+const dataDir = join(dirname(fileURLToPath(import.meta.url)), "../../src/collectors");
+const rules: Rules = JSON.parse(readFileSync(join(dataDir, "licence-rules.json"), "utf8"));
+const rank: Record<Answer, number> = { Allowed: 0, "Allowed with conditions": 1, Unclear: 2, "Not allowed": 3 };
+const ids = new Map<string, Rule>();
+for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases]) ids.set(key, rule);
+const worse = (a: Answer, b: Answer): Answer => rank[a] >= rank[b] ? a : b;
+const lines = (s: string): string[] => s.split(/\r?\n/);
+const lineAt = (s: string, needle: string): number => Math.max(1, lines(s).findIndex(l => l.includes(needle)) + 1);
+const filePattern = /^(?:licen[cs]e|copying|unlicense)(?:\.(?:txt|md|rst|markdown)|[-_](?:MIT|ISC|BSD|APACHE|GPL|LGPL|AGPL)(?:[.\w-]*))?$/i;
+const noticePattern = /^notice(?:[._-].*)?$/i;
+const sourcePattern = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/i;
+const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license"];
+const ignored = new Set([".git", "node_modules", ".venv", "venv", "env", "runs", "dist"]);
+const textCache = new Map<string, string[]>();
+
+function clean(text: string): string {
+  const protectedWords = /\b(?:not|no|may|must|only)\b/i;
+  let ls = text.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim()
+    .replace(/^(?:\/\*+|\/\/+|#+|\*+\/?|\s*<!--)\s*/, "").replace(/\s*(?:\*\/|-->)$/, "")
+    .replace(/^\*\*|\*\*$/g, "").trim());
+  ls = ls.filter(l => !/^(?:copyright\s*(?:\(c\)|©|\d{4}|\[|<)|all rights reserved\.?$)/i.test(l) || protectedWords.test(l));
+  const first = ls.findIndex(Boolean);
+  if (first >= 0 && /^(?:\(?The MIT License(?: \(MIT\))?\)?|MIT License|(?:The )?ISC License|BSD [23]-Clause License|BSD [23][- ]Clause(?: License)?|Zero-Clause BSD|Apache License|Mozilla Public License|GNU (?:GENERAL PUBLIC LICENSE|LESSER GENERAL PUBLIC LICENSE|AFFERO GENERAL PUBLIC LICENSE))$/i.test(ls[first]!) && !protectedWords.test(ls[first]!)) ls.splice(first, 1);
+  ls = ls.filter(l => !/^={3,}$/.test(l));
+  return ls.join(" ").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function matches(text: string): string | null {
+  const candidate = clean(text);
+  for (const rule of rules.licences) {
+    let refs = textCache.get(rule.id);
+    if (!refs) {
+      refs = rule.texts.map(t => clean(readFileSync(join(dataDir, "licence-texts", t.file), "utf8")));
+      textCache.set(rule.id, refs);
+    }
+    for (const ref of refs) {
+      if (candidate === ref) return rule.id;
+      const slots = /<[^>]{1,100}>|\[[^\]]{1,100}\]|yyyy|name of copyright owner/g;
+      let pos = 0, pattern = "";
+      const escape = (s: string): string => s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&");
+      for (const m of ref.matchAll(slots)) {
+        pattern += escape(ref.slice(pos, m.index)) + "(.{1,100}?)";
+        pos = m.index! + m[0].length;
+      }
+      if (!pattern) continue;
+      const match = candidate.match(new RegExp("^" + pattern + escape(ref.slice(pos)) + "$"));
+      if (match && match.slice(1).every(s => !/\b(?:not|no|may|must|only)\b/i.test(s))) return rule.id;
+    }
+  }
+  return null;
+}
+type Decision = { answer: Answer; conditions: string[]; chosen: string | null; reason: string | null };
+function unknown(id: string | null, name: string): Decision {
+  return { answer: "Unclear", conditions: [], chosen: null, reason: id ? "The tool does not know the licence " + id + "." : "No licence was found for " + name + ". This does not mean that you may use it freely. It also does not mean that use is not allowed. You may hold a permission that the tool cannot see." };
+}
+function expression(value: string | null, name: string): Decision {
+  if (!value) return unknown(null, name);
+  if (value === "UNLICENSED") return { answer: "Not allowed", conditions: [], chosen: null, reason: null };
+  const tokens = value.match(/\(|\)|[^\s()]+/g) ?? [];
+  if (ids.has(value)) tokens.splice(0, tokens.length, value);
+  let pos = 0;
+  function atom(): Decision {
+    const token = tokens[pos++];
+    if (token === "(") {
+      const result = or();
+      if (tokens[pos++] !== ")") throw Error();
+      return result;
+    }
+    const rule = token ? ids.get(token) : undefined;
+    return rule ? { answer: rule.answer, conditions: [...rule.conditions], chosen: token!, reason: null } : unknown(token ?? null, name);
+  }
+  function and(): Decision {
+    let a = atom();
+    while (tokens[pos] === "AND") {
+      pos++; const b = atom();
+      a = { answer: worse(a.answer, b.answer), conditions: [...a.conditions, ...b.conditions], chosen: null, reason: a.reason ?? b.reason };
+    }
+    return a;
+  }
+  function or(): Decision {
+    let a = and();
+    while (tokens[pos] === "OR") { pos++; const b = and(); if (rank[b.answer] < rank[a.answer]) a = b; }
+    return a;
+  }
+  try { const result = or(); return pos === tokens.length ? result : unknown(value, name); }
+  catch { return unknown(value, name); }
+}
+type Field = { value: string | null; file: string; line: number; foundIn: Part["foundIn"] };
+type Text = { text: string; file: string; line: number };
+function decide(part: Part, field: Field | null, texts: Text[]): void {
+  let value = field?.value ?? null;
+  if (value?.startsWith("SEE LICENSE IN ")) {
+    const target = value.slice(15);
+    texts = texts.filter(t => t.file === join(dirname(field!.file), target).split(sep).join("/"));
+    value = null;
+  }
+  const matched = texts.map(t => ({ ...t, id: matches(t.text) }));
+  const fieldDecision = expression(value, part.name);
+  const named = value?.match(/[A-Za-z0-9][A-Za-z0-9.+-]*/g) ?? [];
+  const allowedIds = new Set(named.flatMap(n => { const rule = ids.get(n); return rule ? [rule.id, ...rule.alsoShips] : []; }));
+  if (value && fieldDecision.answer === "Unclear") {
+    Object.assign(part, fieldDecision, { licenceId: value, foundIn: field!.foundIn, file: field!.file, line: field!.line }); return;
+  }
+  const bad = matched.find(t => !t.id || (value && !allowedIds.has(t.id)));
+  if (bad) {
+    Object.assign(part, { answer: "Unclear", licenceId: value, chosen: null, conditions: [], foundIn: "licence-file", file: bad.file, line: bad.line,
+      reason: bad.id ? part.name + " states one licence, but its licence file states another." : "The licence text of " + part.name + " does not match a known licence. It may have been changed." }); return;
+  }
+  if (value && field) {
+    Object.assign(part, fieldDecision, { licenceId: value, chosen: value.includes("OR") ? fieldDecision.chosen : null, foundIn: field.foundIn, file: field.file, line: field.line }); return;
+  }
+  if (matched.length) {
+    const distinct = [...new Set(matched.map(t => t.id!))];
+    const filtered = distinct.filter(id => !distinct.some(other => ids.get(other)?.alsoShips.includes(id)));
+    const id = filtered.join(" AND ");
+    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
+  }
+  Object.assign(part, unknown(null, part.name));
+  if (field) Object.assign(part, { file: field.file, line: field.line, foundIn: field.foundIn });
+}
+function blank(kind: Part["kind"], name: string, path: string, dev = false): Part {
+  return { kind, name, path, version: null, dev, foundIn: "none", licenceId: null, chosen: null, file: null, line: null, answer: "Unclear", conditions: [], reason: null };
+}
+function safeJson(text: string): Record<string, any> { return JSON.parse(text) as Record<string, any>; }
+function fieldFor(data: Record<string, any>, text: string, file: string, foundIn: Field["foundIn"]): Field | null {
+  if (data.license === undefined && data.licenses === undefined) return null;
+  return { value: typeof data.license === "string" ? data.license : "legacy licenses", file, line: lineAt(text, data.license !== undefined ? '"license"' : '"licenses"'), foundIn };
+}
+
+
+export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
+  repo = realpathSync(resolve(repo));
+  const rootReal = repo;
+  if (!statSync(repo).isDirectory()) throw Error("Give a folder for --repo.");
+  const parts: Part[] = [];
+  const notRead: Licence["notRead"] = [];
+  const rel = (p: string): string => relative(repo, p).split(sep).join("/") || ".";
+  const unread = (path: string, reason: string, name = path): void => { notRead.push({ name, path, reason }); };
+  function inside(p: string): boolean {
+    try { const real = realpathSync(p); return real === rootReal || real.startsWith(rootReal + sep); }
+    catch { return false; }
+  }
+  function read(p: string): string | null {
+    try {
+      if (!inside(p)) { unread(rel(p), "link leaves the repo"); return null; }
+      if (statSync(p).size > 2 * 1024 * 1024) { unread(rel(p), "file is too large"); return null; }
+      return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(p));
+    } catch { unread(rel(p), "file could not be opened as UTF-8"); return null; }
+  }
+  function list(p: string): string[] {
+    try { if (!inside(p)) { unread(rel(p), "link leaves the repo"); return []; } return readdirSync(p).sort(); }
+    catch { unread(rel(p), "folder could not be opened"); return []; }
+  }
+  function licenceFiles(folder: string): Text[] {
+    const result: Text[] = [];
+    for (const name of list(folder)) {
+      const p = join(folder, name);
+      if (filePattern.test(name)) { const text = read(p); if (text !== null) result.push({ text, file: rel(p), line: 1 }); }
+      if (name === "LICENSES") for (const child of list(p)) {
+        const f = join(p, child); const text = read(f); if (text !== null) result.push({ text, file: rel(f), line: 1 });
+      }
+    }
+    return result;
+  }
+  function readFolder(folder: string, kind: Part["kind"], name: string): Part {
+    const part = blank(kind, name, rel(folder));
+    const pkg = join(folder, "package.json");
+    let field: Field | null = null;
+    if (existsSync(pkg)) {
+      const text = read(pkg);
+      if (text !== null) try { field = fieldFor(safeJson(text), text, rel(pkg), "package-field"); } catch { unread(rel(pkg), "package file is invalid"); }
+    }
+    decide(part, field, licenceFiles(folder));
+    const notice = list(folder).find(n => noticePattern.test(n));
+    if (notice && read(join(folder, notice)) !== null) {
+      if (part.answer === "Allowed") part.answer = "Allowed with conditions";
+      part.conditions.push("Keep the NOTICE file.");
+    }
+    return part;
+  }
+  const root = readFolder(repo, "root", rel(repo));
+  parts.push(root);
+  const projects: string[] = [];
+  const notices = new Set<string>();
+  function walk(folder: string): void {
+    const names = list(folder);
+    if (names.includes("package.json") || names.some(n => n === "pyproject.toml" || /^requirements.*\.txt$/.test(n) || ["Pipfile.lock","poetry.lock","uv.lock"].includes(n))) projects.push(folder);
+    if (folder !== repo) {
+      let hasField = false;
+      if (names.includes("package.json")) {
+        const text = read(join(folder, "package.json"));
+        if (text !== null) try { const d = safeJson(text); hasField = d.license !== undefined || d.licenses !== undefined; } catch { unread(rel(join(folder, "package.json")), "package file is invalid"); }
+      }
+      if (hasField || names.some(n => filePattern.test(n))) parts.push(readFolder(folder, "bundled", rel(folder)));
+    }
+    for (const name of names) {
+      if (ignored.has(name)) continue;
+      const p = join(folder, name);
+      let st;
+      try { st = statSync(p); } catch { unread(rel(p), "file could not be opened"); continue; }
+      if (st.isDirectory()) {
+        try {
+          const real = realpathSync(p);
+          if (real !== resolve(p)) { if (!inside(p)) unread(rel(p), "link leaves the repo"); continue; }
+        } catch { unread(rel(p), "folder could not be opened"); continue; }
+        walk(p);
+      } else if (sourcePattern.test(name)) {
+        const text = read(p); if (text === null) continue;
+        const ls = lines(text);
+        for (let i = 0; i < ls.length; i++) {
+          if (!/^(?:\/\*|\/\/|#)/.test(ls[i]!)) continue;
+          const start = i; let block = ls[i]!;
+          if (block.startsWith("/*")) {
+            while (!block.includes("*/") && i + 1 < ls.length) block += "\n" + ls[++i];
+          } else {
+            const marker = block.startsWith("//") ? "//" : "#";
+            while (ls[i + 1]?.startsWith(marker)) block += "\n" + ls[++i];
+          }
+          if (!triggers.some(t => block.includes(t))) continue;
+          const spdx = block.match(/SPDX-License-Identifier:\s*([^\r\n*]+)/)?.[1]?.trim();
+          if (spdx && spdx === root.licenceId && !matches(block)) continue;
+          if (notices.has(block)) continue;
+          const part = blank("bundled", rel(p) + " notice", rel(p));
+          if (spdx && !matches(block)) {
+            const result = expression(spdx, part.name);
+            Object.assign(part, result, { licenceId: spdx, chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: start + 1 });
+          } else {
+            decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
+            part.foundIn = "source-block";
+          }
+          notices.add(block); parts.push(part);
+        }
+      }
+    }
+  }
+  walk(repo);
+  if (!projects.includes(repo)) projects.unshift(repo);
+  for (const folder of projects) {
+    const pkgPath = join(folder, "package.json");
+    if (existsSync(pkgPath)) {
+      let pkg: Record<string, any> = {};
+      const pkgText = read(pkgPath) ?? "";
+      try { pkg = safeJson(pkgText); } catch { unread(rel(pkgPath), "package file is invalid"); }
+      const lockPath = join(folder, "package-lock.json");
+      let lock: Record<string, any> = {};
+      let lockText = "";
+      if (existsSync(lockPath)) {
+        lockText = read(lockPath) ?? "";
+        try { lock = safeJson(lockText); } catch { unread(rel(lockPath), "lock file is invalid"); }
+      } else if (jsNames(pkg).length) unread(rel(folder), "indirect packages are not listed", rel(folder));
+      const entries = new Map<string, Record<string, any>>();
+      for (const [key, entry] of Object.entries(lock.packages ?? {}) as Array<[string, Record<string, any>]>) {
+        if (key.includes("node_modules/")) entries.set(key, entry);
+      }
+      for (const name of jsNames(pkg)) if (!entries.has("node_modules/" + name)) entries.set("node_modules/" + name, {});
+      for (const [key, entry] of entries) {
+        const name = key.slice(key.lastIndexOf("node_modules/") + 13);
+        if (entry.link) {
+          if (typeof entry.resolved === "string") {
+            const target = resolve(folder, entry.resolved);
+            if (inside(target) && target !== repo && !parts.some(p => p.kind === "bundled" && p.path === rel(target))) {
+              parts.push(readFolder(target, "bundled", rel(target)));
+            } else if (!inside(target)) unread(rel(target), "link leaves the repo");
+          } else unread(key, "link target is not known");
+          continue;
+        }
+        if (!/^(?:node_modules\/(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+)(?:\/node_modules\/(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+)*$/.test(key) || key.split("/").includes("..")) { unread(key, "package path is invalid", name); continue; }
+        const path = join(folder, key);
+        const dev = (entry.dev === true && entry.devOptional !== true) || (!lockText && !!pkg.devDependencies?.[name] && !pkg.dependencies?.[name] && !pkg.optionalDependencies?.[name] && !pkg.peerDependencies?.[name]);
+        const part = blank("dependency", name, rel(path), dev);
+        part.version = typeof entry.version === "string" ? entry.version : null;
+        const field: Field | null = typeof entry.license === "string" ? { value: entry.license, file: rel(lockPath), line: lineAt(lockText, '"' + key + '"'), foundIn: "lock-field" } : null;
+        if (!existsSync(join(path, "package.json")) || !inside(path)) {
+          decide(part, field, []);
+          part.answer = worse(part.answer, "Unclear"); part.reason = "not installed";
+          unread(rel(path), "not installed", name);
+        } else {
+          const text = read(join(path, "package.json"));
+          let installed: Field | null = null;
+          if (text !== null) try { installed = fieldFor(safeJson(text), text, rel(join(path, "package.json")), "package-field"); } catch { unread(rel(path), "package file is invalid"); }
+          decide(part, installed ?? field, licenceFiles(path));
+          const notice = list(path).find(n => noticePattern.test(n));
+          if (notice && read(join(path, notice)) !== null) {
+            if (part.answer === "Allowed") part.answer = "Allowed with conditions";
+            part.conditions.push("Keep the NOTICE file.");
+          }
+        }
+        if (!part.file) { part.file = lockText ? rel(lockPath) : rel(pkgPath); part.line = lockText ? lineAt(lockText, '"' + key + '"') : lineAt(pkgText, '"' + name + '"'); }
+        parts.push(part);
+      }
+    }
+    const names = list(folder).filter(n => ["pyproject.toml","poetry.lock","uv.lock","Pipfile.lock"].includes(n) || /^requirements.*\.txt$/.test(n));
+    if (!names.length) continue;
+    const pyFiles = names.flatMap(name => { const text = read(join(folder, name)); return text === null ? [] : [{ name, text }]; });
+    const parsed = pythonNames(pyFiles);
+    const sites = (await findSitePackages(folder)).filter(p => inside(p));
+    const locked = names.some(n => ["poetry.lock","uv.lock","Pipfile.lock"].includes(n));
+    if (!locked && !sites.length) unread(rel(folder), "indirect packages are not listed");
+    if (parsed.unknown) unread(rel(folder), "indirect packages are not listed");
+    const installed = new Map<string, string>();
+    for (const site of sites) for (const n of list(site)) if (n.endsWith(".dist-info")) {
+      const meta = join(site, n, "METADATA");
+      const text = read(meta);
+      if (text) { const name = text.match(/^Name:\s*(.+)$/m)?.[1]; if (name) installed.set(normalized(name), join(site, n)); }
+    }
+    const all = new Set([...parsed.names.map(normalized), ...(!locked ? installed.keys() : [])]);
+    for (const name of [...all].sort()) {
+      const dir = installed.get(name);
+      const pip = pyFiles.find(f => f.name === "Pipfile.lock");
+      let dev = false;
+      if (pip) try { const data = safeJson(pip.text); dev = !!data.develop?.[name] && !data.default?.[name]; } catch { unread(rel(join(folder, pip.name)), "lock file is invalid"); }
+      const part = blank("dependency", name, dir ? rel(dir) : rel(folder) + "/" + name, dev);
+      if (!dir) {
+        part.reason = "not installed"; unread(part.path, "not installed", name);
+        const source = pyFiles.find(f => f.text.toLowerCase().includes(name));
+        if (source) { part.file = rel(join(folder, source.name)); part.line = lineAt(source.text.toLowerCase(), name); }
+      } else {
+        const meta = join(dir, "METADATA"); const text = read(meta) ?? "";
+        const longLicense = text.match(/^License: ([^\n]+(?:\n[ \t]+[^\n]*)*)/m)?.[1];
+        let value = text.match(/^License-Expression:\s*(.+)$/m)?.[1]?.trim() ?? null;
+        if (!value) {
+          const raw = text.match(/^License:\s*([^\n]+)$/m)?.[1]?.trim();
+          if (raw && ids.has(raw)) value = raw;
+        }
+        if (!value) {
+          const classifier = text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1];
+          const aliases: Record<string,string> = { "MIT License": "MIT", "Apache Software License": "Apache-2.0", "ISC License (ISCL)": "ISC", "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0" };
+          value = classifier ? aliases[classifier] ?? classifier : null;
+        }
+        const field: Field | null = value ? { value, file: rel(meta), line: lineAt(text, value), foundIn: "installed-metadata" } : null;
+        const ts: Text[] = [];
+        const scan = (p: string, depth: number): void => {
+          if (depth > 4) return;
+          for (const n of list(p)) {
+            const f = join(p, n);
+            if (!inside(f)) { unread(rel(f), "link leaves the repo"); continue; }
+            if (statSync(f).isDirectory()) scan(f, depth + 1);
+            else if (filePattern.test(n)) { const t = read(f); if (t !== null) ts.push({ text: t, file: rel(f), line: 1 }); }
+          }
+        };
+        if (longLicense && (longLicense.length > 100 || longLicense.includes("\n"))) {
+          ts.push({ text: longLicense.replace(/\n[ \t]+/g, "\n"), file: rel(meta), line: lineAt(text, "License: ") });
+        }
+        scan(dir, 0); decide(part, field, ts);
+        if (!part.file) { part.file = rel(meta); part.line = 1; }
+      }
+      parts.push(part);
+    }
+  }
+  const order = { root: 0, bundled: 1, dependency: 2 };
+  parts.sort((a,b) => order[a.kind] - order[b.kind] || a.path.localeCompare(b.path, "en") || a.name.localeCompare(b.name, "en"));
+  notRead.sort((a,b) => a.path.localeCompare(b.path, "en") || a.reason.localeCompare(b.reason, "en"));
+  const judged = parts.filter(p => !(p.kind === "root" && ownCode === "yes") && !p.dev);
+  let worst: Part | null = null;
+  for (const part of judged) if (!worst || rank[part.answer] > rank[worst.answer]) worst = part;
+  let answer = worst?.answer ?? "Unclear";
+  const unreadPart = notRead.find(n => !parts.some(p => p.path === n.path && p.dev));
+  if (unreadPart && rank[answer] < rank.Unclear) {
+    answer = "Unclear";
+    return { schemaVersion: "1.0", rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+      decidedBy: { name: unreadPart.name, file: null, line: null }, parts, notRead };
+  }
+  return { schemaVersion: "1.0", rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+    decidedBy: worst ? { name: worst.name, file: worst.file, line: worst.line } : null, parts, notRead };
+}
+
+export const limitLines = [
+  "The tool reads licences and notices. It cannot find code that was copied with no notice.",
+  "It reports licences and bundled parts. It does not prove where code came from.",
+  "It does not check whether two licences can be combined.",
+  "A licence file does not prove that the person who added it owned the code.",
+  "A build tool can copy a development package into your program. The tool cannot see that."
+];
+export function licenceScreen(result: Licence): string[] {
+  const part = result.parts.find(p => p.name === result.decidedBy?.name && p.file === result.decidedBy?.file);
+  const source = result.decidedBy?.file ? "Source: " + result.decidedBy.file + ", line " + result.decidedBy.line + "." : "Source: no licence file was found in " + (result.decidedBy?.name ?? ".") + ".";
+  const out = [result.answer + ".", "Use checked: you change this code, then give it, sell it, or host it for others."];
+  if (result.answer === "Allowed") out.push("No licence that the tool read puts a condition on this use.");
+  if (result.answer === "Allowed with conditions") {
+    const conditions = result.parts.filter(p => !p.dev && !(p.kind === "root" && result.ownCode === "yes")).flatMap(p => p.conditions);
+    out.push("You may use the code this way if you do each thing in this list.", ...new Set(conditions));
+  }
+  if (result.answer === "Not allowed") out.push("A licence that the tool read forbids this use: " + (part?.name ?? "") + ".", "You may hold a separate permission that the tool cannot see.");
+  if (result.answer === "Unclear") out.push("The tool cannot say yes or no.", part?.reason ?? (result.notRead.find(n => n.name === result.decidedBy?.name) ? "The tool could not read " + result.decidedBy?.name + ": " + result.notRead.find(n => n.name === result.decidedBy?.name)!.reason + ". It does not count as allowed." : "The tool found no part to judge. It cannot check code that was copied with no notice."));
+  out.push(source, "This is information, not legal advice.");
+  if (result.ownCode === "yes") out.push("You said that you wrote this code. The tool does not judge your own code. It still judges each part from other authors.");
+  else if (result.ownCode === "no") out.push("You said that you did not write this code. The tool judges the whole project.");
+  else out.push("You did not say who wrote this code. The tool judges it as code from another person.", "If you wrote it, add --own-code yes to the command.");
+  for (const p of result.parts.filter(p => p.answer === "Unclear" || p.answer === "Not allowed")) {
+    if (p.kind === "root" && result.ownCode === "yes") continue;
+    out.push(p.reason ?? "A licence that the tool read forbids this use: " + p.name + ".", p.file ? "Source: " + p.file + ", line " + p.line + "." : "Source: no licence file was found in " + p.path + ".");
+  }
+  const missing = result.notRead.filter(n => n.reason === "not installed").length;
+  if (missing) out.push(missing + " packages are not installed. Install the packages, then run this command again.");
+  if (result.notRead.some(n => n.reason === "indirect packages are not listed")) out.push("The tool could not list the packages that your packages use. It does not count them as allowed.");
+  for (const n of result.notRead.filter(n => n.reason !== "not installed" && n.reason !== "indirect packages are not listed"))
+    out.push("The tool could not read " + n.name + ": " + n.reason + ". It does not count as allowed.");
+  const dev = result.parts.filter(p => p.dev);
+  const worst = dev.reduce<Answer>((a,p) => worse(a,p.answer), "Allowed");
+  for (const id of [...new Set(dev.map(p => p.licenceId).filter((id): id is string => !!id))]) out.push(id);
+  out.push(dev.length + " packages are used only to build or test. They do not change the answer. Their worst answer is " + worst + ".", ...limitLines);
+  return out;
+}

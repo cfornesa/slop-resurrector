@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { inspectLicence, licenceScreen } from "./licence.js";
+
+const textDir = join(process.cwd(), "src/collectors/licence-texts");
+const text = (id: string): string => readFileSync(join(textDir, id + ".txt"), "utf8");
+function write(root: string, file: string, value: string): void {
+  const path = join(root, file); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, value);
+}
+function json(root: string, file: string, value: unknown): void { write(root, file, JSON.stringify(value, null, 2)); }
+function fixture(name: string, setup: (root: string) => void, check: (r: Awaited<ReturnType<typeof inspectLicence>>) => void | Promise<void>, own: "yes" | "no" = "yes"): void {
+  test("Licence " + name, async () => {
+    const root = mkdtempSync(join(tmpdir(), "slop-lic-"));
+    try {
+      setup(root);
+      const result = await inspectLicence(root, own);
+      for (const part of result.parts) {
+        if (part.kind === "root" && own === "yes") continue;
+        if (part.file && part.line) {
+          const evidence = readFileSync(join(root, part.file), "utf8").split(/\r?\n/);
+          assert.ok(part.line <= evidence.length, part.name);
+        } else assert.equal(part.answer, "Unclear", part.name);
+      }
+      await check(result);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+}
+function packages(root: string, specs: Array<{ name: string; id?: string; file?: string; dev?: boolean }>): void {
+  const dependencies: Record<string,string> = {};
+  const devDependencies: Record<string,string> = {};
+  const entries: Record<string,unknown> = {};
+  for (const s of specs) {
+    (s.dev ? devDependencies : dependencies)[s.name] = "1.0.0";
+    entries["node_modules/" + s.name] = { version: "1.0.0", ...(s.id ? { license: s.id } : {}), ...(s.dev ? { dev: true } : {}) };
+    json(root, "node_modules/" + s.name + "/package.json", { name: s.name, ...(s.id ? { license: s.id } : {}) });
+    if (s.file) write(root, "node_modules/" + s.name + "/LICENSE", s.file);
+  }
+  json(root, "package.json", { dependencies, devDependencies });
+  json(root, "package-lock.json", { packages: entries });
+}
+function expect(answer: string, name?: string): (r: Awaited<ReturnType<typeof inspectLicence>>) => void {
+  return r => {
+    assert.equal(r.answer, answer);
+    assert.ok(r.decidedBy);
+    const part = name ? r.parts.find(p => p.name === name) : r.parts.find(p => p.name === r.decidedBy?.name);
+    assert.ok(part);
+    assert.ok(part.file && part.line && part.line > 0 || part.kind === "root" && part.answer === "Unclear");
+  };
+}
+fixture("Allowed", r => packages(r, [{ name: "a", id: "0BSD", file: text("0BSD") }]), expect("Allowed", "a"));
+fixture("Conditions", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") }]), expect("Allowed with conditions", "a"));
+fixture("Not allowed", r => write(r, "vendor/LICENSE", text("PolyForm-Noncommercial-1.0.0")), expect("Not allowed"));
+fixture("Unclear", r => packages(r, [{ name: "a" }]), expect("Unclear", "a"));
+fixture("OR", r => packages(r, [{ name: "a", id: "MIT OR PolyForm-Noncommercial-1.0.0" }]), r => {
+  expect("Allowed with conditions", "a")(r); assert.equal(r.parts.find(p => p.name === "a")?.chosen, "MIT");
+});
+fixture("AND", r => packages(r, [{ name: "a", id: "MIT AND Elastic-2.0" }]), expect("Not allowed", "a"));
+fixture("No licence", () => {}, r => { expect("Unclear")(r); assert.match(licenceScreen(r).join("\n"), /No licence was found/); }, "no");
+fixture("Own code", r => packages(r, [{ name: "a", id: "0BSD" }]), r => {
+  expect("Allowed", "a")(r); assert.equal(r.parts[0]?.answer, "Unclear");
+});
+fixture("Changed text", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") + "\nAn extra restriction." }]), expect("Unclear", "a"));
+fixture("Added after end", r => packages(r, [{ name: "a", id: "Apache-2.0", file: text("Apache-2.0") + "\nAn extra restriction." }]), expect("Unclear", "a"));
+fixture("Source block", r => write(r, "src/a.ts", "/*\n" + text("MIT").split("\n").map(l => " * " + l).join("\n") + "\n */\nexport const x = 1;"), r => {
+  expect("Allowed with conditions")(r); assert.ok(r.parts.some(p => p.kind === "bundled" && p.file === "src/a.ts" && p.line === 1));
+});
+fixture("Missing node_modules", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); json(r, "package-lock.json", { packages: { "node_modules/a": { license: "MIT" } } });
+}, r => { expect("Unclear", "a")(r); assert.ok(r.notRead.some(n => n.reason === "not installed")); assert.match(licenceScreen(r).join("\n"), /1 packages are not installed/); });
+fixture("No licence field", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); json(r, "package-lock.json", { packages: { "node_modules/a": {} } });
+}, expect("Unclear", "a"));
+fixture("Other lock", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); write(r, "yarn.lock", "");
+}, r => { expect("Unclear", "a")(r); assert.ok(r.notRead.some(n => n.reason === "indirect packages are not listed")); });
+fixture("Python", r => {
+  write(r, "requirements.txt", "alpha\nbeta\ngamma\n");
+  for (const [name, field] of [["alpha", "License-Expression: MIT"], ["beta", "Classifier: License :: OSI Approved :: MIT License"], ["gamma", ""]])
+    write(r, ".venv/lib/python3/site-packages/" + name + "-1.dist-info/METADATA", "Name: " + name + "\n" + field + "\n");
+}, r => {
+  assert.equal(r.parts.find(p => p.name === "alpha")?.answer, "Allowed with conditions");
+  assert.equal(r.parts.find(p => p.name === "beta")?.answer, "Allowed with conditions");
+  assert.equal(r.parts.find(p => p.name === "gamma")?.answer, "Unclear");
+});
+fixture("Development", r => packages(r, [{ name: "runtime", id: "MIT" }, { name: "build", id: "GPL-3.0", dev: true }]), r => {
+  expect("Allowed with conditions", "runtime")(r);
+  assert.equal(r.parts.find(p => p.name === "build")?.dev, true);
+  const screen = licenceScreen(r).join("\n");
+  assert.match(screen, /GPL-3.0/);
+  assert.match(screen, /1 packages are used only to build or test. They do not change the answer. Their worst answer is Allowed with conditions./);
+  assert.match(screen, /A build tool can copy a development package into your program. The tool cannot see that./);
+  assert.equal(JSON.stringify(r), JSON.stringify(r));
+});
+fixture("Subfolder", r => {
+  json(r, "client/package.json", { dependencies: { a: "1" } });
+  json(r, "client/package-lock.json", { packages: { "node_modules/a": {} } });
+  json(r, "client/node_modules/a/package.json", {});
+}, expect("Unclear", "a"));

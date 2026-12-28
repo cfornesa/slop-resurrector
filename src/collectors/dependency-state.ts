@@ -21,7 +21,7 @@ function stateFor(packageFile: string | null, lockFile: string | null, declaredC
   return { packageFile, lockFile, declaredCount, installedCount, state };
 }
 
-function jsNames(data: Record<string, unknown>): string[] {
+export function jsNames(data: Record<string, unknown>): string[] {
   const names = new Set<string>();
   for (const key of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     const deps = data[key];
@@ -30,7 +30,7 @@ function jsNames(data: Record<string, unknown>): string[] {
   return [...names].sort();
 }
 
-function pythonNames(files: Array<{ name: string; text: string }>): { names: string[]; unknown: boolean } {
+export function pythonNames(files: Array<{ name: string; text: string }>): { names: string[]; unknown: boolean } {
   const names = new Set<string>();
   let found = false;
   let unreadableName = false;
@@ -69,7 +69,19 @@ function pythonNames(files: Array<{ name: string; text: string }>): { names: str
   return { names: [...names].sort(), unknown: !found || unreadableName };
 }
 
-function normalized(name: string): string { return name.toLowerCase().replace(/[-_.]+/g, "-"); }
+export function normalized(name: string): string { return name.toLowerCase().replace(/[-_.]+/g, "-"); }
+
+export async function findSitePackages(repo: string): Promise<string[]> {
+  const sitePackages: string[] = [];
+  for (const env of [".venv", "venv", "env"]) {
+    const root = join(repo, env);
+    try {
+      for (const version of await readdir(join(root, "lib"), { withFileTypes: true })) if (version.isDirectory() && version.name.startsWith("python")) sitePackages.push(join(root, "lib", version.name, "site-packages"));
+      const windows = join(root, "Lib", "site-packages"); if (await exists(windows)) sitePackages.push(windows);
+    } catch { /* this environment folder has no readable site-packages */ }
+  }
+  return sitePackages;
+}
 
 export async function detectDependencyState(repo: string): Promise<DependencyState> {
   const jsPackage = await exists(join(repo, "package.json")) ? "package.json" : null;
@@ -104,14 +116,7 @@ export async function detectDependencyState(repo: string): Promise<DependencySta
     let installedCount: number | null = 0;
     if (parsed.unknown) installedCount = null;
     else {
-      let sitePackages: string[] = [];
-      for (const env of [".venv", "venv", "env"]) {
-        const root = join(repo, env);
-        try {
-          for (const version of await readdir(join(root, "lib"), { withFileTypes: true })) if (version.isDirectory() && version.name.startsWith("python")) sitePackages.push(join(root, "lib", version.name, "site-packages"));
-          const windows = join(root, "Lib", "site-packages"); if (await exists(windows)) sitePackages.push(windows);
-        } catch { /* this environment folder has no readable site-packages */ }
-      }
+      const sitePackages = await findSitePackages(repo);
       if (!sitePackages.length && parsed.names.length) installedCount = 0;
       else for (const name of parsed.names) {
         const key = normalized(name); let present = false;
