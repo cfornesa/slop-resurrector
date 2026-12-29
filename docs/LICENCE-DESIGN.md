@@ -368,6 +368,8 @@ A licence answer never changes an audit exit code. "Not allowed" from an audit s
 
 Owner ruling, Dec 28, 2026: Each label is a plain phrase that states what follows it and reads on its own. Each part entry starts with the part name, then gives its answer and its source line when present. The same shape applies to root, bundled and dependency parts, including the deciding part.
 
+Owner ruling, Dec 28, 2026: The shared licence screen displays the root as "This project" and bundled parts as the file base name followed by "notice". The Source line keeps the full path. Dependency names print exactly as named, including slashes in scoped package names. Part data stays unchanged.
+
 Each block below is the exact text the tool writes. Words in braces are filled in. No sentence has more than 25 words (NFR-05).
 
 ### 6.1 The four answers

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
@@ -422,6 +422,11 @@ export const limitLines = [
   "A licence file does not prove that the person who added it owned the code.",
   "A build tool can copy a development package into your program. The tool cannot see that."
 ];
+function displayPartName(part: Part): string {
+  if (part.kind === "root") return "This project";
+  if (part.kind === "bundled") return basename(part.path) + " notice";
+  return part.name;
+}
 export function licenceScreen(result: Licence): string[] {
   const part = result.parts.find(p => p.name === result.decidedBy?.name && p.file === result.decidedBy?.file);
   const source = result.decidedBy?.file ? "Source: " + result.decidedBy.file + ", line " + result.decidedBy.line + "." : "Source: no licence file was found in " + (result.decidedBy?.name ?? ".") + ".";
@@ -438,7 +443,7 @@ export function licenceScreen(result: Licence): string[] {
   else if (result.ownCode === "no") out.push("You said that you did not write this code. The tool judges the whole project.");
   else out.push("You did not say who wrote this code. The tool judges it as code from another person.", "If you wrote it, add --own-code yes to the command.");
   for (const p of result.parts) {
-    out.push(p.name + " — " + p.answer + ".");
+    out.push(displayPartName(p) + " — " + p.answer + ".");
     if (p.file) out.push("Source: " + p.file + ", line " + p.line + ".");
     if (p.licenceId) out.push("The licence is " + p.licenceId + ".");
     if (p.reason) out.push(p.reason);
