@@ -1,5 +1,5 @@
 {
-  "rulesVersion": "5",
+  "rulesVersion": "6",
   "use": "You change this code, then give it, sell it, or host it for others.",
   "licences": [
     {
@@ -86,6 +86,16 @@
           "file": "json-schema-typed-8.0.2.txt",
           "source": "package json-schema-typed, version 8.0.2, LICENSE.md",
           "retrieved": "2026-12-29"
+        },
+        {
+          "file": "uglify-js.txt",
+          "source": "package uglify-js, LICENSE",
+          "retrieved": "2026-12-29"
+        },
+        {
+          "file": "pygments-2.21.1.txt",
+          "source": "package pygments 2.21.1, LICENSE",
+          "retrieved": "2026-12-29"
         }
       ],
       "alsoShips": []
@@ -104,6 +114,11 @@
           "file": "BSD-3-Clause.txt",
           "source": "https://opensource.org/license/bsd-3-clause",
           "retrieved": "2026-12-28"
+        },
+        {
+          "file": "idna-2.10.txt",
+          "source": "package idna 2.10, LICENSE.rst",
+          "retrieved": "2026-12-29"
         }
       ],
       "alsoShips": []
@@ -127,6 +142,11 @@
         {
           "file": "typescript-7.1.2.txt",
           "source": "package typescript 7.1.2, typescript/LICENSE",
+          "retrieved": "2026-12-29"
+        },
+        {
+          "file": "Apache-2.0-cut.txt",
+          "source": "https://www.apache.org/licenses/LICENSE-2.0.txt (terms without end marker and appendix)",
           "retrieved": "2026-12-29"
         }
       ],

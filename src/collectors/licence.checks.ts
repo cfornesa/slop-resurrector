@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.30.0");
+    assert.equal(packed.toolVersion, "0.31.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -337,3 +337,74 @@ fixture("O2 empty dependencies", r => {
   assert.ok(!r.notRead.some(n => n.reason === "indirect packages are not listed"));
   assert.equal(r.answer, "Allowed with conditions");
 }, "no");
+
+function partCheck(r: Awaited<ReturnType<typeof inspectLicence>>, name: string, answer: string, id: string | null, file: string, line: number): void {
+  const p = r.parts.find(p => p.name === name);
+  assert.ok(p, name);
+  assert.equal(p.answer, answer, name);
+  if (id !== null) assert.equal(p.licenceId, id, name);
+  assert.equal(p.file, file, name);
+  assert.equal(p.line, line, name);
+}
+const conditional = "Allowed with conditions";
+function licenceSite(root: string, name: string, field: string, file: string, body: string): void {
+  write(root, "requirements.txt", name + "\n");
+  const base = ".venv/lib/python3/site-packages/" + name + "-1.dist-info/";
+  write(root, base + "METADATA", "Name: " + name + "\n" + field + "\n");
+  write(root, base + file, body);
+}
+const siteBase = (name: string): string => ".venv/lib/python3/site-packages/" + name + "-1.dist-info/";
+fixture("L3 case 1", r => packages(r, [{name:"a",id:"mit"}]), r => partCheck(r,"a",conditional,"MIT","node_modules/a/package.json",3));
+fixture("L3 case 3", r => packages(r, [
+  {name:"eslint",id:"MIT",file:"ESLint\nCopyright (c) 2013 A. All rights reserved.\n\n" + text("MIT")},
+  {name:"other",id:"MIT",file:"Non-commercial use only\n\n" + text("MIT")}]), r => {
+  partCheck(r,"eslint",conditional,"MIT","node_modules/eslint/package.json",3);
+  partCheck(r,"other","Unclear",null,"node_modules/other/LICENSE",1);
+});
+fixture("L3 case 5", r => packages(r, [{name:"a",id:"BSD",file:text("uglify-js")},{name:"b",id:"BSD",file:text("uglify-js").replace(/copyright holder/i, "copyright owner")}]), r => {
+  partCheck(r,"a",conditional,"BSD-2-Clause","node_modules/a/LICENSE",1);
+  partCheck(r,"b","Unclear",null,"node_modules/b/LICENSE",1);
+});
+fixture("L3 case 10", r => write(r,"LICENSE",text("Apache-2.0-cut")), r => partCheck(r,".","Allowed with conditions","Apache-2.0","LICENSE",1), "no");
+fixture("L3 case 10 negative", r => write(r,"LICENSE",text("Apache-2.0-cut") + "\nCommercial use is forbidden."), r => partCheck(r,".","Unclear",null,"LICENSE",1), "no");
+fixture("L3 case 13", r => licenceSite(r,"requests","License-Expression: Apache-2.0","licenses/LICENSE","\n" + text("Apache-2.0-cut")), r =>
+  partCheck(r,"requests",conditional,"Apache-2.0",siteBase("requests") + "METADATA",2));
+fixture("L3 case 11", r => licenceSite(r,"certifi","License: MPL-2.0","licenses/LICENSE",text("certifi-2026.11.20")), r =>
+  partCheck(r,"certifi",conditional,"MPL-2.0",siteBase("certifi") + "METADATA",2));
+fixture("L3 case 11 negative", r => licenceSite(r,"certifi","License: MIT","licenses/LICENSE",text("certifi-2026.11.20")), r =>
+  partCheck(r,"certifi","Unclear",null,siteBase("certifi") + "licenses/LICENSE",1));
+fixture("L3 G2", r => licenceSite(r,"toolbelt","Classifier: License :: OSI Approved :: Apache Software License","LICENSE",text("requests-toolbelt-1.0.0")), r =>
+  partCheck(r,"toolbelt",conditional,"Apache-2.0",siteBase("toolbelt") + "METADATA",2));
+fixture("L3 case 12a", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst",text("idna-2.10")), r =>
+  partCheck(r,"idna",conditional,"BSD-3-Clause",siteBase("idna") + "LICENSE.rst",1));
+fixture("L3 case 12a negative", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst","No known text."), r =>
+  partCheck(r,"idna","Unclear",null,siteBase("idna") + "LICENSE.rst",1));
+fixture("L3 case 12b", r => write(r,"LICENSE",text("BSD-3-Clause").replace(/^\d+\. /gm,"#. ")), r =>
+  partCheck(r,".",conditional,"BSD-3-Clause","LICENSE",1), "no");
+function pointer(r: string, prefix: string, extra = ""): void {
+  write(r,prefix + "LICENSE",text("packaging-pointer") + extra);
+  write(r,prefix + "LICENSE.APACHE",text("Apache-2.0-cut"));
+  write(r,prefix + "LICENSE.BSD",text("BSD-2-Clause"));
+}
+fixture("L3 case 14b", r => pointer(r,""), r => {
+  partCheck(r,".",conditional,"Apache-2.0 OR BSD-2-Clause","LICENSE",1);
+  assert.equal(r.parts[0]?.chosen,"Apache-2.0");
+}, "no");
+fixture("L3 case 14b negative", r => pointer(r,"","An extra sentence."), r =>
+  partCheck(r,".","Unclear",null,"LICENSE",1), "no");
+fixture("L3 case 16b", r => {
+  licenceSite(r,"packaging","License-Expression: Apache-2.0 OR BSD-2-Clause","licenses/LICENSE",text("packaging-pointer"));
+  pointer(r,siteBase("packaging") + "licenses/");
+}, r => partCheck(r,"packaging",conditional,"Apache-2.0 OR BSD-2-Clause",siteBase("packaging") + "METADATA",2));
+function hatch(r: string, note: string): void {
+  const block = "# Adapted from: https://example.org/parser\n#\n" + text("MIT").split("\n").map(l => "# " + l).join("\n") + "\n#\n# " + note + "\n";
+  write(r,"src/x.py",block);
+}
+fixture("L3 case 15", r => hatch(r,"With additional changes."), r =>
+  partCheck(r,"src/x.py notice",conditional,"MIT","src/x.py",1), "no");
+fixture("L3 case 15 negative", r => hatch(r,"You must not sell this file."), r =>
+  partCheck(r,"src/x.py notice","Unclear",null,"src/x.py",1), "no");
+fixture("L3 G1", r => licenceSite(r,"pygments","License-Expression: BSD-2-Clause","licenses/LICENSE",text("pygments-2.21.1")), r =>
+  partCheck(r,"pygments",conditional,"BSD-2-Clause",siteBase("pygments") + "METADATA",2));
+fixture("L3 G3", r => licenceSite(r,"pysocks","License: BSD","LICENSE","Copyright 2006 Dan-Haim. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification,\nare permitted provided that the following conditions are met:\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n3. Neither the name of Dan Haim nor the names of his contributors may be used\n   to endorse or promote products derived from this software without specific\n   prior written permission.\n   \nTHIS SOFTWARE IS PROVIDED BY DAN HAIM \"AS IS\" AND ANY EXPRESS OR IMPLIED\nWARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO\nEVENT SHALL DAN HAIM OR HIS CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,\nINCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA\nOR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF\nLIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT\nOF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMANGE.\n"), r =>
+  partCheck(r,"pysocks","Unclear",null,siteBase("pysocks") + "LICENSE",1));
