@@ -27,3 +27,24 @@ jobs:
       - run: npm run build
       - run: grep -l "node:test" $(find dist -name '*.js') | sort | xargs node --test
 ```
+
+## First branch run
+
+[Run 52461926124](https://github.com/cfornesa/slop-resurrector/actions/runs/52461926124)
+concluded failure.
+
+| Tests | Pass | Fail | Skipped |
+| ---: | ---: | ---: | ---: |
+| 243 | 240 | 2 | 1 |
+
+- P7 marks, P8 full coverage, P9 CLI names, P10 play import and modes
+  failed because git archive could not find tree object
+  5fbf315afd4c1dca7607f6acefb95861ce3e1af5. The default checkout used
+  shallow history.
+- T8 commands run in zsh and bash failed with spawnSync zsh ENOENT.
+
+## Standing result
+
+The standing result is the CI run fired by the tip commit. The workflow
+now fetches full history and installs zsh before the suite. The lane
+report records the result and counts for that run.
