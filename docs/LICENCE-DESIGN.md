@@ -84,6 +84,12 @@ Source files inside installed packages are not searched for notices. The limit l
 
 **Project folders.** Every folder that holds `package.json` or one of the Python package files is a project folder, not only the root. A project with `client/` and `server/` folders is common. Dependencies are read for each project folder.
 
+2026-12-29, Choice B, A1, A2 and A6 ruled.
+
+The Python package files are `pyproject.toml`, `setup.py`, `setup.cfg`, `requirements*.txt`, `Pipfile.lock`, `poetry.lock` and `uv.lock`. From `setup.py`, read only literal lists in `install_requires` and `extras_require`. From `setup.cfg`, read `install_requires` and `extras_require`. The file is never run. If a list is built or changed in any other way, `notRead[]` says that indirect packages are not listed.
+
+An installed distribution whose normalized name equals the project's own name is the project itself. It is not a dependency. The name comes from the project's `pyproject.toml`, `setup.cfg` or literal `setup.py` name. If no name is found, the distribution stays a dependency.
+
 **Bundled folders.** A folder below the root is a bundled part if it holds a licence file, or a `package.json` with a licence field. A subfolder `package.json` with no licence field and no licence file belongs to its parent.
 
 **Source notices.** Read each JavaScript and Python source file (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, `.py`), up to 2 MiB. A larger file goes to `notRead[]`. A notice counts only in a comment that starts at the start of a line (`/*`, `//` or `#`), and only if it holds one of:
@@ -95,6 +101,10 @@ Source files inside installed packages are not searched for notices. The limit l
 - `GNU General Public License`, `GNU Lesser General Public License` or `GNU Affero General Public License`
 - `Mozilla Public License`
 - `@license`
+- `Released under the`
+- `Available under`
+
+A comment block that states "Released under the <ID> license" or "Available under <ID> license", with an optional URL and nothing after it on that line, names that licence, as a stated field does. A block that also holds "not", "no", "may", "must" or "only" reads "Unclear". A block that holds a trigger and no such line reads "Unclear".
 
 A comment block is one `/* */` comment, or a run of `//` or `#` lines.
 

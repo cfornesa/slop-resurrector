@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.29.0";
+export const TOOL_VERSION = "0.30.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -34,10 +34,10 @@ for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases])
 const worse = (a: Answer, b: Answer): Answer => rank[a] >= rank[b] ? a : b;
 const lines = (s: string): string[] => s.split(/\r?\n/);
 const lineAt = (s: string, needle: string): number => Math.max(1, lines(s).findIndex(l => l.includes(needle)) + 1);
-const filePattern = /^(?:licen[cs]e|copying|unlicense)(?:\.(?:txt|md|rst|markdown)|[-_](?:MIT|ISC|BSD|APACHE|GPL|LGPL|AGPL)(?:[.\w-]*))?$/i;
+const filePattern = /^(?:license.*|licen[cs]e|copying|unlicense)(?:\.(?:txt|md|rst|markdown)|[-_](?:MIT|ISC|BSD|APACHE|GPL|LGPL|AGPL)(?:[.\w-]*))?$/i;
 const noticePattern = /^notice(?:[._-].*)?$/i;
 const sourcePattern = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/i;
-const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license"];
+const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license", "Released under the", "Available under"];
 const ignored = new Set([".git", "node_modules", ".venv", "venv", "env", "runs", "dist"]);
 const textCache = new Map<string, string[]>();
 
@@ -283,7 +283,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
   const notices = new Set<string>();
   function walk(folder: string): void {
     const names = list(folder);
-    if (names.includes("package.json") || names.some(n => n === "pyproject.toml" || /^requirements.*\.txt$/.test(n) || ["Pipfile.lock","poetry.lock","uv.lock"].includes(n))) projects.push(folder);
+    if (names.includes("package.json") || names.some(n => ["pyproject.toml", "setup.py", "setup.cfg"].includes(n) || /^requirements.*\.txt$/.test(n) || ["Pipfile.lock","poetry.lock","uv.lock"].includes(n))) projects.push(folder);
     if (folder !== repo) {
       let hasField = false;
       if (names.includes("package.json")) {
@@ -323,6 +323,11 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
           if (spdx && !matches(block)) {
             const result = expression(spdx, part.name);
             Object.assign(part, result, { licenceId: spdx, chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: start + 1 });
+          } else if (block.includes("Released under the") || block.includes("Available under")) {
+            const id = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m)?.[1];
+            const guarded = /\b(?:not|no|may|must|only)\b/i.test(block);
+            const result = id && !guarded ? expression(id, part.name) : { answer: "Unclear" as Answer, conditions: [], chosen: null, reason: "The licence text of " + part.name + " does not match a known licence. It may have been changed." };
+            Object.assign(part, result, { licenceId: id ?? null, declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: start + 1 });
           } else {
             decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
             part.foundIn = "source-block";
@@ -392,7 +397,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
         parts.push(part);
       }
     }
-    const names = list(folder).filter(n => ["pyproject.toml","poetry.lock","uv.lock","Pipfile.lock"].includes(n) || /^requirements.*\.txt$/.test(n));
+    const names = list(folder).filter(n => ["pyproject.toml","setup.py","setup.cfg","poetry.lock","uv.lock","Pipfile.lock"].includes(n) || /^requirements.*\.txt$/.test(n));
     if (!names.length) continue;
     const pyFiles = names.flatMap(name => { const text = read(join(folder, name)); return text === null ? [] : [{ name, text }]; });
     const parsed = pythonNames(pyFiles);
@@ -406,7 +411,14 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       const text = read(meta);
       if (text) { const name = text.match(/^Name:\s*(.+)$/m)?.[1]; if (name) installed.set(normalized(name), join(site, n)); }
     }
+    const projectName = pyFiles.map(f => {
+      if (f.name === "pyproject.toml") return f.text.match(/\[project\]([^\[]*)/m)?.[1]?.match(/^name\s*=\s*["']([^"']+)["']/m)?.[1];
+      if (f.name === "setup.cfg") return f.text.match(/\[metadata\]([^\[]*)/m)?.[1]?.match(/^name\s*=\s*([^\s#;]+)/m)?.[1];
+      if (f.name === "setup.py") return f.text.match(/\bname\s*=\s*["']([^"']+)["']/)?.[1];
+      return undefined;
+    }).find(Boolean);
     const all = new Set([...parsed.names.map(normalized), ...(!locked ? installed.keys() : [])]);
+    if (projectName && installed.has(normalized(projectName))) all.delete(normalized(projectName));
     for (const name of [...all].sort()) {
       const dir = installed.get(name);
       const pip = pyFiles.find(f => f.name === "Pipfile.lock");
