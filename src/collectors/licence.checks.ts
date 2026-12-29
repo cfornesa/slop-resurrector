@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.31.0");
+    assert.equal(packed.toolVersion, "0.32.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -408,3 +408,33 @@ fixture("L3 G1", r => licenceSite(r,"pygments","License-Expression: BSD-2-Clause
   partCheck(r,"pygments",conditional,"BSD-2-Clause",siteBase("pygments") + "METADATA",2));
 fixture("L3 G3", r => licenceSite(r,"pysocks","License: BSD","LICENSE","Copyright 2006 Dan-Haim. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification,\nare permitted provided that the following conditions are met:\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n3. Neither the name of Dan Haim nor the names of his contributors may be used\n   to endorse or promote products derived from this software without specific\n   prior written permission.\n   \nTHIS SOFTWARE IS PROVIDED BY DAN HAIM \"AS IS\" AND ANY EXPRESS OR IMPLIED\nWARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO\nEVENT SHALL DAN HAIM OR HIS CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,\nINCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA\nOR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF\nLIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT\nOF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMANGE.\n"), r =>
   partCheck(r,"pysocks","Unclear",null,siteBase("pysocks") + "LICENSE",1));
+
+fixture("L3 case 8b root", r => {
+  json(r, "package.json", { dependencies: { dep: "1" } });
+}, r => {
+  const p = r.parts.find(p => p.kind === "root"); assert.ok(p);
+  assert.equal(p.answer, "Unclear"); assert.equal(p.file, null); assert.equal(p.line, null);
+  assert.ok(p.reason?.includes("The tool searched ."));
+}, "no");
+fixture("L3 case 8b installed", r => {
+  licenceSite(r, "dep", "", "unused", "");
+  rmSync(join(r, siteBase("dep"), "unused"));
+}, r => {
+  const p = r.parts.find(p => p.name === "dep"); assert.ok(p);
+  assert.equal(p.answer, "Unclear"); assert.equal(p.file, null); assert.equal(p.line, null);
+  assert.ok(p.reason?.includes("The tool searched " + siteBase("dep").slice(0, -1) + "."));
+});
+fixture("L3 case 9", r => {
+  write(r, "requirements-dev.txt", "pytest==8.3.4\nsphinx-rtd-theme==1.0.0\n");
+  write(r, site + "sphinx_rtd_theme-1.dist-info/METADATA", "Name: sphinx_rtd_theme\n");
+  write(r, site + "sphinx_rtd_theme-1.dist-info/LICENSE", mit);
+}, r => partCheck(r, "sphinx-rtd-theme", conditional, "MIT", "requirements-dev.txt", 2));
+fixture("L3 O1", r => {
+  write(r, "requirements-dev.txt", "pytest==8.3.4\npytest-httpbin==2.1.0\n");
+  dist(r, "httpbin", "");
+  write(r, siteBase("httpbin") + "LICENSE", mit);
+}, r => {
+  const p = r.parts.find(p => p.name === "httpbin"); assert.ok(p);
+  assert.equal(p.answer, conditional); assert.equal(p.licenceId, "MIT");
+  assert.equal(p.file, "requirements-dev.txt"); assert.equal(p.line, 2);
+});
