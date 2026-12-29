@@ -17,3 +17,17 @@
 - json-schema-typed-8.0.2.txt — package json-schema-typed, version 8.0.2, LICENSE.md, retrieved 2026-12-29. The text has separate source and documentation copyright statements and a title line and line wrapping changes. The two conditions and disclaimer keep the publisher wording. The stop report classified the differences as (b) copyright statements and (c) non-term changes.
 
 Elastic-2.0 is identified by a stated field only. The publisher page does not state permission to copy the licence document independently.
+
+- rolldown-1.6.0.txt — package rolldown, rolldown/LICENSE, retrieved 2026-12-28. The MIT grant permits copying the text with its notice. The added lines were checked against MIT.txt.
+
+- mkdirp-3.0.1.txt — package mkdirp, mkdirp/LICENSE, retrieved 2026-12-28. The MIT grant permits copying the text with its notice. The added lines were checked against MIT.txt.
+
+- mdurl-2.1.0.txt — package mdurl, mdurl/LICENSE, retrieved 2026-12-28. The MIT grant permits copying the text with its notice. The added lines were checked against MIT.txt.
+
+- polite-json-5.0.0.txt — package polite-json, polite-json/LICENSE.md, retrieved 2026-12-28. The MIT grant permits copying the text with its notice. The added lines were checked against MIT.txt.
+
+- balanced-match-4.0.4.txt — package balanced-match, balanced-match/LICENSE.md, retrieved 2026-12-28. The MIT grant permits copying with the notice. The diagnosis found one inserted heading span and an identical grant sentence.
+
+- brace-expansion-5.1.6.txt — package brace-expansion, brace-expansion/LICENSE, retrieved 2026-12-28. The MIT grant permits copying with the notice. The diagnosis found one inserted heading span and an identical grant sentence.
+
+- typescript-7.1.2.txt — package typescript, version 7.1.2, typescript/LICENSE, retrieved 2026-12-29. The Apache-2.0 text has no appendix. The three installed TypeScript licence files are byte-identical. The terms match the publisher text after presentation cleanup.

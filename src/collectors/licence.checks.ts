@@ -107,3 +107,36 @@ fixture("Narrowed third condition", r => {
   assert.notEqual(narrowed, publisher);
   packages(r, [{ name: "a", id: "BSD-3-Clause", file: narrowed }]);
 }, expect("Unclear", "a"));
+
+function textFixture(name: string, value: string, id: string, answer: string): void {
+  fixture(name, r => {
+    write(r, "LICENSE", value);
+    json(r, "package.json", { license: id });
+  }, r => assert.equal(r.parts.find(p => p.kind === "root")?.answer, answer), "no");
+}
+const mit = text("MIT");
+const apache = text("Apache-2.0");
+textFixture("Appendix brackets", apache.replaceAll("[yyyy]", "{yyyy}").replaceAll("[name of copyright owner]", "{name of copyright owner}"), "Apache-2.0", "Allowed with conditions");
+textFixture("Original code copyright", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Original code Copyright Julian Gruber <julian@example.org>"), "MIT", "Allowed with conditions");
+textFixture("Copyright without year", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright Mathias Bynens <https://example.org/>"), "MIT", "Allowed with conditions");
+textFixture("Wrapped copyright", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright (c) 2020 James Snell\nPiscina contributors listed at https://example.org/\nin the README file."), "MIT", "Allowed with conditions");
+textFixture("Wrapped disclaimer", mit.replace("THE SOFTWARE IS PROVIDED", "THE SOFTWARE\nIS PROVIDED"), "MIT", "Allowed with conditions");
+textFixture("Dropped list markers", apache.replace(/^\s*\([a-d]\) /gm, ""), "Apache-2.0", "Allowed with conditions");
+textFixture("Variant rolldown-1.6.0", text("rolldown-1.6.0"), "MIT", "Allowed with conditions");
+textFixture("Variant mkdirp-3.0.1", text("mkdirp-3.0.1"), "MIT", "Allowed with conditions");
+textFixture("Variant mdurl-2.1.0", text("mdurl-2.1.0"), "MIT", "Allowed with conditions");
+textFixture("Variant polite-json-5.0.0", text("polite-json-5.0.0"), "MIT", "Allowed with conditions");
+textFixture("Reflowed BSD term change", text("BSD-2-Clause").replace("MERCHANTABILITY", "MERCHANTABILITYX").replaceAll(" ", "\n"), "BSD-2-Clause", "Unclear");
+textFixture("Copyright with condition", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example. You must pay a fee."), "MIT", "Unclear");
+textFixture("Entities disclaimer", "Copyright (c) Felix Böhm\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,\nEVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n", "BSD-2-Clause", "Unclear");
+
+textFixture("Copyright with c marker", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright (c) 2015 Tiancheng Timothy Gu"), "MIT", "Allowed with conditions");
+textFixture("Final period absent", mit.trimEnd().replace(/\.$/, ""), "MIT", "Allowed with conditions");
+textFixture("Variant balanced-match", text("balanced-match-4.0.4"), "MIT", "Allowed with conditions");
+textFixture("Variant brace-expansion", text("brace-expansion-5.1.6"), "MIT", "Allowed with conditions");
+textFixture("Apache definition removed", apache.replace("copyright notice that is included in or attached to the work", ""), "Apache-2.0", "Unclear");
+textFixture("Apache markers removed with definition", apache.replace(/^\s*\([a-d]\) /gm, ""), "Apache-2.0", "Allowed with conditions");
+
+textFixture("Attribution continuation", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nPiscina contributors listed at https://github.com/jasnell/piscina#the-team and in the README file."), "MIT", "Allowed with conditions");
+textFixture("Attribution with condition", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nSee https://example.org/ and you shall pay a fee."), "MIT", "Unclear");
+textFixture("TypeScript Apache without appendix", text("typescript-7.1.2"), "Apache-2.0", "Allowed with conditions");

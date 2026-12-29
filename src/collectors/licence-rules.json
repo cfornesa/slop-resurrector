@@ -1,5 +1,5 @@
 {
-  "rulesVersion": "2",
+  "rulesVersion": "3",
   "use": "You change this code, then give it, sell it, or host it for others.",
   "licences": [
     {
@@ -16,6 +16,36 @@
         {
           "file": "MIT.txt",
           "source": "https://opensource.org/license/mit",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "rolldown-1.6.0.txt",
+          "source": "package rolldown, rolldown/LICENSE",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "mkdirp-3.0.1.txt",
+          "source": "package mkdirp, mkdirp/LICENSE",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "mdurl-2.1.0.txt",
+          "source": "package mdurl, mdurl/LICENSE",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "polite-json-5.0.0.txt",
+          "source": "package polite-json, polite-json/LICENSE.md",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "balanced-match-4.0.4.txt",
+          "source": "package balanced-match, balanced-match/LICENSE.md",
+          "retrieved": "2026-12-28"
+        },
+        {
+          "file": "brace-expansion-5.1.6.txt",
+          "source": "package brace-expansion, brace-expansion/LICENSE",
           "retrieved": "2026-12-28"
         }
       ],
@@ -93,6 +123,11 @@
           "file": "Apache-2.0.txt",
           "source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
           "retrieved": "2026-12-28"
+        },
+        {
+          "file": "typescript-7.1.2.txt",
+          "source": "package typescript 7.1.2, typescript/LICENSE",
+          "retrieved": "2026-12-29"
         }
       ],
       "alsoShips": []

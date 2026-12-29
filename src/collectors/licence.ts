@@ -34,16 +34,42 @@ const ignored = new Set([".git", "node_modules", ".venv", "venv", "env", "runs",
 const textCache = new Map<string, string[]>();
 
 function clean(text: string): string {
-  const protectedWords = /\b(?:not|no|may|must|only)\b/i;
+  const protectedWords = /\b(?:not|no|may|must|only|shall|permission|grant(?:ed|s)?|permit(?:ted|s)?|licen[cs]e|conditions?|warrant(?:y|ies)|liabilit(?:y|ies)|liable|disclaim(?:er|s)?|provided|provided that|redistribut(?:e|ion)|rights|reserved|use|without|unless|subject|allowed)\b/i;
   let ls = text.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim()
     .replace(/^(?:\/\*+|\/\/+|#+|\*+\/?|\s*<!--)\s*/, "").replace(/\s*(?:\*\/|-->)$/, "")
     .replace(/^\*\*|\*\*$/g, "").trim());
-  ls = ls.filter(l => !/^(?:copyright\s*(?:\(c\)|©|\d{4}|\[|<)|all rights reserved\.?$)/i.test(l) || protectedWords.test(l));
+  const copyright = /^(?:copyright\b|©|original code copyright\b)/i;
+  const identifying = /\b\d{4}\b|[\w.+-]+@[\w.-]+\.[a-z]+|https?:\/\/\S+/i;
+  const paragraphs: string[][] = [];
+  for (const line of ls) {
+    if (!line) { if (paragraphs.at(-1)?.length) paragraphs.push([]); continue; }
+    if (!paragraphs.length) paragraphs.push([]);
+    paragraphs.at(-1)!.push(line);
+  }
+  const kept: string[] = [];
+  let removedStatement = false;
+  let foundGrant = false;
+  for (const paragraph of paragraphs) {
+    const value = paragraph.join(" ");
+    const isStatement = copyright.test(paragraph[0] ?? "") && identifying.test(value) && !protectedWords.test(value);
+    const isContinuation: boolean = removedStatement && !foundGrant && /https?:\/\/\S+|[\w.+-]+@[\w.-]+\.[a-z]+/i.test(value) && !paragraph.some(line => protectedWords.test(line));
+    removedStatement = isStatement;
+    if (isStatement || isContinuation) continue;
+    if (/\b(?:permission|granted|grant|redistribution)\b/i.test(value)) foundGrant = true;
+    for (const line of paragraph) {
+      const slots = copyright.test(line) ? line.replace(/\{([^{}]+)\}/g, "[$1]") : line;
+      kept.push(slots.replace(/^(?:\([a-z0-9]+\)|\d+\.)\s+/i, "")
+        .replace(/(fields enclosed by brackets\s*["'“”‘’]?\s*)\{\}/i, "$1[]")
+        .replace(/(fields enclosed by brackets\s*["'“”‘’]?\s*)<>/i, "$1[]"));
+    }
+  }
+  ls = kept;
   const first = ls.findIndex(Boolean);
-  if (first >= 0 && /^(?:\(?The MIT License(?: \(MIT\))?\)?|MIT License|(?:The )?ISC License|BSD [23]-Clause License|BSD [23][- ]Clause(?: License)?|Zero-Clause BSD|Apache License|Mozilla Public License|GNU (?:GENERAL PUBLIC LICENSE|LESSER GENERAL PUBLIC LICENSE|AFFERO GENERAL PUBLIC LICENSE))$/i.test(ls[first]!) && !protectedWords.test(ls[first]!)) ls.splice(first, 1);
+  if (first >= 0 && /^(?:\(?The MIT License(?: \(MIT\))?\)?|MIT License|(?:The )?ISC License|BSD [23]-Clause License|BSD [23][- ]Clause(?: License)?|Zero-Clause BSD|Apache License|Mozilla Public License|GNU (?:GENERAL PUBLIC LICENSE|LESSER GENERAL PUBLIC LICENSE|AFFERO GENERAL PUBLIC LICENSE))$/i.test(ls[first]!)) ls.splice(first, 1);
   ls = ls.filter(l => !/^={3,}$/.test(l));
-  return ls.join(" ").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return ls.join(" ").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/\.$/, "");
 }
+
 function matches(text: string): string | null {
   const candidate = clean(text);
   for (const rule of rules.licences) {
@@ -52,7 +78,13 @@ function matches(text: string): string | null {
       refs = rule.texts.map(t => clean(readFileSync(join(dataDir, "licence-texts", t.file), "utf8")));
       textCache.set(rule.id, refs);
     }
-    for (const ref of refs) {
+    for (const reference of refs) {
+      // A publisher copyright template is a name slot. A removed statement
+      // has no text to fill that slot.
+      const template = /^copyright <year> <[^>]+> /.exec(reference);
+      const withoutInitialSlot = template && !candidate.startsWith("copyright ") ? reference.slice(template[0].length) : reference;
+      const appendixSlot = "copyright [yyyy] [name of copyright owner] ";
+      const ref = candidate.includes(appendixSlot) ? withoutInitialSlot : withoutInitialSlot.replace(appendixSlot, "");
       if (candidate === ref) return rule.id;
       const slots = /<[^>]{1,100}>|\[[^\]]{1,100}\]|yyyy|name of copyright owner/g;
       let pos = 0, pattern = "";
