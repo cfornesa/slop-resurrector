@@ -156,10 +156,184 @@ The evidence supports Allowed with conditions for each case below. Keep all appl
 
 The exit check and the owner's screen read are still open.
 
+## Package 1 fix
+
+The first diagnosis found 19 wrong parts and no wrong Allowed answers. The cleanup and whole-text variants reduced the count. The second diagnosis found a removed Apache definition, an escape-html copyright line, two MIT headings and missing final periods. The first correction kept the definition and accepted the named headings. The third diagnosis found a tinypool attribution after the copyright paragraph and three identical TypeScript texts without the appendix. The second correction removes only qualifying statement continuations and accepts the whole no-appendix text. The entities disclaimer still differs.
+
+The suite ran 229 tests, with 228 passed, 0 failed and 1 skipped. All 41 licence fixtures passed. The three new fixtures cover attribution, the shall guard and TypeScript. The previous suite had 226 tests, with 225 passed, 0 failed and 1 skipped.
+
+| Audit | Previous branch | Twice-corrected branch | Statements |
+| --- | --- | --- | --- |
+| Plain | 40 / 11 / 48 | 40 / 11 / 48 | 99 |
+| Sample | 43 / 11 / 45 | 43 / 11 / 45 | 99 |
+
+Counts are PASS / FAIL / INDETERMINATE. Both self totals are Unclear with own code yes and no. fast-uri decides both. escape-html reads Allowed with conditions. The audit exit codes were 2 and 2.
+
+The fix hand check used npm ci at db9a5860f8635adbe9e8b307e5e0bcc57e812a97 and a fresh tool build. The lane files fix-hand-check-licence.json and fix-hand-check-record.md hold the output and marks. Right = 147. Wrong = 1, entities. Wrong rate = 1 / 148 × 100 = 0.68%. Wrong Allowed = 0. Closure = 147 + 1 = 148.
+
+The paired exit audits used the same project shape with different licence fields. Allowed and Not allowed both exited 2. The audit files are in exit-audit-allowed and exit-audit-not-allowed in the lane.
+
+### TypeScript comparison
+
+The three installed LICENSE files for typescript, typescript-7 and @typescript/typescript-darwin-arm64 have SHA-256 a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61. The copied text is from typescript 7.1.2. The table maps each nonblank publisher line to the copied text lines. Whitespace and the four list markers are removed for comparison. Every remaining word matches in order. The publisher appendix has no corresponding lines in the copied text.
+
+| Publisher line | TypeScript line |
+| --- | --- |
+| 2 | 1 |
+| 3 | 3 |
+| 4 | 5 |
+| 6 | 7 |
+| 8 | 9 |
+| 10 | 11 |
+| 11 | 11 |
+| 13 | 13 |
+| 14 | 13 |
+| 16 | 15 |
+| 17 | 15 |
+| 18 | 15 |
+| 19 | 15 |
+| 20 | 15 |
+| 21 | 15 |
+| 22 | 15 |
+| 24 | 17 |
+| 25 | 17 |
+| 27 | 19 |
+| 28 | 19 |
+| 29 | 19 |
+| 31 | 21 |
+| 32 | 21 |
+| 33 | 21 |
+| 34 | 21 |
+| 36 | 23 |
+| 37 | 23 |
+| 38 | 23 |
+| 39 | 23 |
+| 41 | 25 |
+| 42 | 25 |
+| 43 | 25 |
+| 44 | 25 |
+| 45 | 25 |
+| 46 | 25 |
+| 47 | 25 |
+| 49 | 27 |
+| 50 | 27 |
+| 51 | 27 |
+| 52 | 27 |
+| 53 | 27 |
+| 54 | 27 |
+| 55 | 27 |
+| 56 | 27 |
+| 57 | 27 |
+| 58 | 27 |
+| 59 | 27 |
+| 60 | 27 |
+| 61 | 27 |
+| 63 | 29 |
+| 64 | 29 |
+| 65 | 29 |
+| 67 | 31 |
+| 68 | 31 |
+| 69 | 31 |
+| 70 | 31 |
+| 71 | 31 |
+| 72 | 31 |
+| 74 | 33 |
+| 75 | 33 |
+| 76 | 33 |
+| 77 | 33 |
+| 78 | 33 |
+| 79 | 33 |
+| 80 | 33 |
+| 81 | 33 |
+| 82 | 33 |
+| 83 | 33 |
+| 84 | 33 |
+| 85 | 33 |
+| 86 | 33 |
+| 87 | 33 |
+| 88 | 33 |
+| 90 | 35 |
+| 91 | 35 |
+| 92 | 35 |
+| 93 | 35 |
+| 95 | 37 |
+| 96 | 37 |
+| 98 | 39 |
+| 99 | 39 |
+| 101 | 41 |
+| 102 | 41 |
+| 103 | 41 |
+| 104 | 41 |
+| 105 | 41 |
+| 107 | 43 |
+| 108 | 43 |
+| 109 | 43 |
+| 110 | 43 |
+| 111 | 43 |
+| 112 | 43 |
+| 113 | 43 |
+| 114 | 43 |
+| 115 | 43 |
+| 116 | 43 |
+| 117 | 43 |
+| 118 | 43 |
+| 119 | 43 |
+| 120 | 43 |
+| 121 | 43 |
+| 122 | 43 |
+| 124 | 43 |
+| 125 | 43 |
+| 126 | 43 |
+| 127 | 43 |
+| 128 | 43 |
+| 129 | 43 |
+| 131 | 45 |
+| 132 | 45 |
+| 133 | 45 |
+| 134 | 45 |
+| 135 | 45 |
+| 136 | 45 |
+| 137 | 45 |
+| 139 | 47 |
+| 140 | 47 |
+| 141 | 47 |
+| 142 | 47 |
+| 144 | 49 |
+| 145 | 49 |
+| 146 | 49 |
+| 147 | 49 |
+| 148 | 49 |
+| 149 | 49 |
+| 150 | 49 |
+| 151 | 49 |
+| 152 | 49 |
+| 154 | 51 |
+| 155 | 51 |
+| 156 | 51 |
+| 157 | 51 |
+| 158 | 51 |
+| 159 | 51 |
+| 160 | 51 |
+| 161 | 51 |
+| 162 | 51 |
+| 163 | 51 |
+| 164 | 51 |
+| 166 | 53 |
+| 167 | 53 |
+| 168 | 53 |
+| 169 | 53 |
+| 170 | 53 |
+| 171 | 53 |
+| 172 | 53 |
+| 173 | 53 |
+| 174 | 53 |
+| 175 | 53 |
+| 177 | 55 |
+
 ## Pass lines
 
-- B1 PASS. All 19 fixture tests passed, including the accepted variant and narrowed condition.
-- B2 PASS for the no wrong Allowed line. The re-run found 0 wrong Allowed answers in 148 parts. It found 19 wrong Unclear answers. See Remedy C fix.
+- B1 PASS. All 41 licence fixtures passed, including the accepted variants and guards.
+- B2 PASS. The fix hand check found 0 wrong Allowed answers in 148 parts. See Package 1 fix.
 - B3 PASS. The audited subject hash listing did not change in the saved build proof.
 - B4 PASS. The two licence JSON files matched byte for byte in the saved build proof.
 - B5 PASS. All 85 prior verdicts stayed the same in both modes.
@@ -167,6 +341,12 @@ The exit check and the owner's screen read are still open.
 - B7 PASS. The notice lists each shipped text and records the field-only decision.
 - The installed self total is Unclear. The full-collector exit check remains open.
 - The owner screen read in design section 11 remains open.
+
+- N1 PASS. All 41 licence fixtures passed. Both standing guards and the shall guard read Unclear.
+- N2 PASS. fast-uri decides both Unclear self totals.
+- N3 PASS. The hand check found 1 wrong part and 0 wrong Allowed answers.
+- N4 PASS. Both audits match and the paired exit codes are 2 and 2.
+- N5 PASS. The fix and proof commits contain the named files.
 
 ## Changed files
 
