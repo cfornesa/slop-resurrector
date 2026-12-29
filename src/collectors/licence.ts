@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.32.0";
+export const TOOL_VERSION = "0.33.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -34,7 +34,10 @@ for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases])
 const worse = (a: Answer, b: Answer): Answer => rank[a] >= rank[b] ? a : b;
 const lines = (s: string): string[] => s.split(/\r?\n/);
 const lineAt = (s: string, needle: string): number => Math.max(1, lines(s).findIndex(l => l.includes(needle)) + 1);
-const filePattern = /^(?:license.*|licen[cs]e|copying|unlicense)(?:\.(?:txt|md|rst|markdown)|[-_](?:MIT|ISC|BSD|APACHE|GPL|LGPL|AGPL)(?:[.\w-]*))?$/i;
+const filePattern = /^(?:LICENSE|LICENCE|COPYING|UNLICENSE)/i;
+const licenceFolder = /^(?:LICENSES|LICENCES)$/i;
+const attribution = /^(?:AUTHORS|CONTRIBUTORS|NOTICE)/i;
+const pluralDoc = /^(?:LICENSES|LICENCES).*\.(?:md|markdown|rst)$/i;
 const noticePattern = /^notice(?:[._-].*)?$/i;
 const sourcePattern = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/i;
 const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license", "Released under the", "Available under"];
@@ -307,12 +310,23 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
   }
   function licenceFiles(folder: string): Text[] {
     const result: Text[] = [];
+    function add(p: string, name: string, inLicenceFolder: boolean): void {
+      if (sourcePattern.test(name) || (inLicenceFolder && attribution.test(name))) return;
+      const text = read(p);
+      if (text === null) return;
+      if (!inLicenceFolder && pluralDoc.test(name) && !triggers.some(t => text.includes(t)) && !matches(text, name)) return;
+      result.push({ text, file: rel(p), line: 1 });
+    }
     for (const name of list(folder)) {
       const p = join(folder, name);
-      if (filePattern.test(name)) { const text = read(p); if (text !== null) result.push({ text, file: rel(p), line: 1 }); }
-      if (name === "LICENSES") for (const child of list(p)) {
-        const f = join(p, child); const text = read(f); if (text !== null) result.push({ text, file: rel(f), line: 1 });
-      }
+      if (!inside(p)) continue;
+      const st = statSync(p);
+      if (st.isDirectory()) {
+        if (licenceFolder.test(name)) for (const child of list(p)) {
+          const f = join(p, child);
+          if (inside(f) && statSync(f).isFile()) add(f, child, true);
+        }
+      } else if (st.isFile() && filePattern.test(name)) add(p, name, false);
     }
     return result;
   }
@@ -348,7 +362,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
         const text = read(join(folder, "package.json"));
         if (text !== null) try { const d = safeJson(text); hasField = d.license !== undefined || d.licenses !== undefined; } catch { unread(rel(join(folder, "package.json")), "package file is invalid"); }
       }
-      if (hasField || names.some(n => filePattern.test(n))) parts.push(readFolder(folder, "bundled", rel(folder)));
+      if (!licenceFolder.test(basename(folder)) && (hasField || licenceFiles(folder).length > 0)) parts.push(readFolder(folder, "bundled", rel(folder)));
     }
     for (const name of names) {
       if (ignored.has(name)) continue;
@@ -510,13 +524,17 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
         }
         const field: Field | null = value ? { value, file: rel(meta), line: lineAt(text, text.includes(value) ? value : (text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1] ?? value)), foundIn: "installed-metadata" } : null;
         const ts: Text[] = [];
-        const scan = (p: string, depth: number): void => {
+        const scan = (p: string, depth: number, inLicenceFolder = false): void => {
           if (depth > 4) return;
           for (const n of list(p)) {
             const f = join(p, n);
             if (!inside(f)) { unread(rel(f), "link leaves the repo"); continue; }
-            if (statSync(f).isDirectory()) scan(f, depth + 1);
-            else if (filePattern.test(n)) { const t = read(f); if (t !== null) ts.push({ text: t, file: rel(f), line: 1 }); }
+            if (statSync(f).isDirectory()) scan(f, depth + 1, inLicenceFolder || licenceFolder.test(n));
+            else if (!sourcePattern.test(n) && !(inLicenceFolder && attribution.test(n)) && (inLicenceFolder || filePattern.test(n))) {
+              const t = read(f);
+              if (t !== null && (inLicenceFolder || !pluralDoc.test(n) || triggers.some(v => t.includes(v)) || matches(t, n)))
+                ts.push({ text: t, file: rel(f), line: 1 });
+            }
           }
         };
         if (longLicense && (longLicense.length > 100 || longLicense.includes("\n"))) {
