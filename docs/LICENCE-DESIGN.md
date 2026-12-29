@@ -293,6 +293,8 @@ The addresses and terms are not verified in this lane.
 
 ### 5.1 `licence.json`
 
+2026-12-29, Choice 1: Each part records `declaredLicenceId` from its statement and `licenceId` from the identification rules. The declaration is null if no statement names a licence. The header records `toolVersion` and `repoCommit`. The commit is null if the Git files do not identify it.
+
 ```json
 {
   "schemaVersion": "1.0",
