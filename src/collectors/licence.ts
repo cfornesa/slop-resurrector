@@ -1,21 +1,26 @@
+import { screenBaseline, type Baseline } from "./licence-baseline.js";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.27.0";
+export const TOOL_VERSION = "0.28.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
 type Rules = { rulesVersion: string; use: string; licences: Rule[] };
+export type Concern = "forbidden" | "no-licence" | "two-licences" | "text-not-known" | "unknown-name" | "not-read";
+export type BaselineState = "new" | "updated" | "unchanged";
 export type Part = {
+  partialFingerprints: { "licencePart/v1": string }; evidenceHash: string | null; concern: Concern | null; baselineState?: BaselineState;
   kind: "root" | "bundled" | "dependency"; name: string; path: string; version: string | null;
   dev: boolean; foundIn: "licence-file" | "package-field" | "lock-field" | "installed-metadata" | "spdx-line" | "source-block" | "none";
   declaredLicenceId: string | null; licenceId: string | null; chosen: string | null; file: string | null; line: number | null;
   answer: Answer; conditions: string[]; reason: string | null;
 };
 export type Licence = {
-  schemaVersion: "1.0"; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
+  schemaVersion: "1.1"; baseline?: Baseline; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
   decidedBy: { name: string; file: string | null; line: number | null } | null;
   parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
 };
@@ -139,7 +144,20 @@ function expression(value: string | null, name: string): Decision {
 }
 type Field = { value: string | null; file: string; line: number; foundIn: Part["foundIn"] };
 type Text = { text: string; file: string; line: number };
+const digest = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
+function evidence(part: Part, texts: Text[]): void {
+  evidenceEntries.set(part, texts);
+  if (!texts.length) return;
+  const entries = texts.map(t => [t.file, t.text.replace(/\r\n?/g, "\n")]).sort((a,b) => a[0]!.localeCompare(b[0]!, "en"));
+  part.evidenceHash = digest(JSON.stringify(entries));
+}
+const evidenceEntries = new WeakMap<Part, Text[]>();
+function addNotice(part: Part, notice: Text): void {
+  const entries = [...(evidenceEntries.get(part) ?? []), notice];
+  evidence(part, entries);
+}
 function decide(part: Part, field: Field | null, texts: Text[]): void {
+  evidence(part, texts.filter(t => !t.file.endsWith("/METADATA")));
   let value = field?.value ?? null;
   part.declaredLicenceId = value?.startsWith("SEE LICENSE IN ") ? null : value;
   if (value?.startsWith("SEE LICENSE IN ")) {
@@ -172,7 +190,7 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
   if (field) Object.assign(part, { file: field.file, line: field.line, foundIn: field.foundIn });
 }
 function blank(kind: Part["kind"], name: string, path: string, dev = false): Part {
-  return { kind, name, path, version: null, dev, foundIn: "none", declaredLicenceId: null, licenceId: null, chosen: null, file: null, line: null, answer: "Unclear", conditions: [], reason: null };
+  return { partialFingerprints: { "licencePart/v1": "" }, evidenceHash: null, concern: null, kind, name, path, version: null, dev, foundIn: "none", declaredLicenceId: null, licenceId: null, chosen: null, file: null, line: null, answer: "Unclear", conditions: [], reason: null };
 }
 function safeJson(text: string): Record<string, any> { return JSON.parse(text) as Record<string, any>; }
 function fieldFor(data: Record<string, any>, text: string, file: string, foundIn: Field["foundIn"]): Field | null {
@@ -248,12 +266,15 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
     }
     decide(part, field, licenceFiles(folder));
     const notice = list(folder).find(n => noticePattern.test(n));
-    if (notice && read(join(folder, notice)) !== null) {
+    const noticeText = notice ? read(join(folder, notice)) : null;
+    if (notice && noticeText !== null) {
+      addNotice(part, { text: noticeText, file: rel(join(folder, notice)), line: 1 });
       if (part.answer === "Allowed") part.answer = "Allowed with conditions";
       part.conditions.push("Keep the NOTICE file.");
     }
     return part;
   }
+  const places = new Map<Part, string>();
   const root = readFolder(repo, "root", rel(repo));
   parts.push(root);
   const projects: string[] = [];
@@ -304,6 +325,7 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
             decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
             part.foundIn = "source-block";
           }
+          evidence(part, [{ text: block, file: rel(p), line: start + 1 }]);
           part.declaredLicenceId = spdx ?? null;
           notices.add(block); parts.push(part);
         }
@@ -357,7 +379,9 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
           if (text !== null) try { installed = fieldFor(safeJson(text), text, rel(join(path, "package.json")), "package-field"); } catch { unread(rel(path), "package file is invalid"); }
           decide(part, installed ?? field, licenceFiles(path));
           const notice = list(path).find(n => noticePattern.test(n));
-          if (notice && read(join(path, notice)) !== null) {
+          const noticeText = notice ? read(join(path, notice)) : null;
+          if (notice && noticeText !== null) {
+            addNotice(part, { text: noticeText, file: rel(join(path, notice)), line: 1 });
             if (part.answer === "Allowed") part.answer = "Allowed with conditions";
             part.conditions.push("Keep the NOTICE file.");
           }
@@ -387,6 +411,7 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
       let dev = false;
       if (pip) try { const data = safeJson(pip.text); dev = !!data.develop?.[name] && !data.default?.[name]; } catch { unread(rel(join(folder, pip.name)), "lock file is invalid"); }
       const part = blank("dependency", name, dir ? rel(dir) : rel(folder) + "/" + name, dev);
+      places.set(part, rel(folder) + "/" + name);
       if (!dir) {
         part.reason = "not installed"; unread(part.path, "not installed", name);
         const source = pyFiles.find(f => f.text.toLowerCase().includes(name));
@@ -427,6 +452,15 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
   const order = { root: 0, bundled: 1, dependency: 2 };
   parts.sort((a,b) => order[a.kind] - order[b.kind] || a.path.localeCompare(b.path, "en") || a.name.localeCompare(b.name, "en"));
   notRead.sort((a,b) => a.path.localeCompare(b.path, "en") || a.reason.localeCompare(b.reason, "en"));
+  const ordinals = new Map<string, number>();
+  for (const part of parts) {
+    const place = part.kind === "root" ? "." : places.get(part) ?? part.path;
+    const key = JSON.stringify([part.kind, place, part.name]);
+    const ordinal = (ordinals.get(key) ?? 0) + 1;
+    ordinals.set(key, ordinal);
+    part.partialFingerprints = { "licencePart/v1": digest(JSON.stringify([part.kind, place, part.name, ordinal])) };
+    part.concern = concernFor(part);
+  }
   const judged = parts.filter(p => !(p.kind === "root" && ownCode === "yes") && !p.dev);
   let worst: Part | null = null;
   for (const part of judged) if (!worst || rank[part.answer] > rank[worst.answer]) worst = part;
@@ -434,11 +468,21 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
   const unreadPart = notRead.find(n => !parts.some(p => p.path === n.path && p.dev));
   if (unreadPart && rank[answer] < rank.Unclear) {
     answer = "Unclear";
-    return { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+    return { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
       decidedBy: { name: unreadPart.name, file: null, line: null }, parts, notRead };
   }
-  return { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+  return { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
     decidedBy: worst ? { name: worst.name, file: worst.file, line: worst.line } : null, parts, notRead };
+}
+
+function concernFor(part: Part): Concern | null {
+  if (part.answer === "Not allowed") return "forbidden";
+  if (part.answer !== "Unclear") return null;
+  if (part.reason === "not installed") return "not-read";
+  if (part.reason?.includes("states one licence")) return "two-licences";
+  if (part.reason?.includes("does not match a known licence")) return "text-not-known";
+  if (!part.declaredLicenceId && !part.licenceId) return "no-licence";
+  return "unknown-name";
 }
 
 export const limitLines = [
@@ -483,5 +527,6 @@ export function licenceScreen(result: Licence): string[] {
   const dev = result.parts.filter(p => p.dev);
   const worst = dev.reduce<Answer>((a,p) => worse(a,p.answer), "Allowed");
   out.push(dev.length + " packages are used only to build or test. They do not change the answer. Their worst answer is " + worst + ".", ...limitLines);
+  out.push(...screenBaseline(result));
   return out;
 }

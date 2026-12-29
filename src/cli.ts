@@ -2,6 +2,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { applyBaseline, readBaseline } from "./collectors/licence-baseline.js";
 import { inspectLicence, licenceScreen, TOOL_VERSION, type Licence, type OwnCode } from "./collectors/licence.js";
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
@@ -19,12 +20,12 @@ import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
 import { makeVerificationFinding, verificationClasses, writeVerificationFile, type VerificationFinding } from "./adapters/verification-file.js";
 
-type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode };
+type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode; baseline?: string };
 
 function help(): string {
-  return "Usage: slopres licence --repo <path> [--own-code yes|no] [--json]\n" +
-    "       slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no]\n" +
-    "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no]\n";
+  return "Usage: slopres licence --repo <path> [--own-code yes|no] [--baseline <run folder or file>] [--json]\n" +
+    "       slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no] [--baseline <run folder or file>]\n" +
+    "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no] [--baseline <run folder or file>]\n";
 }
 
 function parseArgs(args: string[]): Options {
@@ -44,12 +45,12 @@ function parseArgs(args: string[]): Options {
   const intent = values.get("--intent") ?? "";
   if (!repo || !out) throw new Error("Give --repo and --out.");
   for (const key of values.keys()) {
-    if (!["--repo", "--intent", "--out", "--verification-runs", "--own-code"].includes(key)) throw new Error(`Unknown option ${key}.`);
+    if (!["--repo", "--intent", "--out", "--verification-runs", "--own-code", "--baseline"].includes(key)) throw new Error(`Unknown option ${key}.`);
   }
   const ownCode = values.get("--own-code");
   if (ownCode && ownCode !== "yes" && ownCode !== "no") throw new Error("Use yes or no for --own-code.");
   const verificationRuns = (values.get("--verification-runs") ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((path) => resolve(path));
-  return { repo: resolve(repo), out: resolve(out), ownCode: ownCode === "yes" || ownCode === "no" ? ownCode : "not answered", intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [], verificationRuns };
+  return { repo: resolve(repo), out: resolve(out), baseline: values.get("--baseline"), ownCode: ownCode === "yes" || ownCode === "no" ? ownCode : "not answered", intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [], verificationRuns };
 }
 
 class HelpRequest extends Error {}
@@ -286,6 +287,7 @@ async function listSourceFiles(root: string): Promise<string[]> {
 }
 
 export async function runAudit(options: Options): Promise<string> {
+  const baseline = options.baseline ? readBaseline(options.baseline, options.out) : undefined;
   const dependencyState = await detectDependencyState(options.repo);
   const filesRead = await listSourceFiles(options.repo);
   const intentFiles = options.intent.map((path) => isAbsolute(path) ? path : resolve(options.repo, path));
@@ -299,12 +301,14 @@ export async function runAudit(options: Options): Promise<string> {
   try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
   catch (error) {
     licenceStatus = "failed";
-    licence = { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
+    licence = { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
       ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
       notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
   }
+  if (baseline) applyBaseline(licence, baseline);
   await writeFile(join(output, "licence.json"), JSON.stringify(licence, null, 2) + "\n");
   const licenceSummary = { status: licenceStatus, answer: licence.answer, ownCode: licence.ownCode, rulesVersion: licence.rulesVersion,
+    delta: licence.baseline ? { ...licence.baseline.counts, unsure: licence.baseline.unsure.length } : null,
     parts: licence.parts.length, devParts: licence.parts.filter(p => p.dev).length, notRead: licence.notRead.length, file: "licence.json" };
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
@@ -461,12 +465,14 @@ async function main(args: string[]): Promise<number> {
       let repo: string | undefined;
       let ownCode: OwnCode = "not answered";
       let json = false;
+      let baselinePath: string | undefined;
       for (let i = 1; i < args.length; i++) {
         const key = args[i];
         if (key === "--json") { json = true; continue; }
         const value = args[++i];
         if (!value || value.startsWith("--")) throw new Error("Give a value for " + key + ".");
         if (key === "--repo") repo = resolve(value);
+        else if (key === "--baseline") baselinePath = value;
         else if (key === "--own-code" && (value === "yes" || value === "no")) ownCode = value;
         else throw new Error("Use --repo and optionally --own-code yes|no or --json.");
       }
@@ -478,7 +484,9 @@ async function main(args: string[]): Promise<number> {
           if (answer === "yes" || answer === "no") ownCode = answer;
         } finally { input.close(); }
       }
+      const baseline = baselinePath ? readBaseline(baselinePath) : undefined;
       const result = await inspectLicence(repo, ownCode);
+      if (baseline) applyBaseline(result, baseline);
       process.stdout.write(json ? JSON.stringify(result, null, 2) + "\n" : licenceScreen(result).join("\n") + "\n");
       return 0;
     }
