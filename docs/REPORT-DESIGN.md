@@ -78,7 +78,7 @@ One blind spot: a second notice added above the first in one file shifts the ord
 
 The licence design says that `licence.json` holds no hash of the evidence files. It accepted that limit for line 2 (section 12.1).
 
-**This design proposes to change that limit. The owner decides.**
+Owner ruling, Dec 28, 2026 (O1): add the evidence hash for licence texts, comment blocks and NOTICE files.
 
 Without a hash, one change stays hidden. A licence file is replaced by another text that the tool also cannot match. The answer and the reason stay the same, so the part reads "unchanged".
 

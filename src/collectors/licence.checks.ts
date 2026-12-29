@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.27.0");
+    assert.equal(packed.toolVersion, "0.28.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -192,4 +192,69 @@ test("Licence report headers", async () => {
     rmSync(join(root, ".git"), { recursive: true });
     assert.equal((await inspectLicence(root)).repoCommit, null);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("Report delta P1 to P10", async () => {
+  const root = mkdtempSync(join(tmpdir(), "slop-delta-"));
+  const outside = mkdtempSync(join(tmpdir(), "slop-outside-"));
+  try {
+    const specs = [
+      { name: "p1", id: "MIT", file: text("MIT") },
+      { name: "p2", id: "MIT", file: text("MIT") },
+      { name: "p3", id: "MIT", file: text("MIT") },
+      { name: "p5" },
+      { name: "p6", id: "MIT", file: "Unknown text one" },
+      { name: "p9" }
+    ];
+    packages(root, specs);
+    write(root, "src/notice.ts", "// SPDX-License-Identifier: MIT\nexport const x = 1;\n");
+    write(root, "vendor/LICENSE", text("MIT"));
+    write(root, "requirements.txt", "p10\n");
+    const site = ".venv/lib/python3/site-packages/";
+    write(root, site + "p10-1.dist-info/METADATA", "Name: p10\nVersion: 1\nLicense-Expression: MIT\n");
+    const a = await inspectLicence(root, "yes");
+    const { applyBaseline, readBaseline } = await import("./licence-baseline.js");
+    const saved = join(outside, "a.json");
+    writeFileSync(saved, JSON.stringify(a, null, 2) + "\n");
+    const baseline = readBaseline(saved);
+    packages(root, [
+      specs[0]!, specs[1]!, { name: "p4", id: "ISC", file: text("ISC") },
+      { name: "p5", id: "MIT", file: text("MIT") },
+      { name: "p6", id: "MIT", file: "Unknown text two" },
+      { name: "p9", dev: true }
+    ]);
+    const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+    lock.packages["node_modules/p2"].version = "2.0.0";
+    json(root, "package-lock.json", lock);
+    const { rmSync, symlinkSync } = await import("node:fs");
+    rmSync(join(root, "vendor"), { recursive: true });
+    symlinkSync(outside, join(root, "vendor"));
+    write(root, "src/notice.ts", "\n".repeat(10) + "// SPDX-License-Identifier: MIT\nexport const x = 1;\n");
+    rmSync(join(root, site + "p10-1.dist-info"), { recursive: true });
+    write(root, site + "p10-2.dist-info/METADATA", "Name: p10\nVersion: 2\nLicense-Expression: MIT\n");
+    const b = await inspectLicence(root, "yes");
+    applyBaseline(b, baseline);
+    const expected = ["unchanged", "updated", "absent", "new", "updated", "updated", "unchanged", "unsure", "updated", "updated"];
+    const names = ["p1", "p2", "p3", "p4", "p5", "p6", "src/notice.ts notice", "vendor", "p9", "p10"];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i]!;
+      const actual = b.parts.find(p => p.name === name)?.baselineState
+        ?? (b.baseline?.absent.some(p => p.name === name) ? "absent" : undefined)
+        ?? (b.baseline?.unsure.some(p => p.name === name) ? "unsure" : undefined);
+      assert.equal(actual, expected[i], "P" + (i + 1));
+    }
+    const again = await inspectLicence(root, "yes");
+    applyBaseline(again, baseline);
+    assert.equal(JSON.stringify(b), JSON.stringify(again));
+    const copy = join(outside, "copy.json");
+    writeFileSync(copy, readFileSync(saved));
+    const moved = await inspectLicence(root, "yes");
+    applyBaseline(moved, readBaseline(copy));
+    assert.equal(JSON.stringify(b), JSON.stringify(moved));
+    assert.equal("baseline" in await inspectLicence(root, "yes"), false);
+    assert.ok(b.parts.every(p => /^[a-f0-9]{64}$/.test(p.partialFingerprints["licencePart/v1"])));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
