@@ -377,3 +377,353 @@ The three installed LICENSE files for typescript, typescript-7 and @typescript/t
 - src/play/import.ts
 - src/play/types.ts
 - src/render/report.ts
+
+
+## Screen wording fix
+
+The owner ruled on Dec 28, 2026 that the two screen notes must close before line 2 closes. The fix must apply to the whole screen. The ruling permits only wording and list shape changes.
+
+Rule 1: Each label states in plain words what follows it and reads on its own. The only changed label is “Use checked:”, now “This answer assumes this use:”. “Source:” remains a plain word.
+
+Rule 2: Each entry gives the part name first, then its answer, then its source line when present. The deciding part retains its reason and source. Each licence ID is given in a sentence. The shared licenceScreen function supplies the CLI and report lines. The report builds no licence lines of its own.
+
+The Development check now checks the named build entry and its licence sentence. The new Screen names every part check covers root, bundled and dependency parts and rejects bare licence IDs. The new Screen use line check compares the first two lines, including the exact new use line.
+
+The suite changed from 229 / 228 / 0 / 1 to 231 / 230 / 0 / 1 (total / passed / failed / skipped). Plain stayed 40 / 11 / 48 of 99. Sample stayed 43 / 11 / 45 of 99 (PASS / FAIL / INDETERMINATE). All 105 part records matched the baseline. Both totals stayed Unclear, decided by fast-uri.
+
+The complete output of `node dist/cli.js licence --repo .` is in [Final screen](#final-screen).
+
+### Final screen
+
+```text
+Unclear.
+This answer assumes this use: you change this code, then give it, sell it, or host it for others.
+The tool cannot say yes or no.
+The licence text of fast-uri does not match a known licence. It may have been changed.
+Source: node_modules/fast-uri/LICENSE, line 1.
+This is information, not legal advice.
+You did not say who wrote this code. The tool judges it as code from another person.
+If you wrote it, add --own-code yes to the command.
+. — Allowed with conditions.
+Source: LICENSE, line 1.
+The licence is Apache-2.0.
+src/dashboard/pages.ts notice — Allowed with conditions.
+Source: src/dashboard/pages.ts, line 12.
+The licence is MIT.
+@hono/node-server — Allowed with conditions.
+Source: node_modules/@hono/node-server/package.json, line 82.
+The licence is MIT.
+@modelcontextprotocol/sdk — Allowed with conditions.
+Source: node_modules/@modelcontextprotocol/sdk/package.json, line 5.
+The licence is MIT.
+@types/better-sqlite3 — Allowed with conditions.
+Source: node_modules/@types/better-sqlite3/package.json, line 6.
+The licence is MIT.
+@types/node — Allowed with conditions.
+Source: node_modules/@types/node/package.json, line 6.
+The licence is MIT.
+accepts — Allowed with conditions.
+Source: node_modules/accepts/package.json, line 9.
+The licence is MIT.
+ajv — Allowed with conditions.
+Source: node_modules/ajv/package.json, line 57.
+The licence is MIT.
+ajv-formats — Allowed with conditions.
+Source: node_modules/ajv-formats/package.json, line 32.
+The licence is MIT.
+better-sqlite3 — Allowed with conditions.
+Source: node_modules/better-sqlite3/package.json, line 56.
+The licence is MIT.
+body-parser — Allowed with conditions.
+Source: node_modules/body-parser/package.json, line 9.
+The licence is MIT.
+content-type — Allowed with conditions.
+Source: node_modules/body-parser/node_modules/content-type/package.json, line 18.
+The licence is MIT.
+bytes — Allowed with conditions.
+Source: node_modules/bytes/package.json, line 10.
+The licence is MIT.
+call-bind-apply-helpers — Allowed with conditions.
+Source: node_modules/call-bind-apply-helpers/package.json, line 34.
+The licence is MIT.
+call-bound — Allowed with conditions.
+Source: node_modules/call-bound/package.json, line 48.
+The licence is MIT.
+content-disposition — Allowed with conditions.
+Source: node_modules/content-disposition/package.json, line 16.
+The licence is MIT.
+content-type — Allowed with conditions.
+Source: node_modules/content-type/package.json, line 6.
+The licence is MIT.
+cookie — Allowed with conditions.
+Source: node_modules/cookie/package.json, line 9.
+The licence is MIT.
+cookie-signature — Allowed with conditions.
+Source: node_modules/cookie-signature/package.json, line 8.
+The licence is MIT.
+cors — Allowed with conditions.
+Source: node_modules/cors/package.json, line 6.
+The licence is MIT.
+cross-spawn — Allowed with conditions.
+Source: node_modules/cross-spawn/package.json, line 21.
+The licence is MIT.
+debug — Allowed with conditions.
+Source: node_modules/debug/package.json, line 25.
+The licence is MIT.
+depd — Allowed with conditions.
+Source: node_modules/depd/package.json, line 6.
+The licence is MIT.
+dunder-proto — Allowed with conditions.
+Source: node_modules/dunder-proto/package.json, line 31.
+The licence is MIT.
+ee-first — Allowed with conditions.
+Source: node_modules/ee-first/package.json, line 14.
+The licence is MIT.
+encodeurl — Allowed with conditions.
+Source: node_modules/encodeurl/package.json, line 8.
+The licence is MIT.
+es-define-property — Allowed with conditions.
+Source: node_modules/es-define-property/package.json, line 40.
+The licence is MIT.
+es-errors — Allowed with conditions.
+Source: node_modules/es-errors/package.json, line 44.
+The licence is MIT.
+es-object-atoms — Allowed with conditions.
+Source: node_modules/es-object-atoms/package.json, line 40.
+The licence is MIT.
+escape-html — Allowed with conditions.
+Source: node_modules/escape-html/package.json, line 5.
+The licence is MIT.
+etag — Allowed with conditions.
+Source: node_modules/etag/package.json, line 9.
+The licence is MIT.
+eventsource — Allowed with conditions.
+Source: node_modules/eventsource/package.json, line 54.
+The licence is MIT.
+eventsource-parser — Allowed with conditions.
+Source: node_modules/eventsource-parser/package.json, line 14.
+The licence is MIT.
+express — Allowed with conditions.
+Source: node_modules/express/package.json, line 15.
+The licence is MIT.
+express-rate-limit — Allowed with conditions.
+Source: node_modules/express-rate-limit/package.json, line 9.
+The licence is MIT.
+content-type — Allowed with conditions.
+Source: node_modules/express/node_modules/content-type/package.json, line 18.
+The licence is MIT.
+fast-deep-equal — Allowed with conditions.
+Source: node_modules/fast-deep-equal/package.json, line 26.
+The licence is MIT.
+fast-uri — Unclear.
+Source: node_modules/fast-uri/LICENSE, line 1.
+The licence is BSD-3-Clause.
+The licence text of fast-uri does not match a known licence. It may have been changed.
+finalhandler — Allowed with conditions.
+Source: node_modules/finalhandler/package.json, line 6.
+The licence is MIT.
+forwarded — Allowed with conditions.
+Source: node_modules/forwarded/package.json, line 8.
+The licence is MIT.
+fresh — Allowed with conditions.
+Source: node_modules/fresh/package.json, line 10.
+The licence is MIT.
+function-bind — Allowed with conditions.
+Source: node_modules/function-bind/package.json, line 45.
+The licence is MIT.
+get-intrinsic — Allowed with conditions.
+Source: node_modules/get-intrinsic/package.json, line 41.
+The licence is MIT.
+get-proto — Allowed with conditions.
+Source: node_modules/get-proto/package.json, line 38.
+The licence is MIT.
+gopd — Allowed with conditions.
+Source: node_modules/gopd/package.json, line 41.
+The licence is MIT.
+has-symbols — Allowed with conditions.
+Source: node_modules/has-symbols/package.json, line 53.
+The licence is MIT.
+hasown — Allowed with conditions.
+Source: node_modules/hasown/package.json, line 45.
+The licence is MIT.
+hono — Allowed with conditions.
+Source: node_modules/hono/package.json, line 660.
+The licence is MIT.
+http-errors — Allowed with conditions.
+Source: node_modules/http-errors/package.json, line 10.
+The licence is MIT.
+iconv-lite — Allowed with conditions.
+Source: node_modules/iconv-lite/package.json, line 5.
+The licence is MIT.
+inherits — Allowed with conditions.
+Source: node_modules/inherits/package.json, line 18.
+The licence is ISC.
+ip-address — Allowed with conditions.
+Source: node_modules/ip-address/package.json, line 21.
+The licence is MIT.
+ipaddr.js — Allowed with conditions.
+Source: node_modules/ipaddr.js/package.json, line 33.
+The licence is MIT.
+is-promise — Allowed with conditions.
+Source: node_modules/is-promise/package.json, line 29.
+The licence is MIT.
+isexe — Allowed with conditions.
+Source: node_modules/isexe/package.json, line 21.
+The licence is ISC.
+jose — Allowed with conditions.
+Source: node_modules/jose/package.json, line 61.
+The licence is MIT.
+json-schema-traverse — Allowed with conditions.
+Source: node_modules/json-schema-traverse/package.json, line 22.
+The licence is MIT.
+json-schema-typed — Allowed with conditions.
+Source: node_modules/json-schema-typed/package.json, line 4.
+The licence is BSD-2-Clause.
+math-intrinsics — Allowed with conditions.
+Source: node_modules/math-intrinsics/package.json, line 44.
+The licence is MIT.
+media-typer — Allowed with conditions.
+Source: node_modules/media-typer/package.json, line 6.
+The licence is MIT.
+merge-descriptors — Allowed with conditions.
+Source: node_modules/merge-descriptors/package.json, line 5.
+The licence is MIT.
+mime-db — Allowed with conditions.
+Source: node_modules/mime-db/package.json, line 10.
+The licence is MIT.
+mime-types — Allowed with conditions.
+Source: node_modules/mime-types/package.json, line 10.
+The licence is MIT.
+ms — Allowed with conditions.
+Source: node_modules/ms/package.json, line 29.
+The licence is MIT.
+negotiator — Allowed with conditions.
+Source: node_modules/negotiator/package.json, line 10.
+The licence is MIT.
+content-type — Allowed with conditions.
+Source: node_modules/negotiator/node_modules/content-type/package.json, line 18.
+The licence is MIT.
+node-addon-api — Allowed with conditions.
+Source: node_modules/node-addon-api/package.json, line 445.
+The licence is MIT.
+object-assign — Allowed with conditions.
+Source: node_modules/object-assign/package.json, line 5.
+The licence is MIT.
+object-inspect — Allowed with conditions.
+Source: node_modules/object-inspect/package.json, line 87.
+The licence is MIT.
+on-finished — Allowed with conditions.
+Source: node_modules/on-finished/package.json, line 9.
+The licence is MIT.
+once — Allowed with conditions.
+Source: node_modules/once/package.json, line 32.
+The licence is ISC.
+parseurl — Allowed with conditions.
+Source: node_modules/parseurl/package.json, line 10.
+The licence is MIT.
+path-key — Allowed with conditions.
+Source: node_modules/path-key/package.json, line 5.
+The licence is MIT.
+path-to-regexp — Allowed with conditions.
+Source: node_modules/path-to-regexp/package.json, line 19.
+The licence is MIT.
+pkce-challenge — Allowed with conditions.
+Source: node_modules/pkce-challenge/package.json, line 44.
+The licence is MIT.
+proxy-addr — Allowed with conditions.
+Source: node_modules/proxy-addr/package.json, line 6.
+The licence is MIT.
+qs — Allowed with conditions.
+Source: node_modules/qs/package.json, line 84.
+The licence is BSD-3-Clause.
+range-parser — Allowed with conditions.
+Source: node_modules/range-parser/package.json, line 11.
+The licence is MIT.
+raw-body — Allowed with conditions.
+Source: node_modules/raw-body/package.json, line 10.
+The licence is MIT.
+require-from-string — Allowed with conditions.
+Source: node_modules/require-from-string/package.json, line 5.
+The licence is MIT.
+router — Allowed with conditions.
+Source: node_modules/router/package.json, line 9.
+The licence is MIT.
+safer-buffer — Allowed with conditions.
+Source: node_modules/safer-buffer/package.json, line 15.
+The licence is MIT.
+send — Allowed with conditions.
+Source: node_modules/send/package.json, line 11.
+The licence is MIT.
+serve-static — Allowed with conditions.
+Source: node_modules/serve-static/package.json, line 6.
+The licence is MIT.
+setprototypeof — Allowed with conditions.
+Source: node_modules/setprototypeof/package.json, line 29.
+The licence is ISC.
+shebang-command — Allowed with conditions.
+Source: node_modules/shebang-command/package.json, line 5.
+The licence is MIT.
+shebang-regex — Allowed with conditions.
+Source: node_modules/shebang-regex/package.json, line 5.
+The licence is MIT.
+side-channel — Allowed with conditions.
+Source: node_modules/side-channel/package.json, line 40.
+The licence is MIT.
+side-channel-list — Allowed with conditions.
+Source: node_modules/side-channel-list/package.json, line 34.
+The licence is MIT.
+side-channel-map — Allowed with conditions.
+Source: node_modules/side-channel-map/package.json, line 34.
+The licence is MIT.
+side-channel-weakmap — Allowed with conditions.
+Source: node_modules/side-channel-weakmap/package.json, line 40.
+The licence is MIT.
+statuses — Allowed with conditions.
+Source: node_modules/statuses/package.json, line 10.
+The licence is MIT.
+toidentifier — Allowed with conditions.
+Source: node_modules/toidentifier/package.json, line 25.
+The licence is MIT.
+tree-sitter-wasms — Allowed.
+Source: node_modules/tree-sitter-wasms/package.json, line 7.
+The licence is Unlicense.
+type-is — Allowed with conditions.
+Source: node_modules/type-is/package.json, line 9.
+The licence is MIT.
+content-type — Allowed with conditions.
+Source: node_modules/type-is/node_modules/content-type/package.json, line 18.
+The licence is MIT.
+typescript — Allowed with conditions.
+Source: node_modules/typescript/package.json, line 6.
+The licence is Apache-2.0.
+undici-types — Allowed with conditions.
+Source: node_modules/undici-types/package.json, line 13.
+The licence is MIT.
+unpipe — Allowed with conditions.
+Source: node_modules/unpipe/package.json, line 6.
+The licence is MIT.
+vary — Allowed with conditions.
+Source: node_modules/vary/package.json, line 6.
+The licence is MIT.
+web-tree-sitter — Allowed with conditions.
+Source: node_modules/web-tree-sitter/package.json, line 24.
+The licence is MIT.
+which — Allowed with conditions.
+Source: node_modules/which/package.json, line 14.
+The licence is ISC.
+wrappy — Allowed with conditions.
+Source: node_modules/wrappy/package.json, line 24.
+The licence is ISC.
+zod — Allowed with conditions.
+Source: node_modules/zod/package.json, line 5.
+The licence is MIT.
+zod-to-json-schema — Allowed with conditions.
+Source: node_modules/zod-to-json-schema/package.json, line 68.
+The licence is ISC.
+4 packages are used only to build or test. They do not change the answer. Their worst answer is Allowed with conditions.
+The tool reads licences and notices. It cannot find code that was copied with no notice.
+It reports licences and bundled parts. It does not prove where code came from.
+It does not check whether two licences can be combined.
+A licence file does not prove that the person who added it owned the code.
+A build tool can copy a development package into your program. The tool cannot see that.
+```
