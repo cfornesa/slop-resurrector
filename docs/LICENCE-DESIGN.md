@@ -142,7 +142,9 @@ New reading, all in `src/collectors/licence.ts`:
 1. A stated field: `package.json`, lock entry, `METADATA`, or SPDX line.
 2. Text comparison of licence files and blocks with known texts.
 
-For `METADATA` the field order is `License-Expression`, then `License` when it is one known ID or alias, then the licence classifiers through the alias list. A long `License` value is treated as a licence text. The classifier "BSD License" names no single licence and reads as unknown.
+For `METADATA` the field order is `License-Expression`, then `License` when it is one known ID or alias, then the licence classifiers through the alias list. A long `License` value is treated as a licence text. "BSD", "BSD License" and "BSD-like" name a family, not one licence. When the field is a family name and every licence file matches a known ID in that family, the part has those IDs. Otherwise it reads "Unclear".
+
+Owner ruling, Dec 29, 2026, Choice B, A7.
 
 ### 2.2 When a field and a file both exist
 
@@ -165,7 +167,9 @@ The licence that ships a second text names it in the data file. LGPL-3.0 also sh
 - `WITH` exceptions read as unknown.
 - A legacy `licenses` array reads as unknown, because it does not say whether the user may choose.
 - `UNLICENSED` is the npm way to say that no use is granted. It reads "Not allowed".
-- `-or-later` and `-only` forms map to the same data entry through `aliases`. Only exact aliases count. No fuzzy match on names.
+- `-or-later` and `-only` forms map to the same data entry through `aliases`. Licence IDs and aliases are compared without regard to letter case. Only listed IDs and aliases count. No fuzzy match on names.
+
+Owner ruling, Dec 29, 2026, Choice B, A3.
 
 ### 2.4 Text comparison
 
@@ -180,6 +184,26 @@ Then the two texts must be equal, character for character. There is no score and
 
 - Extra text before or after the licence makes it unequal. This includes a clause added after "END OF TERMS AND CONDITIONS".
 - A licence can have several accepted texts, for example with and without its appendix. Each is a whole text.
+
+Owner ruling, Dec 29, 2026, Choice B, A4.
+
+The title line is the first line when it is the name of a listed licence, or when it equals the name of the part, ignoring letter case.
+
+Owner ruling, Dec 29, 2026, Choice B, A8.
+
+The following are accepted whole texts, each stored as its own file with its publisher or package: Apache-2.0 without the appendix and without the "END OF TERMS AND CONDITIONS" line; the `uglify-js` BSD-2-Clause text; the `idna` 2.10 BSD-3-Clause text; the `pygments` BSD-2-Clause text.
+
+Owner ruling, Dec 29, 2026, Choice B, A9.
+
+A publisher's standard notice that refers to a licence (the Apache appendix notice, the MPL Exhibit A notice) is an accepted text of that licence only when a stated field names the same ID. The `certifi` notice file is stored as one whole text.
+
+Owner ruling, Dec 29, 2026, Choice B, A10.
+
+A licence file whose whole cleaned text equals a stored pointer text that offers "either" of named files in the same folder → the IDs of those files, joined with OR. If a named file is absent or matches no known text, or any other licence file exists, the part reads "Unclear".
+
+Owner ruling, Dec 29, 2026, Choice B, A11.
+
+In a source comment block (not a licence file), a known text matches when it runs from the licence title or copyright line to the licence's last sentence, and no other line of the block holds the word "may", "must", "only", "shall", "permission", "condition", "use", "sell" or "commercial".
 
 Owner ruling, Dec 28, 2026, Fix package 1. The re-run found 19 wrong parts of 148, 12.84 percent, with 0 wrong Allowed. The cleanup covers slot brackets, copyright statements and presentation. The named added-line MIT texts are accepted as whole variants. Class (d) stays Unclear. The entities disclaimer does not match. Correction, Dec 28, 2026: the diagnoses showed a removed Apache definition, an escape-html copyright line, two inserted MIT headings and three missing final periods. The paragraph test and final-period rule preserve the definition and absorb the presentation differences. The two heading variants are stored as whole texts.
 

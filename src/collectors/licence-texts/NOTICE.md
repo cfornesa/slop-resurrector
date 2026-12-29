@@ -31,3 +31,13 @@ Elastic-2.0 is identified by a stated field only. The publisher page does not st
 - brace-expansion-5.1.6.txt — package brace-expansion, brace-expansion/LICENSE, retrieved 2026-12-28. The MIT grant permits copying with the notice. The diagnosis found one inserted heading span and an identical grant sentence.
 
 - typescript-7.1.2.txt — package typescript, version 7.1.2, typescript/LICENSE, retrieved 2026-12-29. The Apache-2.0 text has no appendix. The three installed TypeScript licence files are byte-identical. The terms match the publisher text after presentation cleanup.
+
+- Apache-2.0-cut.txt and Apache-2.0-notice.txt — Apache Software Foundation, https://www.apache.org/licenses/LICENSE-2.0.txt, retrieved 2026-12-29. Section 2 grants reproduction and distribution rights.
+- MPL-2.0-notice.txt — Mozilla, https://www.mozilla.org/media/MPL/2.0/index.txt, retrieved 2026-12-29. Section 2 grants reproduction and distribution rights for covered software.
+- uglify-js.txt — package uglify-js, LICENSE, retrieved 2026-12-29. The BSD grant permits redistribution with the notice.
+- idna-2.10.txt — package idna 2.10, LICENSE.rst, retrieved 2026-12-29. The BSD grant permits redistribution with the notice.
+- pygments-2.21.1.txt — package pygments 2.21.1, LICENSE, retrieved 2026-12-29. The BSD grant permits redistribution with the notice.
+- certifi-2026.11.20.txt — package certifi 2026.11.20, LICENSE, retrieved 2026-12-29. The notice names the Mozilla Public License 2.0.
+- packaging-pointer.txt — package packaging, LICENSE, retrieved 2026-12-29. The package offers Apache-2.0 or BSD-2-Clause.
+
+- requests-toolbelt-1.0.0.txt — package requests-toolbelt 1.0.0, LICENSE, retrieved 2026-12-29. The standard Apache notice refers to the Apache-2.0 terms.

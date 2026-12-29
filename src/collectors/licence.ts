@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.30.0";
+export const TOOL_VERSION = "0.31.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -30,7 +30,7 @@ const rules: Rules = JSON.parse(readFileSync(join(dataDir, "licence-rules.json")
 export const scoreRules = rules.score;
 const rank: Record<Answer, number> = { Allowed: 0, "Allowed with conditions": 1, Unclear: 2, "Not allowed": 3 };
 const ids = new Map<string, Rule>();
-for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases]) ids.set(key, rule);
+for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases]) ids.set(key.toLowerCase(), rule);
 const worse = (a: Answer, b: Answer): Answer => rank[a] >= rank[b] ? a : b;
 const lines = (s: string): string[] => s.split(/\r?\n/);
 const lineAt = (s: string, needle: string): number => Math.max(1, lines(s).findIndex(l => l.includes(needle)) + 1);
@@ -40,12 +40,20 @@ const sourcePattern = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/i;
 const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license", "Released under the", "Available under"];
 const ignored = new Set([".git", "node_modules", ".venv", "venv", "env", "runs", "dist"]);
 const textCache = new Map<string, string[]>();
+function referenceText(file: string): string {
+  try { return readFileSync(join(dataDir, "licence-texts", file), "utf8"); }
+  catch { throw Error("The tool could not read the licence reference " + file + "."); }
+}
 
-function clean(text: string): string {
+function clean(text: string, name = ""): string {
   const protectedWords = /\b(?:not|no|may|must|only|shall|permission|grant(?:ed|s)?|permit(?:ted|s)?|licen[cs]e|conditions?|warrant(?:y|ies)|liabilit(?:y|ies)|liable|disclaim(?:er|s)?|provided|provided that|redistribut(?:e|ion)|rights|reserved|use|without|unless|subject|allowed)\b/i;
-  let ls = text.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim()
+  let ls = text.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim().replace(/^#\.\s+/, "")
     .replace(/^(?:\/\*+|\/\/+|#+|\*+\/?|\s*<!--)\s*/, "").replace(/\s*(?:\*\/|-->)$/, "")
     .replace(/^\*\*|\*\*$/g, "").trim());
+  const firstLine = ls.findIndex(Boolean);
+  const removedTitle = firstLine >= 0 && (ids.has(ls[firstLine]!.toLowerCase()) || !!name && ls[firstLine]!.toLowerCase() === name.toLowerCase());
+  if (removedTitle) ls.splice(firstLine, 1);
+  ls = ls.map(l => /^copyright\b/i.test(l) ? l.replace(/\s+All rights reserved\.?$/i, "") : l);
   const copyright = /^(?:copyright\b|©|original code copyright\b)/i;
   const identifying = /\b\d{4}\b|[\w.+-]+@[\w.-]+\.[a-z]+|https?:\/\/\S+/i;
   const paragraphs: string[][] = [];
@@ -73,13 +81,13 @@ function clean(text: string): string {
   }
   ls = kept;
   const first = ls.findIndex(Boolean);
-  if (first >= 0 && /^(?:\(?The MIT License(?: \(MIT\))?\)?|MIT License|(?:The )?ISC License|BSD [23]-Clause License|BSD [23][- ]Clause(?: License)?|Zero-Clause BSD|Apache License|Mozilla Public License|GNU (?:GENERAL PUBLIC LICENSE|LESSER GENERAL PUBLIC LICENSE|AFFERO GENERAL PUBLIC LICENSE))$/i.test(ls[first]!)) ls.splice(first, 1);
+  if (!removedTitle && first >= 0 && /^(?:\(?The MIT License(?: \(MIT\))?\)?|MIT License|(?:The )?ISC License|BSD [23]-Clause License|BSD [23][- ]Clause(?: License)?|Zero-Clause BSD|Apache License|Mozilla Public License|GNU (?:GENERAL PUBLIC LICENSE|LESSER GENERAL PUBLIC LICENSE|AFFERO GENERAL PUBLIC LICENSE))$/i.test(ls[first]!)) ls.splice(first, 1);
   ls = ls.filter(l => !/^={3,}$/.test(l));
   return ls.join(" ").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/\.$/, "");
 }
 
-function matches(text: string): string | null {
-  const candidate = clean(text);
+function matches(text: string, name = ""): string | null {
+  const candidate = clean(text, name);
   for (const rule of rules.licences) {
     let refs = textCache.get(rule.id);
     if (!refs) {
@@ -112,11 +120,26 @@ type Decision = { answer: Answer; conditions: string[]; chosen: string | null; r
 function unknown(id: string | null, name: string): Decision {
   return { answer: "Unclear", conditions: [], chosen: null, reason: id ? "The tool does not know the licence " + id + "." : "No licence was found for " + name + ". This does not mean that you may use it freely. It also does not mean that use is not allowed. You may hold a permission that the tool cannot see." };
 }
+function sourceMatch(block: string, name: string): string | null {
+  const ls = lines(block);
+  const guard = /\b(?:may|must|only|shall|permission|condition|use|sell|commercial)\b/i;
+  for (let start = 0; start < ls.length; start++) {
+    const title = ls[start]!.replace(/^\s*(?:\/\*+|\/\/+|#+|\*+\/?)\s*/, "").trim();
+    if (!ids.has(title.toLowerCase()) && !/(?:MIT License|Copyright|BSD [23]-Clause|Apache License|Mozilla Public License|ISC License|GNU .* License)/i.test(title)) continue;
+    if (ls.slice(0, start).some(l => guard.test(l))) continue;
+    for (let end = start + 1; end <= ls.length; end++) {
+      if (ls.slice(end).some(l => guard.test(l))) continue;
+      const id = matches(ls.slice(start, end).join("\n"), name);
+      if (id) return id;
+    }
+  }
+  return null;
+}
 function expression(value: string | null, name: string): Decision {
   if (!value) return unknown(null, name);
   if (value === "UNLICENSED") return { answer: "Not allowed", conditions: [], chosen: null, reason: null };
   const tokens = value.match(/\(|\)|[^\s()]+/g) ?? [];
-  if (ids.has(value)) tokens.splice(0, tokens.length, value);
+  if (ids.has(value.toLowerCase())) tokens.splice(0, tokens.length, value);
   let pos = 0;
   function atom(): Decision {
     const token = tokens[pos++];
@@ -125,7 +148,7 @@ function expression(value: string | null, name: string): Decision {
       if (tokens[pos++] !== ")") throw Error();
       return result;
     }
-    const rule = token ? ids.get(token) : undefined;
+    const rule = token ? ids.get(token.toLowerCase()) : undefined;
     return rule ? { answer: rule.answer, conditions: [...rule.conditions], chosen: token!, reason: null } : unknown(token ?? null, name);
   }
   function and(): Decision {
@@ -167,10 +190,44 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
     texts = texts.filter(t => t.file === join(dirname(field!.file), target).split(sep).join("/"));
     value = null;
   }
-  const matched = texts.map(t => ({ ...t, id: matches(t.text) }));
+  const matched = texts.map(t => {
+    let id = matches(t.text, part.name);
+    if (!id && value) {
+      for (const [file, licence] of [["Apache-2.0-notice.txt", "Apache-2.0"], ["requests-toolbelt-1.0.0.txt", "Apache-2.0"], ["MPL-2.0-notice.txt", "MPL-2.0"], ["certifi-2026.11.20.txt", "MPL-2.0"]]) {
+        const reference = referenceText(file!);
+        if (clean(t.text) === clean(reference) && ids.get(value.toLowerCase())?.id === licence) id = licence!;
+      }
+    }
+    return { ...t, id };
+  });
+  const family = value && /^(?:BSD|BSD License|BSD-like)$/i.test(value);
+  // A pointer is valid only when the folder contains exactly its named files.
+  if (texts.length) {
+    const pointer = texts.find(t => clean(t.text) === clean(referenceText("packaging-pointer.txt")));
+    if (pointer) {
+      const a = texts.find(t => t.file === join(dirname(pointer.file), "LICENSE.APACHE").split(sep).join("/"));
+      const b = texts.find(t => t.file === join(dirname(pointer.file), "LICENSE.BSD").split(sep).join("/"));
+      const ai = a && matches(a.text, part.name), bi = b && matches(b.text, part.name);
+      if (texts.length === 3 && ai && bi) {
+        const id = ai + " OR " + bi;
+        if (!value || value.toLowerCase() === id.toLowerCase()) {
+          Object.assign(part, expression(id, part.name), { licenceId: id, chosen: expression(id, part.name).chosen, foundIn: field?.foundIn ?? "licence-file", file: field?.file ?? pointer.file, line: field?.line ?? pointer.line });
+          return;
+        }
+      }
+    }
+  }
+  if (family && matched.length && matched.every(t => t.id?.startsWith("BSD-"))) {
+    const id = [...new Set(matched.map(t => t.id!))].join(" AND ");
+    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
+  }
+  if (family && matched.length) {
+    const bad = matched.find(t => !t.id || !t.id.startsWith("BSD-"))!;
+    Object.assign(part, { answer: "Unclear", licenceId: null, chosen: null, conditions: [], foundIn: "licence-file", file: bad.file, line: bad.line, reason: "The licence text of " + part.name + " does not match a known licence. It may have been changed." }); return;
+  }
   const fieldDecision = expression(value, part.name);
   const named = value?.match(/[A-Za-z0-9][A-Za-z0-9.+-]*/g) ?? [];
-  const allowedIds = new Set(named.flatMap(n => { const rule = ids.get(n); return rule ? [rule.id, ...rule.alsoShips] : []; }));
+  const allowedIds = new Set(named.flatMap(n => { const rule = ids.get(n.toLowerCase()); return rule ? [rule.id, ...rule.alsoShips] : []; }));
   if (value && fieldDecision.answer === "Unclear") {
     Object.assign(part, fieldDecision, { licenceId: value, foundIn: field!.foundIn, file: field!.file, line: field!.line }); return;
   }
@@ -180,11 +237,11 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
       reason: bad.id ? part.name + " states one licence, but its licence file states another." : "The licence text of " + part.name + " does not match a known licence. It may have been changed." }); return;
   }
   if (value && field) {
-    Object.assign(part, fieldDecision, { licenceId: value, chosen: value.includes("OR") ? fieldDecision.chosen : null, foundIn: field.foundIn, file: field.file, line: field.line }); return;
+    Object.assign(part, fieldDecision, { licenceId: ids.get(value.toLowerCase())?.id ?? value, chosen: value.includes("OR") ? fieldDecision.chosen : null, foundIn: field.foundIn, file: field.file, line: field.line }); return;
   }
   if (matched.length) {
     const distinct = [...new Set(matched.map(t => t.id!))];
-    const filtered = distinct.filter(id => !distinct.some(other => ids.get(other)?.alsoShips.includes(id)));
+    const filtered = distinct.filter(id => !distinct.some(other => ids.get(other.toLowerCase())?.alsoShips.includes(id)));
     const id = filtered.join(" AND ");
     Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
   }
@@ -329,7 +386,10 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
             const result = id && !guarded ? expression(id, part.name) : { answer: "Unclear" as Answer, conditions: [], chosen: null, reason: "The licence text of " + part.name + " does not match a known licence. It may have been changed." };
             Object.assign(part, result, { licenceId: id ?? null, declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: start + 1 });
           } else {
-            decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
+            const id = sourceMatch(block, part.name);
+            if (id) {
+              Object.assign(part, expression(id, part.name), { licenceId: id, foundIn: "source-block", file: rel(p), line: start + 1 });
+            } else decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
             part.foundIn = "source-block";
           }
           evidence(part, [{ text: block, file: rel(p), line: start + 1 }]);
@@ -436,14 +496,14 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
         let value = text.match(/^License-Expression:\s*(.+)$/m)?.[1]?.trim() ?? null;
         if (!value) {
           const raw = text.match(/^License:\s*([^\n]+)$/m)?.[1]?.trim();
-          if (raw && ids.has(raw)) value = raw;
+          if (raw && (ids.has(raw.toLowerCase()) || /^(?:BSD|BSD License|BSD-like)$/i.test(raw))) value = raw;
         }
         if (!value) {
           const classifier = text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1];
           const aliases: Record<string,string> = { "MIT License": "MIT", "Apache Software License": "Apache-2.0", "ISC License (ISCL)": "ISC", "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0" };
           value = classifier ? aliases[classifier] ?? classifier : null;
         }
-        const field: Field | null = value ? { value, file: rel(meta), line: lineAt(text, value), foundIn: "installed-metadata" } : null;
+        const field: Field | null = value ? { value, file: rel(meta), line: lineAt(text, text.includes(value) ? value : (text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1] ?? value)), foundIn: "installed-metadata" } : null;
         const ts: Text[] = [];
         const scan = (p: string, depth: number): void => {
           if (depth > 4) return;

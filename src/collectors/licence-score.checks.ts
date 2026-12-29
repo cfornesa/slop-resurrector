@@ -18,7 +18,7 @@ function part(i: number, answer: Part["answer"] = "Allowed"): Part {
     file: null, line: null, answer, conditions: [], reason: null };
 }
 function data(parts: Part[]): Licence {
-  return { schemaVersion: "1.2", toolVersion: "0.30.0", repoCommit: null, rulesVersion: "5",
+  return { schemaVersion: "1.2", toolVersion: "0.31.0", repoCommit: null, rulesVersion: "6",
     use: "", ownCode: "yes", answer: "Unclear", decidedBy: null, parts, notRead: [] };
 }
 function score(d: Licence) { return scoreLicence(d, d.baseline, scoreRules); }
