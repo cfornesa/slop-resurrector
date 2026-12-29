@@ -590,28 +590,30 @@ Kill lines:
 
 ## 7. Open choices
 
+Owner ruling, Dec 28, 2026: all 21 choices are accepted as recommended, including O1 and O7. This is not a build go.
+
 Rule each line. A ruling is recorded here and is not a build go.
 
-| No. | Choice | Recommendation | Reason |
-| --- | --- | --- | --- |
-| O1 | Change the accepted limit and add `evidenceHash` for licence texts (1.4) | Yes | Without it a replaced licence text can read "unchanged" |
-| O2 | Pass mark | 90% | A small project with 10 parts can pass with 1 open part |
-| O3 | Badge level 1 | 90% | Same as the pass mark, so each pass has a badge |
-| O4 | Badge level 2 | 95% | A clear step for projects with many parts |
-| O5 | Badge level 3 | 100% | It means that nothing is left open |
-| O6 | A Not allowed part blocks the pass | Yes | A badge beside a forbidden use would mislead |
-| O7 | A report with an Unclear total may get a badge, with the answer beside it | Yes | Otherwise the badge repeats the total answer and shows no progress |
-| O8 | Points for `forbidden` | 5 | The part must be replaced or permission obtained |
-| O9 | Points for `no-licence` | 3 | Usually needs the author or a replacement |
-| O10 | Points for `two-licences` | 2 | A person must find which statement is right |
-| O11 | Points for `text-not-known` | 2 | A person must read and compare one text |
-| O12 | Points for `unknown-name` | 2 | A person must read one licence |
-| O13 | Points for `not-read` | 1 | Often one install command settles many at once |
-| O14 | Show both open and settled points | Yes | Open points need no baseline; settled points show progress |
-| O15 | Score in summaries and screen only, not companion or dashboard | Yes | Keeps one point tally in play |
-| O16 | Summaries both printed and written, three depths in one file | Yes | A run folder keeps a copy, and the command still writes nothing |
-| O17 | Option name `--summary`, apart from play modes | Yes | Play modes change card selection, not wording depth |
-| O18 | Baseline only by name, no automatic search | Yes | It keeps a run's output fixed by named inputs |
-| O19 | A moved part reads as gone and new | Accept | Guessing a move could hide a new part |
-| O20 | `schemaVersion` 1.1, then 1.2 | Yes | A reader can tell which fields to expect |
-| O21 | Ship in two parts (5.2) | Yes | Two version gaps in play instead of four |
+| No. | Choice | Recommendation | Reason | State |
+| --- | --- | --- | --- | --- |
+| O1 | Change the accepted limit and add `evidenceHash` for licence texts (1.4) | Yes | Without it a replaced licence text can read "unchanged" | Ruled |
+| O2 | Pass mark | 90% | A small project with 10 parts can pass with 1 open part | Ruled |
+| O3 | Badge level 1 | 90% | Same as the pass mark, so each pass has a badge | Ruled |
+| O4 | Badge level 2 | 95% | A clear step for projects with many parts | Ruled |
+| O5 | Badge level 3 | 100% | It means that nothing is left open | Ruled |
+| O6 | A Not allowed part blocks the pass | Yes | A badge beside a forbidden use would mislead | Ruled |
+| O7 | A report with an Unclear total may get a badge, with the answer beside it | Yes | Otherwise the badge repeats the total answer and shows no progress | Ruled |
+| O8 | Points for `forbidden` | 5 | The part must be replaced or permission obtained | Ruled |
+| O9 | Points for `no-licence` | 3 | Usually needs the author or a replacement | Ruled |
+| O10 | Points for `two-licences` | 2 | A person must find which statement is right | Ruled |
+| O11 | Points for `text-not-known` | 2 | A person must read and compare one text | Ruled |
+| O12 | Points for `unknown-name` | 2 | A person must read one licence | Ruled |
+| O13 | Points for `not-read` | 1 | Often one install command settles many at once | Ruled |
+| O14 | Show both open and settled points | Yes | Open points need no baseline; settled points show progress | Ruled |
+| O15 | Score in summaries and screen only, not companion or dashboard | Yes | Keeps one point tally in play | Ruled |
+| O16 | Summaries both printed and written, three depths in one file | Yes | A run folder keeps a copy, and the command still writes nothing | Ruled |
+| O17 | Option name `--summary`, apart from play modes | Yes | Play modes change card selection, not wording depth | Ruled |
+| O18 | Baseline only by name, no automatic search | Yes | It keeps a run's output fixed by named inputs | Ruled |
+| O19 | A moved part reads as gone and new | Accept | Guessing a move could hide a new part | Ruled |
+| O20 | `schemaVersion` 1.1, then 1.2 | Yes | A reader can tell which fields to expect | Ruled |
+| O21 | Ship in two parts (5.2) | Yes | Two version gaps in play instead of four | Ruled |
