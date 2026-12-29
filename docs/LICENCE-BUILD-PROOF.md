@@ -393,6 +393,14 @@ The suite changed from 229 / 228 / 0 / 1 to 231 / 230 / 0 / 1 (total / passed / 
 
 The complete output of `node dist/cli.js licence --repo .` is in [Final screen](#final-screen).
 
+The screen naming work first ran in the wrong clone. Two local commits on codex/licence-screen-name-continuation used the old build commit c254e4f5fe4f98e22e64ec0e953357631d8d6632 as their base. Neither commit reached the remote. This lane replaces them with a new implementation on the screen wording branch.
+
+The shared screen now names the root "This project". It names a bundled part by its file base name followed by "notice". The Source line keeps the full path. The owner ruled that package names must print exactly, including the slash in a scoped name. Part records and answers stayed unchanged.
+
+On the self screen, "." became "This project". "src/dashboard/pages.ts notice" became "pages.ts notice". "@hono/node-server" stayed "@hono/node-server".
+
+The extended Screen names every part check passed. It checks all three names and rejects paths in entry names. The full suite ran 231 / 230 / 0 / 1 (total / passed / failed / skipped). Plain stayed 40 / 11 / 48 of 99. Sample stayed 43 / 11 / 45 of 99 (PASS / FAIL / INDETERMINATE). All 105 part records matched the baseline. The total stayed Unclear, decided by fast-uri. The JSON still names the root ".".
+
 ### Final screen
 
 ```text
@@ -404,10 +412,10 @@ Source: node_modules/fast-uri/LICENSE, line 1.
 This is information, not legal advice.
 You did not say who wrote this code. The tool judges it as code from another person.
 If you wrote it, add --own-code yes to the command.
-. — Allowed with conditions.
+This project — Allowed with conditions.
 Source: LICENSE, line 1.
 The licence is Apache-2.0.
-src/dashboard/pages.ts notice — Allowed with conditions.
+pages.ts notice — Allowed with conditions.
 Source: src/dashboard/pages.ts, line 12.
 The licence is MIT.
 @hono/node-server — Allowed with conditions.
