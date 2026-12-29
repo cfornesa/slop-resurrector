@@ -366,6 +366,8 @@ A licence answer never changes an audit exit code. "Not allowed" from an audit s
 
 ## 6. Wording
 
+Owner ruling, Dec 28, 2026: Each label is a plain phrase that states what follows it and reads on its own. Each part entry starts with the part name, then gives its answer and its source line when present. The same shape applies to root, bundled and dependency parts, including the deciding part.
+
 Each block below is the exact text the tool writes. Words in braces are filled in. No sentence has more than 25 words (NFR-05).
 
 ### 6.1 The four answers

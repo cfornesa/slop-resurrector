@@ -425,7 +425,7 @@ export const limitLines = [
 export function licenceScreen(result: Licence): string[] {
   const part = result.parts.find(p => p.name === result.decidedBy?.name && p.file === result.decidedBy?.file);
   const source = result.decidedBy?.file ? "Source: " + result.decidedBy.file + ", line " + result.decidedBy.line + "." : "Source: no licence file was found in " + (result.decidedBy?.name ?? ".") + ".";
-  const out = [result.answer + ".", "Use checked: you change this code, then give it, sell it, or host it for others."];
+  const out = [result.answer + ".", "This answer assumes this use: you change this code, then give it, sell it, or host it for others."];
   if (result.answer === "Allowed") out.push("No licence that the tool read puts a condition on this use.");
   if (result.answer === "Allowed with conditions") {
     const conditions = result.parts.filter(p => !p.dev && !(p.kind === "root" && result.ownCode === "yes")).flatMap(p => p.conditions);
@@ -437,9 +437,12 @@ export function licenceScreen(result: Licence): string[] {
   if (result.ownCode === "yes") out.push("You said that you wrote this code. The tool does not judge your own code. It still judges each part from other authors.");
   else if (result.ownCode === "no") out.push("You said that you did not write this code. The tool judges the whole project.");
   else out.push("You did not say who wrote this code. The tool judges it as code from another person.", "If you wrote it, add --own-code yes to the command.");
-  for (const p of result.parts.filter(p => p.answer === "Unclear" || p.answer === "Not allowed")) {
-    if (p.kind === "root" && result.ownCode === "yes") continue;
-    out.push(p.reason ?? "A licence that the tool read forbids this use: " + p.name + ".", p.file ? "Source: " + p.file + ", line " + p.line + "." : "Source: no licence file was found in " + p.path + ".");
+  for (const p of result.parts) {
+    out.push(p.name + " — " + p.answer + ".");
+    if (p.file) out.push("Source: " + p.file + ", line " + p.line + ".");
+    if (p.licenceId) out.push("The licence is " + p.licenceId + ".");
+    if (p.reason) out.push(p.reason);
+    else if (p.answer === "Not allowed") out.push("A licence that the tool read forbids this use: " + p.name + ".");
   }
   const missing = result.notRead.filter(n => n.reason === "not installed").length;
   if (missing) out.push(missing + " packages are not installed. Install the packages, then run this command again.");
@@ -448,7 +451,6 @@ export function licenceScreen(result: Licence): string[] {
     out.push("The tool could not read " + n.name + ": " + n.reason + ". It does not count as allowed.");
   const dev = result.parts.filter(p => p.dev);
   const worst = dev.reduce<Answer>((a,p) => worse(a,p.answer), "Allowed");
-  for (const id of [...new Set(dev.map(p => p.licenceId).filter((id): id is string => !!id))]) out.push(id);
   out.push(dev.length + " packages are used only to build or test. They do not change the answer. Their worst answer is " + worst + ".", ...limitLines);
   return out;
 }

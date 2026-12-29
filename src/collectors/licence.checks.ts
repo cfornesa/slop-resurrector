@@ -89,7 +89,8 @@ fixture("Development", r => packages(r, [{ name: "runtime", id: "MIT" }, { name:
   expect("Allowed with conditions", "runtime")(r);
   assert.equal(r.parts.find(p => p.name === "build")?.dev, true);
   const screen = licenceScreen(r).join("\n");
-  assert.match(screen, /GPL-3.0/);
+  assert.match(screen, /build — Allowed with conditions\./);
+  assert.match(screen, /The licence is GPL-3.0\./);
   assert.match(screen, /1 packages are used only to build or test. They do not change the answer. Their worst answer is Allowed with conditions./);
   assert.match(screen, /A build tool can copy a development package into your program. The tool cannot see that./);
   assert.equal(JSON.stringify(r), JSON.stringify(r));
@@ -140,3 +141,21 @@ textFixture("Apache markers removed with definition", apache.replace(/^\s*\([a-d
 textFixture("Attribution continuation", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nPiscina contributors listed at https://github.com/jasnell/piscina#the-team and in the README file."), "MIT", "Allowed with conditions");
 textFixture("Attribution with condition", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nSee https://example.org/ and you shall pay a fee."), "MIT", "Unclear");
 textFixture("TypeScript Apache without appendix", text("typescript-7.1.2"), "Apache-2.0", "Allowed with conditions");
+
+fixture("Screen names every part", r => {
+  json(r, "package.json", { license: "Apache-2.0", dependencies: { a: "1" } });
+  json(r, "package-lock.json", { packages: { "node_modules/a": { license: "MIT" } } });
+  json(r, "node_modules/a/package.json", { license: "MIT" });
+  write(r, "vendor/LICENSE", text("MIT"));
+}, r => {
+  assert.deepEqual(new Set(r.parts.map(p => p.kind)), new Set(["root", "bundled", "dependency"]));
+  const screen = licenceScreen(r);
+  for (const p of r.parts) assert.ok(screen.includes(p.name + " — " + p.answer + "."), p.name);
+  for (const p of r.parts) if (p.licenceId) assert.ok(!screen.includes(p.licenceId), p.name);
+}, "no");
+fixture("Screen use line", () => {}, r => {
+  assert.deepEqual(licenceScreen(r).slice(0, 2), [
+    r.answer + ".",
+    "This answer assumes this use: you change this code, then give it, sell it, or host it for others."
+  ]);
+});
