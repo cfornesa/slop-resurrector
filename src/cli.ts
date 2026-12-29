@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { inspectLicence, licenceScreen, type Licence, type OwnCode } from "./collectors/licence.js";
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
@@ -17,11 +19,12 @@ import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
 import { makeVerificationFinding, verificationClasses, writeVerificationFile, type VerificationFinding } from "./adapters/verification-file.js";
 
-type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[] };
+type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode };
 
 function help(): string {
-  return "Usage: slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>]\n" +
-    "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>]\n";
+  return "Usage: slopres licence --repo <path> [--own-code yes|no] [--json]\n" +
+    "       slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no]\n" +
+    "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no]\n";
 }
 
 function parseArgs(args: string[]): Options {
@@ -41,10 +44,12 @@ function parseArgs(args: string[]): Options {
   const intent = values.get("--intent") ?? "";
   if (!repo || !out) throw new Error("Give --repo and --out.");
   for (const key of values.keys()) {
-    if (!["--repo", "--intent", "--out", "--verification-runs"].includes(key)) throw new Error(`Unknown option ${key}.`);
+    if (!["--repo", "--intent", "--out", "--verification-runs", "--own-code"].includes(key)) throw new Error(`Unknown option ${key}.`);
   }
+  const ownCode = values.get("--own-code");
+  if (ownCode && ownCode !== "yes" && ownCode !== "no") throw new Error("Use yes or no for --own-code.");
   const verificationRuns = (values.get("--verification-runs") ?? "").split(",").map((x) => x.trim()).filter(Boolean).map((path) => resolve(path));
-  return { repo: resolve(repo), out: resolve(out), intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [], verificationRuns };
+  return { repo: resolve(repo), out: resolve(out), ownCode: ownCode === "yes" || ownCode === "no" ? ownCode : "not answered", intent: intent ? intent.split(",").map((x) => x.trim()).filter(Boolean) : [], verificationRuns };
 }
 
 class HelpRequest extends Error {}
@@ -289,6 +294,18 @@ export async function runAudit(options: Options): Promise<string> {
   const runDate = new Date().toISOString().slice(0, 10);
   const output = resolve(options.out);
   await mkdir(output, { recursive: true });
+  let licence: Licence;
+  let licenceStatus: "ok" | "failed" = "ok";
+  try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
+  catch (error) {
+    licenceStatus = "failed";
+    licence = { schemaVersion: "1.0", rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
+      ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
+      notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
+  }
+  await writeFile(join(output, "licence.json"), JSON.stringify(licence, null, 2) + "\n");
+  const licenceSummary = { status: licenceStatus, answer: licence.answer, ownCode: licence.ownCode, rulesVersion: licence.rulesVersion,
+    parts: licence.parts.length, devParts: licence.parts.filter(p => p.dev).length, notRead: licence.notRead.length, file: "licence.json" };
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
   const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
@@ -307,8 +324,9 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.25.0",
+    toolVersion: "0.26.0",
     dependencyState,
+    licence: licenceSummary,
     filesReadCount: filesRead.length,
     filesRead,
     intentFiles,
@@ -339,7 +357,7 @@ export async function runAudit(options: Options): Promise<string> {
   };
   await writeFile(join(output, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
   const notParsedImports = extracted.relations.filter((relation) => relation.kind === "imports" && relation.reasonClass === "NOT-PARSED").length;
-  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, excludedLines: intentParsing.excludedLines, markerNotes: intentParsing.markerNotes, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState };
+  const reportData = { repoName: basename(options.repo), runDate, filesRead, intentFiles, excludedLines: intentParsing.excludedLines, markerNotes: intentParsing.markerNotes, verdictCounts: run.verdictCounts, collectors: run.collectors, parsedFiles: extracted.filesParsed, failedFiles: extracted.errors.length, notParsedImports, spaghettiCoverage: {}, dependencyState, licence };
   await writeReport(output, reportData, intent, sarif.runs[0]?.results ?? [], pseudocode);
   let intentResult = await evaluateIntent(options.repo, output, filesRead, intent, sarif.runs[0]?.results ?? [], pseudocode);
   await attachSourceLines(options.repo, intentResult.results);
@@ -421,7 +439,7 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.25.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.26.0" }, graphFindings, graphIntents);
   graph.close();
   return output;
 }
@@ -439,6 +457,31 @@ async function main(args: string[]): Promise<number> {
     return 0;
   }
   try {
+    if (args[0] === "licence") {
+      let repo: string | undefined;
+      let ownCode: OwnCode = "not answered";
+      let json = false;
+      for (let i = 1; i < args.length; i++) {
+        const key = args[i];
+        if (key === "--json") { json = true; continue; }
+        const value = args[++i];
+        if (!value || value.startsWith("--")) throw new Error("Give a value for " + key + ".");
+        if (key === "--repo") repo = resolve(value);
+        else if (key === "--own-code" && (value === "yes" || value === "no")) ownCode = value;
+        else throw new Error("Use --repo and optionally --own-code yes|no or --json.");
+      }
+      if (!repo) throw new Error("Give --repo.");
+      if (!json && ownCode === "not answered" && process.stdin.isTTY && process.stdout.isTTY) {
+        const input = createInterface({ input: process.stdin, output: process.stdout });
+        try {
+          const answer = (await input.question("Did you write this code? (yes or no)\n")).trim().toLowerCase();
+          if (answer === "yes" || answer === "no") ownCode = answer;
+        } finally { input.close(); }
+      }
+      const result = await inspectLicence(repo, ownCode);
+      process.stdout.write(json ? JSON.stringify(result, null, 2) + "\n" : licenceScreen(result).join("\n") + "\n");
+      return 0;
+    }
     const options = parseArgs(args);
     const output = await runAudit(options);
     process.stdout.write(`Audit run written to ${output}.\n`);

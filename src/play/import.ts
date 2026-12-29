@@ -93,7 +93,7 @@ export function readRun(folder: string, seq: number): Run {
   return {
     type: "run-imported", seq, importedAt: new Date().toISOString(), repoPath: resolve(run.repoPath),
     toolVersion: run.toolVersion, runDate: run.runDate, runFolder: folder, intentFiles: run.intentFiles,
-    collectors: run.collectors.map((c: Json) => ({name:c.name,status:c.status})), dependencyState: run.dependencyState,
+    collectors: run.collectors.map((c: Json) => ({name:c.name,status:c.status})), dependencyState: run.dependencyState, ...(run.licence?.answer ? { licenceAnswer: String(run.licence.answer) } : {}),
     filesRead: run.filesRead, failedFiles,
     unresolvedCounts: {
       imports: relations.filter(r => r.kind === "imports" && r.to === "UNRESOLVED").length,

@@ -164,12 +164,20 @@ A file matches a licence only if it is equal to one of that licence's texts afte
 1. Normalise line ends. Remove comment marks and Markdown marks at the start of lines.
 2. Remove the title line and copyright statement lines. A statement line starts with "Copyright" followed by `(c)`, `©`, a year, `[` or `<`, or is "All rights reserved". A line that holds "not", "no", "may", "must" or "only" is never removed.
 3. Fill name slots, such as the owner name in BSD-3-Clause. A slot is at most 100 characters and may not hold those same five words.
-4. Remove quote marks. Join spaces. Ignore letter case.
+4. Remove list markers at the start of items. Remove quote marks. Join all whitespace, including paragraph wraps, to one space. Ignore letter case. Remove one full stop at the end of the cleaned text.
 
 Then the two texts must be equal, character for character. There is no score and no threshold. A near match is "Unclear", never the known licence.
 
 - Extra text before or after the licence makes it unequal. This includes a clause added after "END OF TERMS AND CONDITIONS".
 - A licence can have several accepted texts, for example with and without its appendix. Each is a whole text.
+
+Owner ruling, Dec 28, 2026, Fix package 1. The re-run found 19 wrong parts of 148, 12.84 percent, with 0 wrong Allowed. The cleanup covers slot brackets, copyright statements and presentation. The named added-line MIT texts are accepted as whole variants. Class (d) stays Unclear. The entities disclaimer does not match. Correction, Dec 28, 2026: the diagnoses showed a removed Apache definition, an escape-html copyright line, two inserted MIT headings and three missing final periods. The paragraph test and final-period rule preserve the definition and absorb the presentation differences. The two heading variants are stored as whole texts.
+
+A paragraph immediately after a removed copyright statement is part of that statement if it contains a URL or email address, has no grant, condition or disclaimer word, and comes before the first grant. Keep the whole paragraph if any test fails.
+
+The TypeScript Apache-2.0 text without the appendix is an accepted whole text. The terms match the publisher text after presentation cleanup.
+
+Owner ruling, Dec 29, 2026: The second correction answers the third diagnosis of the tinypool attribution and TypeScript appendix.
 
 ### 2.5 Parts that cannot be read
 
@@ -546,6 +554,8 @@ Each fixture gives its expected answer, with a file and line. The foreign repo h
 | Subfolder | A package with no licence declared by `client/package.json` | It is listed, Unclear |
 
 **The named real case.** This repo, installed, own code yes: total "Allowed with conditions". `src/dashboard/pages.ts` gives one bundled MIT part (Simple.css) with its line. With own code no, the root reads Apache-2.0 from `LICENSE`.
+
+Amendment, Dec 28, 2026, by owner ruling after the build: the expected total for this repo, installed, is Unclear, not Allowed with conditions. The deciding part is fast-uri. Its BSD-3-Clause text narrows the third condition: it protects the names of contributors only and omits the copyright holder. That is a term difference, so the text matches no known licence and the part reads Unclear under sections 2.2 and 2.4. The bundled Simple.css part still reads MIT, the root still reads Apache-2.0 when the own-code answer is no, and the json-schema-typed part reads BSD-2-Clause through an accepted variant text added under section 2.4.
 
 **Other checks.** Two runs give identical `licence.json` bytes. A file listing with hashes of the audited repo is the same before and after. A source search finds no network import. An audit with a "Not allowed" answer keeps its exit code. Suite and both audits are compared with the lane's baseline.
 

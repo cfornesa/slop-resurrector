@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { inspectLicence, licenceScreen } from "./licence.js";
+
+const textDir = join(process.cwd(), "src/collectors/licence-texts");
+const text = (id: string): string => readFileSync(join(textDir, id + ".txt"), "utf8");
+function write(root: string, file: string, value: string): void {
+  const path = join(root, file); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, value);
+}
+function json(root: string, file: string, value: unknown): void { write(root, file, JSON.stringify(value, null, 2)); }
+function fixture(name: string, setup: (root: string) => void, check: (r: Awaited<ReturnType<typeof inspectLicence>>) => void | Promise<void>, own: "yes" | "no" = "yes"): void {
+  test("Licence " + name, async () => {
+    const root = mkdtempSync(join(tmpdir(), "slop-lic-"));
+    try {
+      setup(root);
+      const result = await inspectLicence(root, own);
+      for (const part of result.parts) {
+        if (part.kind === "root" && own === "yes") continue;
+        if (part.file && part.line) {
+          const evidence = readFileSync(join(root, part.file), "utf8").split(/\r?\n/);
+          assert.ok(part.line <= evidence.length, part.name);
+        } else assert.equal(part.answer, "Unclear", part.name);
+      }
+      await check(result);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+}
+function packages(root: string, specs: Array<{ name: string; id?: string; file?: string; dev?: boolean }>): void {
+  const dependencies: Record<string,string> = {};
+  const devDependencies: Record<string,string> = {};
+  const entries: Record<string,unknown> = {};
+  for (const s of specs) {
+    (s.dev ? devDependencies : dependencies)[s.name] = "1.0.0";
+    entries["node_modules/" + s.name] = { version: "1.0.0", ...(s.id ? { license: s.id } : {}), ...(s.dev ? { dev: true } : {}) };
+    json(root, "node_modules/" + s.name + "/package.json", { name: s.name, ...(s.id ? { license: s.id } : {}) });
+    if (s.file) write(root, "node_modules/" + s.name + "/LICENSE", s.file);
+  }
+  json(root, "package.json", { dependencies, devDependencies });
+  json(root, "package-lock.json", { packages: entries });
+}
+function expect(answer: string, name?: string): (r: Awaited<ReturnType<typeof inspectLicence>>) => void {
+  return r => {
+    assert.equal(r.answer, answer);
+    assert.ok(r.decidedBy);
+    const part = name ? r.parts.find(p => p.name === name) : r.parts.find(p => p.name === r.decidedBy?.name);
+    assert.ok(part);
+    assert.ok(part.file && part.line && part.line > 0 || part.kind === "root" && part.answer === "Unclear");
+  };
+}
+fixture("Allowed", r => packages(r, [{ name: "a", id: "0BSD", file: text("0BSD") }]), expect("Allowed", "a"));
+fixture("Conditions", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") }]), expect("Allowed with conditions", "a"));
+fixture("Not allowed", r => write(r, "vendor/LICENSE", text("PolyForm-Noncommercial-1.0.0")), expect("Not allowed"));
+fixture("Unclear", r => packages(r, [{ name: "a" }]), expect("Unclear", "a"));
+fixture("OR", r => packages(r, [{ name: "a", id: "MIT OR PolyForm-Noncommercial-1.0.0" }]), r => {
+  expect("Allowed with conditions", "a")(r); assert.equal(r.parts.find(p => p.name === "a")?.chosen, "MIT");
+});
+fixture("AND", r => packages(r, [{ name: "a", id: "MIT AND Elastic-2.0" }]), expect("Not allowed", "a"));
+fixture("No licence", () => {}, r => { expect("Unclear")(r); assert.match(licenceScreen(r).join("\n"), /No licence was found/); }, "no");
+fixture("Own code", r => packages(r, [{ name: "a", id: "0BSD" }]), r => {
+  expect("Allowed", "a")(r); assert.equal(r.parts[0]?.answer, "Unclear");
+});
+fixture("Changed text", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") + "\nAn extra restriction." }]), expect("Unclear", "a"));
+fixture("Added after end", r => packages(r, [{ name: "a", id: "Apache-2.0", file: text("Apache-2.0") + "\nAn extra restriction." }]), expect("Unclear", "a"));
+fixture("Source block", r => write(r, "src/a.ts", "/*\n" + text("MIT").split("\n").map(l => " * " + l).join("\n") + "\n */\nexport const x = 1;"), r => {
+  expect("Allowed with conditions")(r); assert.ok(r.parts.some(p => p.kind === "bundled" && p.file === "src/a.ts" && p.line === 1));
+});
+fixture("Missing node_modules", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); json(r, "package-lock.json", { packages: { "node_modules/a": { license: "MIT" } } });
+}, r => { expect("Unclear", "a")(r); assert.ok(r.notRead.some(n => n.reason === "not installed")); assert.match(licenceScreen(r).join("\n"), /1 packages are not installed/); });
+fixture("No licence field", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); json(r, "package-lock.json", { packages: { "node_modules/a": {} } });
+}, expect("Unclear", "a"));
+fixture("Other lock", r => {
+  json(r, "package.json", { dependencies: { a: "1" } }); write(r, "yarn.lock", "");
+}, r => { expect("Unclear", "a")(r); assert.ok(r.notRead.some(n => n.reason === "indirect packages are not listed")); });
+fixture("Python", r => {
+  write(r, "requirements.txt", "alpha\nbeta\ngamma\n");
+  for (const [name, field] of [["alpha", "License-Expression: MIT"], ["beta", "Classifier: License :: OSI Approved :: MIT License"], ["gamma", ""]])
+    write(r, ".venv/lib/python3/site-packages/" + name + "-1.dist-info/METADATA", "Name: " + name + "\n" + field + "\n");
+}, r => {
+  assert.equal(r.parts.find(p => p.name === "alpha")?.answer, "Allowed with conditions");
+  assert.equal(r.parts.find(p => p.name === "beta")?.answer, "Allowed with conditions");
+  assert.equal(r.parts.find(p => p.name === "gamma")?.answer, "Unclear");
+});
+fixture("Development", r => packages(r, [{ name: "runtime", id: "MIT" }, { name: "build", id: "GPL-3.0", dev: true }]), r => {
+  expect("Allowed with conditions", "runtime")(r);
+  assert.equal(r.parts.find(p => p.name === "build")?.dev, true);
+  const screen = licenceScreen(r).join("\n");
+  assert.match(screen, /GPL-3.0/);
+  assert.match(screen, /1 packages are used only to build or test. They do not change the answer. Their worst answer is Allowed with conditions./);
+  assert.match(screen, /A build tool can copy a development package into your program. The tool cannot see that./);
+  assert.equal(JSON.stringify(r), JSON.stringify(r));
+});
+fixture("Subfolder", r => {
+  json(r, "client/package.json", { dependencies: { a: "1" } });
+  json(r, "client/package-lock.json", { packages: { "node_modules/a": {} } });
+  json(r, "client/node_modules/a/package.json", {});
+}, expect("Unclear", "a"));
+
+fixture("Accepted variant", r => packages(r, [{ name: "a", id: "BSD-2-Clause", file: text("json-schema-typed-8.0.2") }]), expect("Allowed with conditions", "a"));
+fixture("Narrowed third condition", r => {
+  const publisher = text("BSD-3-Clause");
+  const narrowed = publisher.replace(/Neither the name of[\s\S]*?specific prior written permission\./, "The names of any contributors may not be used to endorse or promote products derived from this software without specific prior written permission.");
+  assert.notEqual(narrowed, publisher);
+  packages(r, [{ name: "a", id: "BSD-3-Clause", file: narrowed }]);
+}, expect("Unclear", "a"));
+
+function textFixture(name: string, value: string, id: string, answer: string): void {
+  fixture(name, r => {
+    write(r, "LICENSE", value);
+    json(r, "package.json", { license: id });
+  }, r => assert.equal(r.parts.find(p => p.kind === "root")?.answer, answer), "no");
+}
+const mit = text("MIT");
+const apache = text("Apache-2.0");
+textFixture("Appendix brackets", apache.replaceAll("[yyyy]", "{yyyy}").replaceAll("[name of copyright owner]", "{name of copyright owner}"), "Apache-2.0", "Allowed with conditions");
+textFixture("Original code copyright", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Original code Copyright Julian Gruber <julian@example.org>"), "MIT", "Allowed with conditions");
+textFixture("Copyright without year", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright Mathias Bynens <https://example.org/>"), "MIT", "Allowed with conditions");
+textFixture("Wrapped copyright", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright (c) 2020 James Snell\nPiscina contributors listed at https://example.org/\nin the README file."), "MIT", "Allowed with conditions");
+textFixture("Wrapped disclaimer", mit.replace("THE SOFTWARE IS PROVIDED", "THE SOFTWARE\nIS PROVIDED"), "MIT", "Allowed with conditions");
+textFixture("Dropped list markers", apache.replace(/^\s*\([a-d]\) /gm, ""), "Apache-2.0", "Allowed with conditions");
+textFixture("Variant rolldown-1.6.0", text("rolldown-1.6.0"), "MIT", "Allowed with conditions");
+textFixture("Variant mkdirp-3.0.1", text("mkdirp-3.0.1"), "MIT", "Allowed with conditions");
+textFixture("Variant mdurl-2.1.0", text("mdurl-2.1.0"), "MIT", "Allowed with conditions");
+textFixture("Variant polite-json-5.0.0", text("polite-json-5.0.0"), "MIT", "Allowed with conditions");
+textFixture("Reflowed BSD term change", text("BSD-2-Clause").replace("MERCHANTABILITY", "MERCHANTABILITYX").replaceAll(" ", "\n"), "BSD-2-Clause", "Unclear");
+textFixture("Copyright with condition", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example. You must pay a fee."), "MIT", "Unclear");
+textFixture("Entities disclaimer", "Copyright (c) Felix Böhm\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\nRedistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\nRedistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,\nEVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n", "BSD-2-Clause", "Unclear");
+
+textFixture("Copyright with c marker", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright (c) 2015 Tiancheng Timothy Gu"), "MIT", "Allowed with conditions");
+textFixture("Final period absent", mit.trimEnd().replace(/\.$/, ""), "MIT", "Allowed with conditions");
+textFixture("Variant balanced-match", text("balanced-match-4.0.4"), "MIT", "Allowed with conditions");
+textFixture("Variant brace-expansion", text("brace-expansion-5.1.6"), "MIT", "Allowed with conditions");
+textFixture("Apache definition removed", apache.replace("copyright notice that is included in or attached to the work", ""), "Apache-2.0", "Unclear");
+textFixture("Apache markers removed with definition", apache.replace(/^\s*\([a-d]\) /gm, ""), "Apache-2.0", "Allowed with conditions");
+
+textFixture("Attribution continuation", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nPiscina contributors listed at https://github.com/jasnell/piscina#the-team and in the README file."), "MIT", "Allowed with conditions");
+textFixture("Attribution with condition", mit.replace("Copyright <YEAR> <COPYRIGHT HOLDER>", "Copyright 2020 Example\n\nSee https://example.org/ and you shall pay a fee."), "MIT", "Unclear");
+textFixture("TypeScript Apache without appendix", text("typescript-7.1.2"), "Apache-2.0", "Allowed with conditions");
