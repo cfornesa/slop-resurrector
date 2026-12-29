@@ -114,6 +114,30 @@ test("Summary depths, wording and command options", () => temporary(async root =
   }
   const bad = spawnSync(process.execPath, ["dist/cli.js", "licence", "--repo", root, "--summary", "beginner", "--json"], { encoding: "utf8" });
   assert.equal(bad.status, 2);
+
+  const project = join(root, "open-parts");
+  const dependency = join(project, "node_modules", "@scope", "thing");
+  mkdirSync(dependency, { recursive: true });
+  mkdirSync(join(project, "widget"), { recursive: true });
+  writeFileSync(join(project, "package.json"), JSON.stringify({
+    name: "root", license: "Elastic-2.0", dependencies: { "@scope/thing": "1.2.3" }
+  }));
+  writeFileSync(join(project, "package-lock.json"), JSON.stringify({
+    packages: { "node_modules/@scope/thing": { version: "1.2.3", license: "Elastic-2.0" } }
+  }));
+  writeFileSync(join(dependency, "package.json"), JSON.stringify({ name: "@scope/thing", license: "Elastic-2.0" }));
+  writeFileSync(join(project, "widget", "package.json"), JSON.stringify({ name: "widget", license: "Elastic-2.0" }));
+  const open = await inspectLicence(project, "no");
+  assert.equal(open.answer, "Not allowed");
+  for (const depth of depths) {
+    const lines = licenceSummary(open, depth).split("\n");
+    assert.ok(lines.includes("This project."));
+    assert.ok(lines.includes("widget notice."));
+    assert.ok(lines.includes("@scope/thing, version 1.2.3."));
+    assert.ok(!lines.includes(".."));
+    assert.ok(!lines.includes("widget."));
+    assert.ok(!lines.includes("node_modules/@scope/thing, version 1.2.3."));
+  }
 }));
 test("Summary worked case matches the design for own code yes", async () => {
   const d = await inspectLicence(".", "yes");

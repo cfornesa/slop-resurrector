@@ -1,4 +1,4 @@
-import type { Licence } from "./licence.js";
+import { displayPartName, type Licence } from "./licence.js";
 import { judged, clearPart } from "./licence-score.js";
 import { worked } from "./licence-worked.js";
 
@@ -67,7 +67,7 @@ export function licenceSummary(data: Licence, depth: Depth): string {
   if (open.length) {
     lines.push(open.length + (open.length === 1 ? " part is open." : " parts are open."));
     for (const p of open.slice(0, 3)) {
-      lines.push(p.name + (p.version ? ", version " + p.version : "") + ".");
+      lines.push(displayPartName(p) + (p.version ? ", version " + p.version : "") + ".");
       lines.push(p.reason ?? (p.answer === "Not allowed" ? "Its licence forbids this use." : "The tool could not determine its licence."));
     }
     if (open.length > 3) lines.push(open.length - 3 + " more parts are open. The full report lists them.");

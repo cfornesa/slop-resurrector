@@ -500,7 +500,7 @@ export const limitLines = [
   "A licence file does not prove that the person who added it owned the code.",
   "A build tool can copy a development package into your program. The tool cannot see that."
 ];
-function displayPartName(part: Part): string {
+export function displayPartName(part: Part): string {
   if (part.kind === "root") return "This project";
   if (part.kind === "bundled") return basename(part.path) + " notice";
   return part.name;
