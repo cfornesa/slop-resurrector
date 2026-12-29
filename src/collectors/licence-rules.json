@@ -1,5 +1,5 @@
 {
-  "rulesVersion": "3",
+  "rulesVersion": "4",
   "use": "You change this code, then give it, sell it, or host it for others.",
   "licences": [
     {
@@ -290,5 +290,21 @@
       "texts": [],
       "alsoShips": []
     }
-  ]
+  ],
+  "score": {
+    "passMark": 90,
+    "badgeMarks": [
+      90,
+      95,
+      100
+    ],
+    "points": {
+      "forbidden": 5,
+      "no-licence": 3,
+      "two-licences": 2,
+      "text-not-known": 2,
+      "unknown-name": 2,
+      "not-read": 1
+    }
+  }
 }

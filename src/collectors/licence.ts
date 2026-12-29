@@ -1,3 +1,4 @@
+import { scoreLicence, scoreLines, judged, changes, incompleteEntries, type Score, type ScoreRules } from "./licence-score.js";
 import { screenBaseline, type Baseline } from "./licence-baseline.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
@@ -5,11 +6,11 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.28.0";
+export const TOOL_VERSION = "0.29.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
-type Rules = { rulesVersion: string; use: string; licences: Rule[] };
+type Rules = { rulesVersion: string; use: string; licences: Rule[]; score: ScoreRules };
 export type Concern = "forbidden" | "no-licence" | "two-licences" | "text-not-known" | "unknown-name" | "not-read";
 export type BaselineState = "new" | "updated" | "unchanged";
 export type Part = {
@@ -20,12 +21,13 @@ export type Part = {
   answer: Answer; conditions: string[]; reason: string | null;
 };
 export type Licence = {
-  schemaVersion: "1.1"; baseline?: Baseline; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
+  schemaVersion: "1.2"; score?: Score; baseline?: Baseline; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
   decidedBy: { name: string; file: string | null; line: number | null } | null;
   parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
 };
 const dataDir = join(dirname(fileURLToPath(import.meta.url)), "../../src/collectors");
 const rules: Rules = JSON.parse(readFileSync(join(dataDir, "licence-rules.json"), "utf8"));
+export const scoreRules = rules.score;
 const rank: Record<Answer, number> = { Allowed: 0, "Allowed with conditions": 1, Unclear: 2, "Not allowed": 3 };
 const ids = new Map<string, Rule>();
 for (const rule of rules.licences) for (const key of [rule.id, ...rule.aliases]) ids.set(key, rule);
@@ -222,7 +224,7 @@ function repoCommit(repo: string): string | null {
   return null;
 }
 
-export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
+async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
   repo = realpathSync(resolve(repo));
   const rootReal = repo;
   if (!statSync(repo).isDirectory()) throw Error("Give a folder for --repo.");
@@ -468,11 +470,17 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
   const unreadPart = notRead.find(n => !parts.some(p => p.path === n.path && p.dev));
   if (unreadPart && rank[answer] < rank.Unclear) {
     answer = "Unclear";
-    return { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+    return { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
       decidedBy: { name: unreadPart.name, file: null, line: null }, parts, notRead };
   }
-  return { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+  return { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
     decidedBy: worst ? { name: worst.name, file: worst.file, line: worst.line } : null, parts, notRead };
+}
+
+export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
+  const result = await inspectParts(repo, ownCode);
+  result.score = scoreLicence(result, result.baseline, scoreRules);
+  return result;
 }
 
 function concernFor(part: Part): Concern | null {
@@ -492,7 +500,7 @@ export const limitLines = [
   "A licence file does not prove that the person who added it owned the code.",
   "A build tool can copy a development package into your program. The tool cannot see that."
 ];
-function displayPartName(part: Part): string {
+export function displayPartName(part: Part): string {
   if (part.kind === "root") return "This project";
   if (part.kind === "bundled") return basename(part.path) + " notice";
   return part.name;
@@ -512,6 +520,10 @@ export function licenceScreen(result: Licence): string[] {
   if (result.ownCode === "yes") out.push("You said that you wrote this code. The tool does not judge your own code. It still judges each part from other authors.");
   else if (result.ownCode === "no") out.push("You said that you did not write this code. The tool judges the whole project.");
   else out.push("You did not say who wrote this code. The tool judges it as code from another person.", "If you wrote it, add --own-code yes to the command.");
+  if (result.score) {
+    const extra = [...scoreLines(result), ...concernLines(result)];
+    out.push(...extra);
+  }
   for (const p of result.parts) {
     out.push(displayPartName(p) + " — " + p.answer + ".");
     if (p.file) out.push("Source: " + p.file + ", line " + p.line + ".");
@@ -528,5 +540,25 @@ export function licenceScreen(result: Licence): string[] {
   const worst = dev.reduce<Answer>((a,p) => worse(a,p.answer), "Allowed");
   out.push(dev.length + " packages are used only to build or test. They do not change the answer. Their worst answer is " + worst + ".", ...limitLines);
   out.push(...screenBaseline(result));
+  return out;
+}
+
+export function concernLines(result: Licence): string[] {
+  const parts = result.parts.filter(p => judged(p, result.ownCode) && p.concern);
+  parts.sort((a,b) => (a.concern === "forbidden" ? 0 : 1) - (b.concern === "forbidden" ? 0 : 1)
+    || a.path.localeCompare(b.path, "en") || a.name.localeCompare(b.name, "en"));
+  const out: string[] = [];
+  for (const p of parts) {
+    const c = p.concern!;
+    out.push("What needs your eye", p.name + (p.version ? ", version " + p.version : ""),
+      "Why: " + (p.reason ?? (c === "forbidden" ? "The licence forbids this use." : "The tool could not determine the licence.")),
+      "Source: " + (p.file ?? p.path) + (p.line ? ", line " + p.line : "") + ".",
+      "What would change the answer: " + changes[c],
+      "Points: " + scoreRules.points[c] + ". They count as settled when a later run reads this part as clear or gone.");
+  }
+  for (const n of incompleteEntries(result)) {
+    out.push("What needs your eye", n.name, "Why: " + n.reason + ".", "Source: " + n.path + ".",
+      "What would change the answer: " + changes["not-read"]);
+  }
   return out;
 }

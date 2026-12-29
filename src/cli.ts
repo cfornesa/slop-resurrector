@@ -2,8 +2,10 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { licenceSummary as renderLicenceSummary, summaryFile, type Depth } from "./collectors/licence-summary.js";
+import { scoreLicence } from "./collectors/licence-score.js";
 import { applyBaseline, readBaseline } from "./collectors/licence-baseline.js";
-import { inspectLicence, licenceScreen, TOOL_VERSION, type Licence, type OwnCode } from "./collectors/licence.js";
+import { inspectLicence, licenceScreen, scoreRules, TOOL_VERSION, type Licence, type OwnCode } from "./collectors/licence.js";
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
@@ -23,7 +25,7 @@ import { makeVerificationFinding, verificationClasses, writeVerificationFile, ty
 type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode; baseline?: string };
 
 function help(): string {
-  return "Usage: slopres licence --repo <path> [--own-code yes|no] [--baseline <run folder or file>] [--json]\n" +
+  return "Usage: slopres licence --repo <path> [--own-code yes|no] [--baseline <run folder or file>] [--summary beginner|medium|advanced | --json]\n" +
     "       slopres audit --repo <path> --intent <file[,file]> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no] [--baseline <run folder or file>]\n" +
     "       slopres audit --repo <path> --out <folder> [--verification-runs <folder[,folder]>] [--own-code yes|no] [--baseline <run folder or file>]\n";
 }
@@ -301,12 +303,14 @@ export async function runAudit(options: Options): Promise<string> {
   try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
   catch (error) {
     licenceStatus = "failed";
-    licence = { schemaVersion: "1.1", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
+    licence = { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "4", use: "You change this code, then give it, sell it, or host it for others.",
       ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
       notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
   }
+  if (!licence.score) licence.score = scoreLicence(licence, undefined, scoreRules);
   if (baseline) applyBaseline(licence, baseline);
   await writeFile(join(output, "licence.json"), JSON.stringify(licence, null, 2) + "\n");
+  await writeFile(join(output, "licence-summary.md"), summaryFile(licence));
   const licenceSummary = { status: licenceStatus, answer: licence.answer, ownCode: licence.ownCode, rulesVersion: licence.rulesVersion,
     delta: licence.baseline ? { ...licence.baseline.counts, unsure: licence.baseline.unsure.length } : null,
     parts: licence.parts.length, devParts: licence.parts.filter(p => p.dev).length, notRead: licence.notRead.length, file: "licence.json" };
@@ -465,6 +469,7 @@ async function main(args: string[]): Promise<number> {
       let repo: string | undefined;
       let ownCode: OwnCode = "not answered";
       let json = false;
+      let depth: Depth | undefined;
       let baselinePath: string | undefined;
       for (let i = 1; i < args.length; i++) {
         const key = args[i];
@@ -472,10 +477,12 @@ async function main(args: string[]): Promise<number> {
         const value = args[++i];
         if (!value || value.startsWith("--")) throw new Error("Give a value for " + key + ".");
         if (key === "--repo") repo = resolve(value);
+        else if (key === "--summary" && ["beginner", "medium", "advanced"].includes(value)) depth = value as Depth;
         else if (key === "--baseline") baselinePath = value;
         else if (key === "--own-code" && (value === "yes" || value === "no")) ownCode = value;
         else throw new Error("Use --repo and optionally --own-code yes|no or --json.");
       }
+      if (json && depth) throw new Error("Use --summary or --json, not both.");
       if (!repo) throw new Error("Give --repo.");
       if (!json && ownCode === "not answered" && process.stdin.isTTY && process.stdout.isTTY) {
         const input = createInterface({ input: process.stdin, output: process.stdout });
@@ -487,7 +494,7 @@ async function main(args: string[]): Promise<number> {
       const baseline = baselinePath ? readBaseline(baselinePath) : undefined;
       const result = await inspectLicence(repo, ownCode);
       if (baseline) applyBaseline(result, baseline);
-      process.stdout.write(json ? JSON.stringify(result, null, 2) + "\n" : licenceScreen(result).join("\n") + "\n");
+      process.stdout.write(json ? JSON.stringify(result, null, 2) + "\n" : depth ? renderLicenceSummary(result, depth) + "\n" : licenceScreen(result).join("\n") + "\n");
       return 0;
     }
     const options = parseArgs(args);

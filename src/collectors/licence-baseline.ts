@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { scoreLicence, judged, clearPart } from "./licence-score.js";
+import { scoreRules } from "./licence.js";
 import type { Licence, Part } from "./licence.js";
 
 export type Baseline = {
   sha256: string; toolVersion: string; rulesVersion: string; repoCommit: string | null; ownCode: Licence["ownCode"];
+  previousConcerns?: Array<{ partialFingerprints: Part["partialFingerprints"]; name: string; concern: NonNullable<Part["concern"]> }>;
   counts: { new: number; updated: number; unchanged: number; absent: number };
   absent: Array<{ partialFingerprints: Part["partialFingerprints"]; kind: Part["kind"]; name: string; path: string; answer: Part["answer"]; concern: Part["concern"] }>;
   unsure: Array<{ partialFingerprints: Part["partialFingerprints"]; kind: Part["kind"]; name: string; path: string; answer: Part["answer"]; concern: Part["concern"] }>;
@@ -57,7 +60,11 @@ export function applyBaseline(current: Licence, saved: Saved): void {
     else { absent.push(entry); counts.absent++; }
   }
   current.baseline = { sha256: saved.sha256, toolVersion: saved.data.toolVersion, rulesVersion: saved.data.rulesVersion,
-    repoCommit: saved.data.repoCommit, ownCode: saved.data.ownCode, counts, absent, unsure };
+    repoCommit: saved.data.repoCommit, ownCode: saved.data.ownCode, counts, absent, unsure,
+    previousConcerns: saved.data.parts.filter(p => judged(p, saved.data.ownCode) && !clearPart(p) && p.concern)
+      .map(p => ({ partialFingerprints: p.partialFingerprints, name: p.name, concern: p.concern! }))
+      .sort((a,b) => a.partialFingerprints["licencePart/v1"].localeCompare(b.partialFingerprints["licencePart/v1"], "en")) };
+  current.score = scoreLicence(current, current.baseline, scoreRules);
 }
 export function baselineScreen(result: Licence, saved?: Saved): string[] {
   if (!saved) return ["No baseline was named. The tool compared nothing."];
