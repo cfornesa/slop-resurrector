@@ -303,7 +303,7 @@ export async function runAudit(options: Options): Promise<string> {
   try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
   catch (error) {
     licenceStatus = "failed";
-    licence = { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "4", use: "You change this code, then give it, sell it, or host it for others.",
+    licence = { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "5", use: "You change this code, then give it, sell it, or host it for others.",
       ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
       notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
   }

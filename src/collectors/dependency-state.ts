@@ -43,6 +43,43 @@ export function pythonNames(files: Array<{ name: string; text: string }>): { nam
         if (entry && !entry.startsWith("#") && !entry.startsWith("-") && match) names.add(match[1]!);
         else if (entry && !entry.startsWith("#") && !entry.startsWith("-")) unreadableName = true;
       }
+    } else if (file.name === "setup.py" || file.name === "setup.cfg") {
+      found = true;
+      const keys = /\b(install_requires|extras_require)\s*(=|\.\s*\w+|\[)/g;
+      if (file.name === "setup.py") {
+        for (const match of file.text.matchAll(keys)) {
+          const rest = file.text.slice(match.index! + match[0].length);
+          const list = match[2] === "=" ? rest.match(/^\s*\[([^\]]*)\]/) : null;
+          const dict = match[2] === "=" && match[1] === "extras_require" ? rest.match(/^\s*\{([^}]*)\}/) : null;
+          const literalList = /^\s*(?:(?:'[^'\n]*'|"[^"\n]*")\s*,?\s*)*$/;
+          let lists: string[] = [];
+          if (list && literalList.test(list[1]!) && /^\s*(?:[,)}]|$)/.test(rest.slice(list[0].length))) lists = [list[1]!];
+          else if (dict && /^\s*(?:[,)}]|$)/.test(rest.slice(dict[0].length))) {
+            const entries = dict[1]!.matchAll(/(?:'[^'\n]*'|"[^"\n]*")\s*:\s*\[([^\]]*)\]\s*,?\s*/g);
+            let consumed = "";
+            for (const entry of entries) { consumed += entry[0]; lists.push(entry[1]!); }
+            if (consumed.trim() !== dict[1]!.trim() || lists.some(l => !literalList.test(l))) { unreadableName = true; continue; }
+          } else { unreadableName = true; continue; }
+          for (const values of lists) for (const item of values.matchAll(/'([^']*)'|"([^"]*)"/g)) {
+            const name = (item[1] ?? item[2])?.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0];
+            if (name) names.add(name); else unreadableName = true;
+          }
+        }
+      } else {
+        let section = ""; let reading = false;
+        for (const line of file.text.split(/\r?\n/)) {
+          const header = line.match(/^\s*\[([^\]]+)\]/);
+          if (header) { section = header[1]!; reading = false; continue; }
+          const key = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)/);
+          if (key) reading = (section === "options" && ["install_requires", "extras_require"].includes(key[1]!)) || section === "options.extras_require";
+          else if (!/^\s+\S/.test(line)) continue;
+          if (!reading) continue;
+          const value = (key ? key[2]! : line).trim();
+          if (!value || value.startsWith("#")) continue;
+          const name = value.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0];
+          if (name) names.add(name); else unreadableName = true;
+        }
+      }
     } else if (file.name === "Pipfile.lock") {
       found = true;
       try {
@@ -59,7 +96,7 @@ export function pythonNames(files: Array<{ name: string; text: string }>): { nam
       const projectDeps = text.match(/(?:^|\n)dependencies\s*=\s*\[([\s\S]*?)\]/)?.[1];
       const poetry = text.match(/\[tool\.poetry\.dependencies\]([\s\S]*?)(?=\n\[|$)/)?.[1];
       const block = projectDeps ?? poetry;
-      if (!block && /\[project\]/.test(text)) return { names: [], unknown: true };
+      if (!block && /\[project\]/.test(text) && /dynamic\s*=\s*\[[^\]]*["']dependencies["']/.test(text)) unreadableName = true;
       if (block) {
         const re = projectDeps ? /["']([A-Za-z0-9][A-Za-z0-9._-]*)[^"']*["']/g : /^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm;
         for (const match of block.matchAll(re)) if (match[1] !== "python") names.add(match[1]!);
@@ -101,13 +138,13 @@ export async function detectDependencyState(repo: string): Promise<DependencySta
     } catch { javascript = stateFor(jsPackage, jsLock, null, null); }
   }
 
-  const candidates = ["pyproject.toml", "requirements.txt", "Pipfile.lock", "poetry.lock", "uv.lock"];
+  const candidates = ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile.lock", "poetry.lock", "uv.lock"];
   const pyFiles: Array<{ name: string; text: string }> = [];
   const pythonFiles = (await readdir(repo, { withFileTypes: true })).filter((entry) => entry.isFile() && (candidates.includes(entry.name) || /^requirements.*\.txt$/.test(entry.name))).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of pythonFiles) {
     try { pyFiles.push({ name: entry.name, text: await readFile(join(repo, entry.name), "utf8") }); } catch { /* unreadable input is represented as UNKNOWN below */ }
   }
-  const packageFile = ["pyproject.toml", ...pythonFiles.map((file) => file.name).filter((name) => /^requirements.*\.txt$/.test(name)), "Pipfile.lock", "poetry.lock", "uv.lock"].find((name) => pythonFiles.some((file) => file.name === name)) ?? null;
+  const packageFile = ["pyproject.toml", "setup.py", "setup.cfg", ...pythonFiles.map((file) => file.name).filter((name) => /^requirements.*\.txt$/.test(name)), "Pipfile.lock", "poetry.lock", "uv.lock"].find((name) => pythonFiles.some((file) => file.name === name)) ?? null;
   const lockFile = pythonFiles.find((file) => ["Pipfile.lock", "poetry.lock", "uv.lock"].includes(file.name))?.name ?? null;
   let python = stateFor(packageFile, lockFile, packageFile ? null : 0, packageFile ? null : 0);
   if (packageFile) {

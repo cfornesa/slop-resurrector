@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.29.0");
+    assert.equal(packed.toolVersion, "0.30.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -258,3 +258,82 @@ test("Report delta P1 to P10", async () => {
     rmSync(outside, { recursive: true, force: true });
   }
 });
+
+const site = ".venv/lib/python3/site-packages/";
+function dist(root: string, name: string, field: string): void {
+  write(root, site + name + "-1.dist-info/METADATA", "Name: " + name + "\n" + field + "\n");
+}
+function pythonTree(root: string, setup: string): void {
+  write(root, "setup.py", setup);
+  write(root, "setup.cfg", "[metadata]\nname = demo\n");
+}
+function metadataPart(r: Awaited<ReturnType<typeof inspectLicence>>, name: string, answer: string): void {
+  const p = r.parts.find(p => p.kind === "dependency" && p.name === name);
+  assert.ok(p, name); assert.equal(p.answer, answer);
+  assert.equal(p.file, site + name + "-1.dist-info/METADATA"); assert.equal(p.line, 2);
+}
+fixture("F1 installed without name list", r => {
+  pythonTree(r, "setup()\n");
+  dist(r, "dep", "License-Expression: MIT");
+  dist(r, "copyleft", "Classifier: License :: OSI Approved :: LGPL");
+}, r => {
+  metadataPart(r, "dep", "Allowed with conditions"); metadataPart(r, "copyleft", "Unclear");
+  assert.equal(r.answer, "Unclear");
+});
+fixture("A1 declared and installed", r => {
+  pythonTree(r, "setup(install_requires=['dep'], extras_require={'extra': ['dep']})\n");
+  write(r, "setup.cfg", "[metadata]\nname = demo\n[options]\ninstall_requires =\n    dep\n[options.extras_require]\nextra =\n    dep\n");
+  dist(r, "dep", "License-Expression: MIT"); dist(r, "copyleft", "Classifier: License :: OSI Approved :: LGPL");
+}, r => {
+  metadataPart(r, "dep", "Allowed with conditions");
+  assert.equal(r.parts.filter(p => p.name === "dep").length, 1);
+});
+fixture("A1 not installed", r => {
+  write(r, "setup.py", "setup(install_requires=['dep'])\n"); write(r, "LICENSE", mit);
+}, r => {
+  const p = r.parts.find(p => p.name === "dep"); assert.ok(p);
+  assert.equal(p.answer, "Unclear"); assert.equal(p.reason, "not installed");
+  assert.equal(p.file, "setup.py"); assert.equal(p.line, 1); assert.equal(r.answer, "Unclear");
+});
+fixture("A1 changed list", r => {
+  write(r, "setup.py", "install_requires.extend(other)\n"); write(r, "LICENSE", mit);
+}, r => assert.ok(r.notRead.some(n => n.reason === "indirect packages are not listed")));
+fixture("A2 installed self", r => {
+  write(r, "pyproject.toml", '[project]\nname = "demo"\n'); write(r, "LICENSE", mit);
+  dist(r, "demo", "License-Expression: GPL-3.0"); dist(r, "other", "License-Expression: MIT");
+}, r => {
+  assert.ok(!r.parts.some(p => p.kind === "dependency" && p.name === "demo"));
+  metadataPart(r, "other", "Allowed with conditions"); assert.equal(r.answer, "Allowed with conditions");
+}, "no");
+for (const [name, notice, answer] of [
+  ["Released", "Released under the MIT license", "Allowed with conditions"],
+  ["Available", "Available under MIT license <http://mths.be/mit>", "Allowed with conditions"],
+  ["Released restricted", "Released under the MIT license\n * You must pay a fee.", "Unclear"],
+  ["Available restricted", "Available under MIT license for non-commercial use", "Unclear"]
+] as const) fixture("A6 " + name, r => {
+  write(r, "LICENSE", mit); write(r, "test/vendor/q.js", "/*!\n * Copyright 2020 Example\n * " + notice + "\n */\n");
+}, r => {
+  const p = r.parts.find(p => p.kind === "bundled"); assert.ok(p);
+  assert.equal(p.answer, answer); assert.equal(p.file, "test/vendor/q.js"); assert.equal(p.line, 1);
+  assert.equal(r.answer, answer);
+}, "no");
+for (const nested of [false, true]) fixture("LICENSE suffix " + (nested ? "dist-info" : "package"), r => {
+  if (nested) {
+    write(r, "requirements.txt", "a\n"); dist(r, "a", "License-Expression: MIT");
+    write(r, site + "a-1.dist-info/licenses/LICENSE", mit);
+    write(r, site + "a-1.dist-info/licenses/LICENSE.COMMERCIAL", "Commercial use is not allowed.");
+  } else {
+    packages(r, [{ name: "a", id: "MIT", file: mit }]);
+    write(r, "node_modules/a/LICENSE.COMMERCIAL", "Commercial use is not allowed.");
+  }
+}, r => {
+  const p = r.parts.find(p => p.name === "a"); assert.ok(p); assert.equal(p.answer, "Unclear");
+  assert.ok(p.file?.endsWith("LICENSE.COMMERCIAL")); assert.equal(p.line, 1);
+});
+fixture("O2 empty dependencies", r => {
+  write(r, "pyproject.toml", '[project]\nname = "demo"\ndependencies = []\n');
+  write(r, "LICENSE", mit); mkdirSync(join(r, site), { recursive: true });
+}, r => {
+  assert.ok(!r.notRead.some(n => n.reason === "indirect packages are not listed"));
+  assert.equal(r.answer, "Allowed with conditions");
+}, "no");
