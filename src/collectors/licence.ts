@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.31.0";
+export const TOOL_VERSION = "0.32.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -246,6 +246,7 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
     Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
   }
   Object.assign(part, unknown(null, part.name));
+  if (!field && (part.kind === "root" || part.kind === "dependency")) part.reason = "No licence was found for " + part.name + ". The tool searched " + part.path + ". This does not mean that you may use it freely. It also does not mean that use is not allowed. You may hold a permission that the tool cannot see.";
   if (field) Object.assign(part, { file: field.file, line: field.line, foundIn: field.foundIn });
 }
 function blank(kind: Part["kind"], name: string, path: string, dev = false): Part {
@@ -486,10 +487,14 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       if (pip) try { const data = safeJson(pip.text); dev = !!data.develop?.[name] && !data.default?.[name]; } catch { unread(rel(join(folder, pip.name)), "lock file is invalid"); }
       const part = blank("dependency", name, dir ? rel(dir) : rel(folder) + "/" + name, dev);
       places.set(part, rel(folder) + "/" + name);
+      const tokens = (line: string): string[] => normalized(line).match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
+      const exact = (line: string): boolean => tokens(line).includes(name);
+      const suffix = (line: string): boolean => tokens(line).some(token => token.endsWith("-" + name));
+      const source = pyFiles.find(f => lines(f.text).some(exact)) ?? pyFiles.find(f => lines(f.text).some(suffix));
+      const sourceLine = source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null;
       if (!dir) {
         part.reason = "not installed"; unread(part.path, "not installed", name);
-        const source = pyFiles.find(f => f.text.toLowerCase().includes(name));
-        if (source) { part.file = rel(join(folder, source.name)); part.line = lineAt(source.text.toLowerCase(), name); }
+        if (source) { part.file = rel(join(folder, source.name)); part.line = sourceLine; }
       } else {
         const meta = join(dir, "METADATA"); const text = read(meta) ?? "";
         const longLicense = text.match(/^License: ([^\n]+(?:\n[ \t]+[^\n]*)*)/m)?.[1];
@@ -518,7 +523,9 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
           ts.push({ text: longLicense.replace(/\n[ \t]+/g, "\n"), file: rel(meta), line: lineAt(text, "License: ") });
         }
         scan(dir, 0); decide(part, field, ts);
-        if (!part.file) { part.file = rel(meta); part.line = 1; }
+        if (!field && part.licenceId && source) {
+          part.file = rel(join(folder, source.name)); part.line = sourceLine;
+        }
       }
       parts.push(part);
     }

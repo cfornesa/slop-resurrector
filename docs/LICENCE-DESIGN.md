@@ -225,6 +225,8 @@ Cost of C1: a lock file can list packages for other operating systems, which are
 
 ### 3.1 Ranks
 
+Ruled Dec 29, 2026 (Choice B): The reason for a root project or an installed distribution with no licence file names the folder that was searched: the project root folder for the root part and the package folder for an installed part.
+
 Worst first: **Not allowed, Unclear, Allowed with conditions, Allowed.**
 
 - "A OR B": take the better of the two. Keep the conditions of the chosen side. On a tie, take the first side. `licenceId` keeps the whole expression and `chosen` names the side.
