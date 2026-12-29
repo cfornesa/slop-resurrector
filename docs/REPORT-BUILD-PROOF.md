@@ -358,3 +358,34 @@ The tool cannot find code that a person copied without a note.
 This is information, not legal advice.
 For the longer report, type: slopres licence --repo <path>
 ```
+
+
+# Part 2 naming fix
+
+The Not allowed fixture used the root part. Its stored name was the
+project path, ".". The summary added a full stop to that name and
+printed "..". Bundled parts could also show a path instead of a name.
+
+The summary now uses the same display name as the licence screen.
+The root reads "This project". Bundled parts use the file base name
+and "notice". Dependencies use the package name, including any scope.
+
+The corrected fixture lines are
+
+    1 part is open.
+    This project.
+    Its licence forbids this use.
+
+The existing summary check now covers a root, a bundled part and a
+scoped dependency at all three depths. The clean suite ran
+243 / 242 / 0 / 1. The check gained assertions, with no new test file.
+
+The plain audit gave 40 / 11 / 48 of 99. The sample gave
+43 / 11 / 45 of 99. No prior statement verdict changed.
+Self answers, part records, scores and rates matched the prior build.
+All three self summaries and the audit summary file matched byte for byte.
+
+- T1: PASS. The check names each part kind without a path fragment.
+- T2: PASS. The clean suite passed with the extended check.
+- T3: PASS. Self data and summaries matched. The fix changes only
+  the shared display-name export and summary name rendering.
