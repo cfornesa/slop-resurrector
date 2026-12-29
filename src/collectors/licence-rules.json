@@ -1,5 +1,5 @@
 {
-  "rulesVersion": "1",
+  "rulesVersion": "2",
   "use": "You change this code, then give it, sell it, or host it for others.",
   "licences": [
     {
@@ -51,6 +51,11 @@
           "file": "BSD-2-Clause.txt",
           "source": "https://opensource.org/license/bsd-2-clause",
           "retrieved": "2026-12-28"
+        },
+        {
+          "file": "json-schema-typed-8.0.2.txt",
+          "source": "package json-schema-typed, version 8.0.2, LICENSE.md",
+          "retrieved": "2026-12-29"
         }
       ],
       "alsoShips": []

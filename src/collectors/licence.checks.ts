@@ -99,3 +99,11 @@ fixture("Subfolder", r => {
   json(r, "client/package-lock.json", { packages: { "node_modules/a": {} } });
   json(r, "client/node_modules/a/package.json", {});
 }, expect("Unclear", "a"));
+
+fixture("Accepted variant", r => packages(r, [{ name: "a", id: "BSD-2-Clause", file: text("json-schema-typed-8.0.2") }]), expect("Allowed with conditions", "a"));
+fixture("Narrowed third condition", r => {
+  const publisher = text("BSD-3-Clause");
+  const narrowed = publisher.replace(/Neither the name of[\s\S]*?specific prior written permission\./, "The names of any contributors may not be used to endorse or promote products derived from this software without specific prior written permission.");
+  assert.notEqual(narrowed, publisher);
+  packages(r, [{ name: "a", id: "BSD-3-Clause", file: narrowed }]);
+}, expect("Unclear", "a"));

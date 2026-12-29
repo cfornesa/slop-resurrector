@@ -547,6 +547,8 @@ Each fixture gives its expected answer, with a file and line. The foreign repo h
 
 **The named real case.** This repo, installed, own code yes: total "Allowed with conditions". `src/dashboard/pages.ts` gives one bundled MIT part (Simple.css) with its line. With own code no, the root reads Apache-2.0 from `LICENSE`.
 
+Amendment, Dec 28, 2026, by owner ruling after the build: the expected total for this repo, installed, is Unclear, not Allowed with conditions. The deciding part is fast-uri. Its BSD-3-Clause text narrows the third condition: it protects the names of contributors only and omits the copyright holder. That is a term difference, so the text matches no known licence and the part reads Unclear under sections 2.2 and 2.4. The bundled Simple.css part still reads MIT, the root still reads Apache-2.0 when the own-code answer is no, and the json-schema-typed part reads BSD-2-Clause through an accepted variant text added under section 2.4.
+
 **Other checks.** Two runs give identical `licence.json` bytes. A file listing with hashes of the audited repo is the same before and after. A source search finds no network import. An audit with a "Not allowed" answer keeps its exit code. Suite and both audits are compared with the lane's baseline.
 
 ### 9.3 Foreign-repo hand check

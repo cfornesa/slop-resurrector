@@ -14,4 +14,6 @@
 - AGPL-3.0.txt — Free Software Foundation, https://www.gnu.org/licenses/agpl-3.0.txt, retrieved 2026-12-28. Everyone is permitted to copy and distribute verbatim copies of this license document.
 - PolyForm-Noncommercial-1.0.0.txt — PolyForm Project, https://raw.githubusercontent.com/polyformproject/polyform-licenses/1.0.0/PolyForm-Noncommercial-1.0.0.md, retrieved 2026-12-28. Publisher repository LICENSE.md grants rights to copy PolyForm licences.
 
+- json-schema-typed-8.0.2.txt — package json-schema-typed, version 8.0.2, LICENSE.md, retrieved 2026-12-29. The text has separate source and documentation copyright statements and a title line and line wrapping changes. The two conditions and disclaimer keep the publisher wording. The stop report classified the differences as (b) copyright statements and (c) non-term changes.
+
 Elastic-2.0 is identified by a stated field only. The publisher page does not state permission to copy the licence document independently.
