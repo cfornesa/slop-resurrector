@@ -2,7 +2,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { inspectLicence, licenceScreen, type Licence, type OwnCode } from "./collectors/licence.js";
+import { inspectLicence, licenceScreen, TOOL_VERSION, type Licence, type OwnCode } from "./collectors/licence.js";
 import { pathToFileURL } from "node:url";
 import { collectTreeSitter } from "./collectors/tree-sitter.js";
 import { collectSubprocesses } from "./collectors/subprocess.js";
@@ -299,7 +299,7 @@ export async function runAudit(options: Options): Promise<string> {
   try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
   catch (error) {
     licenceStatus = "failed";
-    licence = { schemaVersion: "1.0", rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
+    licence = { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "3", use: "You change this code, then give it, sell it, or host it for others.",
       ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
       notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
   }
@@ -324,7 +324,7 @@ export async function runAudit(options: Options): Promise<string> {
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
-    toolVersion: "0.26.0",
+    toolVersion: TOOL_VERSION,
     dependencyState,
     licence: licenceSummary,
     filesReadCount: filesRead.length,
@@ -439,7 +439,7 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: "0.26.0" }, graphFindings, graphIntents);
+  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: TOOL_VERSION }, graphFindings, graphIntents);
   graph.close();
   return output;
 }

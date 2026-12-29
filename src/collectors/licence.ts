@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
+export const TOOL_VERSION = "0.27.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -10,11 +11,11 @@ type Rules = { rulesVersion: string; use: string; licences: Rule[] };
 export type Part = {
   kind: "root" | "bundled" | "dependency"; name: string; path: string; version: string | null;
   dev: boolean; foundIn: "licence-file" | "package-field" | "lock-field" | "installed-metadata" | "spdx-line" | "source-block" | "none";
-  licenceId: string | null; chosen: string | null; file: string | null; line: number | null;
+  declaredLicenceId: string | null; licenceId: string | null; chosen: string | null; file: string | null; line: number | null;
   answer: Answer; conditions: string[]; reason: string | null;
 };
 export type Licence = {
-  schemaVersion: "1.0"; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
+  schemaVersion: "1.0"; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
   decidedBy: { name: string; file: string | null; line: number | null } | null;
   parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
 };
@@ -140,6 +141,7 @@ type Field = { value: string | null; file: string; line: number; foundIn: Part["
 type Text = { text: string; file: string; line: number };
 function decide(part: Part, field: Field | null, texts: Text[]): void {
   let value = field?.value ?? null;
+  part.declaredLicenceId = value?.startsWith("SEE LICENSE IN ") ? null : value;
   if (value?.startsWith("SEE LICENSE IN ")) {
     const target = value.slice(15);
     texts = texts.filter(t => t.file === join(dirname(field!.file), target).split(sep).join("/"));
@@ -170,7 +172,7 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
   if (field) Object.assign(part, { file: field.file, line: field.line, foundIn: field.foundIn });
 }
 function blank(kind: Part["kind"], name: string, path: string, dev = false): Part {
-  return { kind, name, path, version: null, dev, foundIn: "none", licenceId: null, chosen: null, file: null, line: null, answer: "Unclear", conditions: [], reason: null };
+  return { kind, name, path, version: null, dev, foundIn: "none", declaredLicenceId: null, licenceId: null, chosen: null, file: null, line: null, answer: "Unclear", conditions: [], reason: null };
 }
 function safeJson(text: string): Record<string, any> { return JSON.parse(text) as Record<string, any>; }
 function fieldFor(data: Record<string, any>, text: string, file: string, foundIn: Field["foundIn"]): Field | null {
@@ -178,6 +180,29 @@ function fieldFor(data: Record<string, any>, text: string, file: string, foundIn
   return { value: typeof data.license === "string" ? data.license : "legacy licenses", file, line: lineAt(text, data.license !== undefined ? '"license"' : '"licenses"'), foundIn };
 }
 
+
+function repoCommit(repo: string): string | null {
+  try {
+    const git = join(repo, ".git");
+    if (!statSync(git).isDirectory()) return null;
+    const head = readFileSync(join(git, "HEAD"), "utf8").trim();
+    const hash = /^[0-9a-f]{40}$/;
+    if (hash.test(head)) return head;
+    const ref = /^ref: (refs\/[A-Za-z0-9_./-]+)$/.exec(head)?.[1];
+    if (!ref || ref.split("/").some(p => !p || p === "." || p === "..")) return null;
+    const loose = join(git, ref);
+    if (existsSync(loose)) {
+      const value = readFileSync(loose, "utf8").trim();
+      return hash.test(value) ? value : null;
+    }
+    const packed = readFileSync(join(git, "packed-refs"), "utf8");
+    for (const line of lines(packed)) {
+      const [value, name] = line.split(" ");
+      if (name === ref && value && hash.test(value)) return value;
+    }
+  } catch { return null; }
+  return null;
+}
 
 export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
   repo = realpathSync(resolve(repo));
@@ -279,6 +304,7 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
             decide(part, null, [{ text: block, file: rel(p), line: start + 1 }]);
             part.foundIn = "source-block";
           }
+          part.declaredLicenceId = spdx ?? null;
           notices.add(block); parts.push(part);
         }
       }
@@ -408,10 +434,10 @@ export async function inspectLicence(repo: string, ownCode: OwnCode = "not answe
   const unreadPart = notRead.find(n => !parts.some(p => p.path === n.path && p.dev));
   if (unreadPart && rank[answer] < rank.Unclear) {
     answer = "Unclear";
-    return { schemaVersion: "1.0", rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+    return { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
       decidedBy: { name: unreadPart.name, file: null, line: null }, parts, notRead };
   }
-  return { schemaVersion: "1.0", rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+  return { schemaVersion: "1.0", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
     decidedBy: worst ? { name: worst.name, file: worst.file, line: worst.line } : null, parts, notRead };
 }
 

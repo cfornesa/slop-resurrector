@@ -735,3 +735,13 @@ It does not check whether two licences can be combined.
 A licence file does not prove that the person who added it owned the code.
 A build tool can copy a development package into your program. The tool cannot see that.
 ```
+
+## Report fields
+
+The research pass tested codebase report fields against the licence report. It identified a need to distinguish the stated licence from the rule result and to identify the tool and repository revision. The owner chose Choice 1: add the small fields now. The baseline, fingerprint and summaries by mode remain in a later design lane.
+
+Each part records `declaredLicenceId` from its statement, or null when no statement names a licence. The existing `licenceId` records the identification result. The header records `toolVersion` and `repoCommit`. The latter is the full HEAD hash read from Git files, or null when the reader cannot identify it. SRS.md does not name the JSON fields and did not change.
+
+The Changed text fixture records MIT in both ID fields and remains Unclear. The header check covers loose and packed refs, a non-Git folder and repeated output. The full suite ran 232 / 231 / 0 / 1 (total / passed / failed / skipped), one new check above the pin. The intent audits matched the pin: plain 40 / 11 / 48 and sample 43 / 11 / 45 (PASS / FAIL / INDETERMINATE), each of 99 statements. Both audit licence outputs retained all 105 part records after removal of the new field. The self run retained the Unclear total.
+
+The self run at `17ecdf579214dd7d99d6baba7bd9957d0bc525e2` reported toolVersion `0.27.0` and repoCommit `17ecdf579214dd7d99d6baba7bd9957d0bc525e2`, equal to HEAD at the time of the run. fast-uri decided the total. Its declaredLicenceId and licenceId were both `BSD-3-Clause`. Its licence text did not match a known text.

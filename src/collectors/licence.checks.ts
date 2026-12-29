@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { inspectLicence, licenceScreen } from "./licence.js";
+import { inspectLicence, licenceScreen, TOOL_VERSION } from "./licence.js";
 
 const textDir = join(process.cwd(), "src/collectors/licence-texts");
 const text = (id: string): string => readFileSync(join(textDir, id + ".txt"), "utf8");
@@ -62,7 +62,12 @@ fixture("No licence", () => {}, r => { expect("Unclear")(r); assert.match(licenc
 fixture("Own code", r => packages(r, [{ name: "a", id: "0BSD" }]), r => {
   expect("Allowed", "a")(r); assert.equal(r.parts[0]?.answer, "Unclear");
 });
-fixture("Changed text", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") + "\nAn extra restriction." }]), expect("Unclear", "a"));
+fixture("Changed text", r => packages(r, [{ name: "a", id: "MIT", file: text("MIT") + "\nAn extra restriction." }]), r => {
+  expect("Unclear", "a")(r);
+  const part = r.parts.find(p => p.name === "a");
+  assert.equal(part?.declaredLicenceId, "MIT");
+  assert.equal(part?.licenceId, "MIT");
+});
 fixture("Added after end", r => packages(r, [{ name: "a", id: "Apache-2.0", file: text("Apache-2.0") + "\nAn extra restriction." }]), expect("Unclear", "a"));
 fixture("Source block", r => write(r, "src/a.ts", "/*\n" + text("MIT").split("\n").map(l => " * " + l).join("\n") + "\n */\nexport const x = 1;"), r => {
   expect("Allowed with conditions")(r); assert.ok(r.parts.some(p => p.kind === "bundled" && p.file === "src/a.ts" && p.line === 1));
@@ -169,4 +174,22 @@ fixture("Screen use line", () => {}, r => {
     r.answer + ".",
     "This answer assumes this use: you change this code, then give it, sell it, or host it for others."
   ]);
+});
+
+test("Licence report headers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "slop-lic-"));
+  try {
+    const hash = "0123456789abcdef0123456789abcdef01234567";
+    write(root, ".git/HEAD", "ref: refs/heads/main\n");
+    write(root, ".git/packed-refs", hash + " refs/heads/main\n");
+    const packed = await inspectLicence(root);
+    assert.equal(packed.toolVersion, TOOL_VERSION);
+    assert.equal(packed.toolVersion, "0.27.0");
+    assert.equal(packed.repoCommit, hash);
+    assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
+    write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
+    assert.equal((await inspectLicence(root)).repoCommit, "a".repeat(40));
+    rmSync(join(root, ".git"), { recursive: true });
+    assert.equal((await inspectLicence(root)).repoCommit, null);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
