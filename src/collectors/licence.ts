@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.35.0";
+export const TOOL_VERSION = "0.36.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -449,18 +449,22 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
             while (ls[i + 1]?.startsWith(marker)) block += "\n" + ls[++i];
           }
           if (!triggers.some(t => block.includes(t))) continue;
-          const spdx = block.match(/SPDX-License-Identifier:\s*([^\r\n*]+)/)?.[1]?.trim();
+          const spdxMatch = block.match(/SPDX-License-Identifier:\s*([^\r\n*]+)/);
+          const spdx = spdxMatch?.[1]?.trim();
+          const statementLine = (index: number): number => start + 1 + block.slice(0, index).split("\n").length - 1;
           if (spdx && (spdx === root.licenceId || spdx === root.declaredLicenceId) && !matches(block)) continue;
           if (notices.has(block)) continue;
           const part = blank("bundled", rel(p) + " notice", rel(p));
           if (spdx && !matches(block)) {
             const result = expression(spdx, part.name);
-            Object.assign(part, result, { licenceId: reportedId(spdx), chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: start + 1 });
+            Object.assign(part, result, { licenceId: reportedId(spdx), chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: statementLine(spdxMatch!.index!) });
           } else if (block.includes("Released under the") || block.includes("Available under")) {
-            const id = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m)?.[1];
+            const noticeMatch = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m);
+            const id = noticeMatch?.[1];
+            const noticeIndex = noticeMatch?.index ?? block.search(/Released under the|Available under/);
             const guarded = /\b(?:not|no|may|must|only)\b/i.test(block);
             const result = id && !guarded ? expression(id, part.name) : { answer: "Unclear" as Answer, conditions: [], chosen: null, reason: "The licence text of " + part.name + " does not match a known licence. It may have been changed." };
-            Object.assign(part, result, { licenceId: reportedId(id ?? null), declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: start + 1 });
+            Object.assign(part, result, { licenceId: reportedId(id ?? null), declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: statementLine(noticeIndex) });
           } else {
             const id = sourceMatch(block, part.name);
             if (id) {
