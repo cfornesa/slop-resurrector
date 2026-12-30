@@ -41,29 +41,29 @@ export async function evaluateIntent(repo: string, output: string, files: string
     const checked = await runRegisteredCheck(context, record, self, phase);
     if (checked) {
       ({ verdict, evidence } = checked);
-    } else if (record.id === "FR-INT-02") {
+    } else if (self && record.id === "FR-INT-02") {
       verdict = allIdsValid ? "PASS" : "FAIL";
       evidence = `The intent registry has ${records.length} statements. It has ${new Set(records.map((item) => item.id)).size} unique non-empty IDs.`;
-    } else if (record.id === "FR-INT-03") {
+    } else if (self && record.id === "FR-INT-03") {
       const valid = records.every((item) => knownClasses.has(item.class));
       verdict = valid ? "PASS" : "FAIL";
       evidence = `The registry has ${records.length} records. Each record has one allowed class.`;
-    } else if (record.id === "FR-INT-05") {
+    } else if (self && record.id === "FR-INT-05") {
       const uncheckable = records.filter((item) => item.class === "UNCHECKABLE");
       verdict = uncheckable.every((item) => item.verdict === "INDETERMINATE") ? "PASS" : "FAIL";
       evidence = `${uncheckable.length} UNCHECKABLE statements have the INDETERMINATE verdict. No check was invented.`;
-    } else if (record.id === "FR-IF-01") {
+    } else if (self && record.id === "FR-IF-01") {
       const bin = packageJson.bin as Record<string, unknown> | undefined;
       const pass = bin?.slopres === "dist/cli.js" && programText.includes('args[0] !== "audit"');
       verdict = pass ? "PASS" : "FAIL";
       evidence = `package.json slopres bin is ${String(bin?.slopres)}. The CLI source ${pass ? "accepts" : "does not show"} the audit command.`;
-    } else if (record.id === "FR-IF-03") {
+    } else if (self && record.id === "FR-IF-03") {
       const names = ["symbols.json", "relations.json", "intent.json", "findings.sarif", "run.json", "pseudocode.json", "report.html"];
       const present: string[] = [];
       for (const name of names) { try { await readFile(join(output, name)); present.push(name); } catch { /* Keep missing items visible below. */ } }
       verdict = present.length === names.length ? "PASS" : "FAIL";
       evidence = `Run contracts present: ${present.join(", ") || "none"}. Required contracts missing: ${names.filter((name) => !present.includes(name)).join(", ") || "none"}.`;
-    } else if (record.id === "FR-PSE-01" || record.id === "FR-PSE-02" || record.id === "FR-PSE-04" || record.id === "FR-PSE-05") {
+    } else if (self && (record.id === "FR-PSE-01" || record.id === "FR-PSE-02" || record.id === "FR-PSE-04" || record.id === "FR-PSE-05")) {
       const lines = pseudocode.flatMap((fn) => fn.lines);
       if (record.id === "FR-PSE-01") {
         verdict = pseudocode.length > 0 || files.length === 0 ? "PASS" : "INDETERMINATE";
@@ -82,7 +82,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
         verdict = valid ? "PASS" : "FAIL";
         evidence = `${lines.length} pseudocode lines were checked for source-only construct words.`;
       }
-    } else if (record.id === "FR-REP-01" || record.id === "FR-REP-02" || record.id === "FR-REP-03" || record.id === "FR-REP-04" || record.id === "FR-REP-05") {
+    } else if (self && (record.id === "FR-REP-01" || record.id === "FR-REP-02" || record.id === "FR-REP-03" || record.id === "FR-REP-04" || record.id === "FR-REP-05")) {
       let html = "";
       try { html = await readFile(join(output, "report.html"), "utf8"); } catch { /* Missing report is a failed contract below. */ }
       const order = ["id=\"gap-table\"", "id=\"quality-findings\"", "id=\"potential-bug-findings\"", "id=\"pseudocode\""];
@@ -107,7 +107,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
         verdict = valid ? "PASS" : "FAIL";
         evidence = "The report states that INDETERMINATE is uncovered and is not passed.";
       }
-    } else if (record.id === "NFR-01") {
+    } else if (self && record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
       const allowed = self && record.sourceFile === "SRS.md" &&
         fingerprint(record.text) === "cf544a350d25be035416f2fc63ccf4714b7a03bf096735b6ee4f23d736ca1731";
@@ -123,12 +123,12 @@ export async function evaluateIntent(repo: string, output: string, files: string
       evidence = match ? "A network request API appears in an audited source file." :
         used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
         `No network request API appears in ${files.length} audited source files.`;
-    } else if (record.id === "NFR-04") {
+    } else if (self && record.id === "NFR-04") {
       const dependencies = { ...(packageJson.dependencies as Record<string, string> | undefined), ...(packageJson.devDependencies as Record<string, string> | undefined) };
       const pass = typeof dependencies["web-tree-sitter"] === "string" && typeof dependencies["tree-sitter-wasms"] === "string";
       verdict = pass ? "PASS" : "FAIL";
       evidence = `web-tree-sitter dependency: ${String(dependencies["web-tree-sitter"] ?? "missing")}. WASM grammar package: ${String(dependencies["tree-sitter-wasms"] ?? "missing")}.`;
-    } else if (record.id === "FR-BUG-05") {
+    } else if (self && record.id === "FR-BUG-05") {
       ({ verdict, evidence } = checkBugLabels(existing));
     } else if (record.class === "UNCHECKABLE") {
       evidence = "The intent class is UNCHECKABLE. No executable check exists for this statement.";
