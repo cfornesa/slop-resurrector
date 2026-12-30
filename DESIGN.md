@@ -13,6 +13,8 @@ Six parts, one direction of data flow, one contract between each pair of parts.
 5. **Renderer**: writes the static HTML report and the per-function pseudocode views from findings and the graph.
 6. **Adapters** (output only): write meta prompt text files per agent tool from templates. No adapter runs another tool.
 
+The engine has two hosts. The Node host runs all six parts. The browser host runs the engine in a background worker of a static page. Both hosts reach files, engine data, hashes and history through one file layer. The browser host runs no subprocess collector and builds no graph database. It records each as not run.
+
 ## 2. Contracts (all versioned JSON, schema version field in every file)
 
 ### symbols.json (schema 1.3)
@@ -66,6 +68,8 @@ One record per run: repo path, run date, tool version, files read count, intent 
 
 ## 3. Graph schema (SQLite)
 
+The graph database exists in the Node host only.
+
 Tables: `symbols(id, kind, name, file, start_line, end_line, signature, source, shape, property, host, metrics)`, `relations(from_id, to_id, kind, source, via, reason, reason_class, member, call_line)` (schema 1.3), `findings(id, class, check_id, file, start_line, end_line, evidence)`, `intent(id, source_file, text, class, verdict, evidence)`, `runs(id, started_at, repo_path, tool_version)`.
 `schema_info(schema_version)` stores `1.3` for this graph database.
 Indexes: symbols by file; relations by from_id and by to_id.
@@ -96,9 +100,11 @@ Template-driven, no model. One template per construct: sequence, if, loop, call,
 CLI: `slopres audit --repo <path> --intent <file[,file]> --out <folder>`. One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
 MCP server: tools `run_audit`, `list_findings`, `get_pseudocode`, `get_gap_table`, each a thin read over the same run functions the CLI uses. No separate logic.
 
+Browser: a static page. The user picks a folder. The page runs the same checks and shows the report and the play screens. docs/LINE3-DESIGN.md holds its claims, parity rule and history rules.
+
 ## 7. Build and distribution
 
-TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and `npm install`. A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
+TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution is a repo clone and `npm install`, or the static web page. The web build packs the compiled engine, the grammar files and the data files into static files. It keeps the licence notice of each packed part. A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
 Rust rule (D6): no Rust in the prototype. A part may be replaced by a Rust component only behind these contracts, and only after a measured bottleneck in the tool's own code is shown with numbers.
 
 ## 8. Test subjects and the hand check

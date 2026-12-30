@@ -16,12 +16,14 @@
     "slopres": "node dist/cli.js",
     "play": "node dist/play/cli.js",
     "mcp": "node dist/mcp.js",
-    "dashboard": "npm run build && node dist/dashboard/server.js"
+    "dashboard": "npm run build && node dist/dashboard/server.js",
+    "build:web": "npm run build && node esbuild.web.mjs"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.0",
     "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
     "typescript": "^5.7.2"
   },
   "dependencies": {

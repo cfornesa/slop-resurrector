@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdir, readFile, readdir, writeFile } from "./node-file-layer.js";
+import { files as fileLayer, mkdir, readFile, readdir, writeFile } from "./node-file-layer.js";
 import { basename, dirname, isAbsolute, join, resolve, relative } from "./node-file-layer.js";
 import { createInterface } from "node:readline/promises";
 import { licenceSummary as renderLicenceSummary, summaryFile, type Depth } from "./collectors/licence-summary.js";
@@ -316,7 +316,16 @@ export async function runAudit(options: Options): Promise<string> {
     parts: licence.parts.length, devParts: licence.parts.filter(p => p.dev).length, notRead: licence.notRead.length, file: "licence.json" };
   const extracted = await collectTreeSitter(options.repo, filesRead);
   const pseudocode = await renderPseudocode(options.repo, extracted.symbols);
-  const subprocessCollectors = await collectSubprocesses(options.repo, output, filesRead);
+  const browserHost = fileLayer.toolRoot === "/slopres-tool";
+  const subprocessCollectors = browserHost
+    ? [
+        { name: "jscpd", status: "absent" as const, errors: ["jscpd does not run in the browser."], rawFiles: [] },
+        { name: "opengrep", status: "absent" as const, errors: ["opengrep does not run in the browser."], rawFiles: [] },
+        filesRead.some(file => /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/i.test(file))
+          ? { name: "scip-typescript", status: "absent" as const, errors: ["scip-typescript does not run in the browser."], rawFiles: [] }
+          : { name: "scip-typescript", status: "ok" as const, errors: ["No JavaScript or TypeScript files were found; indexing was not needed."], rawFiles: [] }
+      ]
+    : await collectSubprocesses(options.repo, output, filesRead);
   const sarif = await createFindings(options.repo, output, filesRead, extracted.symbols, extracted.relations, subprocessCollectors, dependencyState, extracted.filesParsed);
   await attachSourceLines(options.repo, sarif.runs[0]?.results ?? []);
   const filesNotParsed = Math.max(0, filesRead.length - extracted.filesParsed);
@@ -329,6 +338,10 @@ export async function runAudit(options: Options): Promise<string> {
   await writeFile(join(output, "findings.sarif"), `${JSON.stringify(sarif, null, 2)}\n`);
   const run = {
     schemaVersion: "1.0",
+    ...(browserHost ? { host: "browser", notRun: [
+      { name: "graph.db", reason: "The browser version writes no graph database." },
+      { name: "MCP server", reason: "The browser version runs no MCP server." }
+    ] } : {}),
     repoPath: options.repo,
     repoName: basename(options.repo),
     runDate,
@@ -447,8 +460,10 @@ export async function runAudit(options: Options): Promise<string> {
     evidence: String(item.properties.evidence ?? item.message.text)
   }));
   const graphIntents = intentResult.records.map(({ id, sourceFile, text, class: kind, verdict, evidence }) => ({ id, sourceFile, text, class: kind, verdict, evidence }));
-  const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: TOOL_VERSION }, graphFindings, graphIntents);
-  graph.close();
+  if (!browserHost) {
+    const graph = createGraphStore(join(output, "graph.db"), extracted.symbols, extracted.relations, { startedAt: runDate, repoPath: options.repo, toolVersion: TOOL_VERSION }, graphFindings, graphIntents);
+    graph.close();
+  }
   return output;
 }
 

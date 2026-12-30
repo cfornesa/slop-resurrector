@@ -1,0 +1,112 @@
+{
+  "version": "1.0",
+  "families": {
+    "programming": "Programming literacy",
+    "ai-literacy": "AI literacy",
+    "ai-concepts": "Artificial Intelligence concepts",
+    "critical": "Critical thinking and problem solving"
+  },
+  "rules": {
+    "SPG-CYCLE-IMPORT": {
+      "family": "programming",
+      "concept": "Coupling and cycles"
+    },
+    "SPG-CYCLE-CALL": {
+      "family": "programming",
+      "concept": "Coupling and cycles"
+    },
+    "SPG-SHARED-STATE": {
+      "family": "programming",
+      "concept": "Shared mutable state"
+    },
+    "SPG-VERBOSE-LENGTH": {
+      "family": "programming",
+      "concept": "Small functions"
+    },
+    "SPG-VERBOSE-BRANCHES": {
+      "family": "programming",
+      "concept": "Small functions"
+    },
+    "SPG-VERBOSE-NESTING": {
+      "family": "programming",
+      "concept": "Small functions"
+    },
+    "SPG-VERBOSE-DUPLICATE": {
+      "family": "programming",
+      "concept": "One source of truth"
+    },
+    "QUAL-DUPLICATES": {
+      "family": "programming",
+      "concept": "One source of truth"
+    },
+    "SPG-PARAMS": {
+      "family": "programming",
+      "concept": "Clear function inputs"
+    },
+    "BUG-CALL-SIGNATURE-MISMATCH": {
+      "family": "programming",
+      "concept": "Clear function inputs"
+    },
+    "BUG-THROW-WITHOUT-HANDLER": {
+      "family": "programming",
+      "concept": "Failure handling"
+    },
+    "BUG-RESOURCE-NOT-CLOSED": {
+      "family": "programming",
+      "concept": "Failure handling"
+    },
+    "BUG-NULL-USE": {
+      "family": "programming",
+      "concept": "Empty values"
+    },
+    "QUAL-HOTSPOT": {
+      "family": "programming",
+      "concept": null
+    },
+    "QUAL-DEAD-CODE": {
+      "family": "critical",
+      "concept": "Unused code"
+    },
+    "QUAL-UNUSED-VARIABLE": {
+      "family": "critical",
+      "concept": "Unused code"
+    },
+    "INTENT-FAIL": {
+      "family": "ai-literacy",
+      "concept": "Code matches intent"
+    },
+    "INTENT-INDETERMINATE": {
+      "family": "ai-literacy",
+      "concept": "Code matches intent"
+    },
+    "BUG-AI-KEY-IN-SOURCE": {
+      "family": "ai-literacy",
+      "concept": "Keys and secrets"
+    },
+    "BUG-AI-OUTPUT-UNCHECKED": {
+      "family": "ai-literacy",
+      "concept": "Checking model output"
+    },
+    "BUG-AI-NO-OUTPUT-LIMIT": {
+      "family": "ai-concepts",
+      "concept": "Output limits"
+    },
+    "BUG-AI-INPUT-IN-INSTRUCTIONS": {
+      "family": "ai-concepts",
+      "concept": "Instructions and data"
+    },
+    "BUG-AI-STOP-NOT-CHECKED": {
+      "family": "ai-concepts",
+      "concept": "Cut-off replies"
+    }
+  },
+  "neverCounts": [
+    "QUAL-HOTSPOT",
+    "INTENT-INDETERMINATE"
+  ],
+  "verifiedEvents": [
+    "proven-fix",
+    "cleared-concept"
+  ],
+  "levelStep": 5
+}

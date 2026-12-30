@@ -135,7 +135,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 
 ## 4. Non-functional requirements
 
-- NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. One file, src/dashboard/server.ts, may import createServer and types from node:http, to listen on the loopback address 127.0.0.1 only. That listener shall open no connection. This is the only exception to this rule. (Decision D2; owner ruling on Q3, Dec 25, 2026.)
+- NFR-01: Local first. A run shall need no network access and shall send no code or data to any server. One file, src/dashboard/server.ts, may import createServer and types from node:http, to listen on the loopback address 127.0.0.1 only. That listener shall open no connection. The browser form loads its own files from a web host before a run. After that load, it shall make no network request. The page shall set a rule that blocks outgoing requests from its scripts. Before it reads a file, it shall test that rule, and it shall stop if a request goes through. One file, src/web/start-test.ts, may call fetch for that test only. These two files are the only exceptions to this rule.
 - NFR-02: Deterministic. The same repo state and the same intent files shall produce the same findings. Any step that uses a model shall be marked in the run record, and its output shall be marked UNVERIFIED.
 - NFR-03: Open core. The engine and adapters are open source under the Apache License 2.0. (Decision D1, licence named Nov 24, 2026.)
 - NFR-04: TypeScript on Node, with web-tree-sitter WASM grammars. No planned rewrite. A Rust component may replace one part only after a measured bottleneck in the tool's own code is shown with numbers. (Decision D6.)

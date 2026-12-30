@@ -17,7 +17,7 @@ function part(i: number, answer: Part["answer"] = "Allowed"): Part {
     file: null, line: null, answer, conditions: [], reason: null };
 }
 function data(parts: Part[]): Licence {
-  return { schemaVersion: "1.2", toolVersion: "0.37.0", repoCommit: null, rulesVersion: "8",
+  return { schemaVersion: "1.2", toolVersion: "0.38.0", repoCommit: null, rulesVersion: "8",
     use: "", ownCode: "yes", answer: "Unclear", decidedBy: null, parts, notRead: [] };
 }
 function score(d: Licence) { return scoreLicence(d, d.baseline, scoreRules); }
@@ -140,7 +140,8 @@ test("Summary depths, wording and command options", () => temporary(async root =
 }));
 test("Summary worked case matches the design for own code yes", async () => {
   const d = await inspectLicence(".", "yes");
-  assert.equal(d.parts.length, 106);
+  assert.equal(d.parts.filter(part => !part.dev).length, 102);
+  assert.ok(d.parts.filter(part => part.dev).length >= 4);
   assert.equal(d.answer, "Unclear");
   assert.equal(d.decidedBy?.file, "docs/LICENCE-BUILD-PROOF.md");
   assert.equal(d.parts.find(p => p.file === "docs/LICENCE-BUILD-PROOF.md")?.answer, "Unclear");

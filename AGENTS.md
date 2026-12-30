@@ -4,13 +4,13 @@ Rules for every agent that works in this repo. This file is the single source fo
 
 ## What this repo is
 
-A local interpretability engine prototype. It reads a codebase and named markdown intent files. It reports intent gaps, potential bugs, and quality issues in plain English, and it renders functions as anchored pseudocode. Scope is set by SRS.md. Architecture is set by DESIGN.md. If this file and those documents disagree, those documents win and the disagreement is reported.
+A local interpretability engine prototype. It runs as a command line tool and as a static web page. It reads a codebase and named markdown intent files. It reports intent gaps, potential bugs, and quality issues in plain English, and it renders functions as anchored pseudocode. Scope is set by SRS.md. Architecture is set by DESIGN.md. If this file and those documents disagree, those documents win and the disagreement is reported.
 
 ## Hard rules
 
-- TypeScript on Node 20+ only. No Rust without a measured bottleneck in this tool's own code, shown with numbers (Decision D6).
-- No network calls at runtime. No model calls anywhere in the prototype. A run is local and deterministic.
-- No silent fallback. A failed or absent collector is recorded in run.json and shown in the report as reduced coverage.
+- TypeScript only. Node 20 or later runs the command line tool. The web page runs the same compiled engine. No Rust without a measured bottleneck in this tool's own code, shown with numbers (Decision D6).
+- No network calls during a run. The web page loads its own files first and then makes no request. No model calls anywhere in the prototype. A run is local and deterministic.
+- No silent fallback. A failed or absent collector is recorded in run.json and shown in the report as reduced coverage. A check that a host cannot run is recorded as not run.
 - Findings discipline: bug findings are always POTENTIAL and carry evidence. Dead code findings are LIKELY at most. A check that cannot resolve its inputs returns INDETERMINATE. INDETERMINATE is never rounded to PASS.
 - Pseudocode: ASD-STE100. Short sentences, one action per sentence, simple words, no idioms. Names, numbers, and conditions copied from the code exactly. Unmapped constructs render as NOT RESOLVED.
 - Output only adapters: the meta prompt writer writes text files. It never runs, drives, or holds a session in another agent tool (Decision D5).

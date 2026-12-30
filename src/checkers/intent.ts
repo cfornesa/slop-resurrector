@@ -110,9 +110,12 @@ export async function evaluateIntent(repo: string, output: string, files: string
     } else if (self && record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
       const allowed = self && record.sourceFile === "SRS.md" &&
-        fingerprint(record.text) === "cf544a350d25be035416f2fc63ccf4714b7a03bf096735b6ee4f23d736ca1731";
+        fingerprint(record.text) === "3f5962128f4eaf7d203fd7fea224f20d959fda1317eb73c3c058c7e8bcc07053";
       let used = false;
       const match = source.some(([file, text]) => {
+        if (allowed && file === "src/web/start-test.ts") {
+          return networkPattern.test(text.replace(/\bfetch\(address,\s*\{ cache: "no-store" \}\)/g, ""));
+        }
         if (!allowed || file !== dashboardEntry) return networkPattern.test(text);
         if (hasCoveredImport(text)) used = true;
         const rest = withoutCoveredImports(text);
@@ -121,7 +124,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
       });
       verdict = match ? "FAIL" : "PASS";
       evidence = match ? "A network request API appears in an audited source file." :
-        used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
+        used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The file src/web/start-test.ts may fetch for the start test. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
         `No network request API appears in ${files.length} audited source files.`;
     } else if (self && record.id === "NFR-04") {
       const dependencies = { ...(packageJson.dependencies as Record<string, string> | undefined), ...(packageJson.devDependencies as Record<string, string> | undefined) };
