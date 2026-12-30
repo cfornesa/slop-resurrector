@@ -14,9 +14,10 @@ The tool reads a codebase and its explicitly identified markdown intent. It show
 
 In scope: one local CLI, one local HTML report, JS, TS, and Python files, three test subjects (the AugmentrART repo, the My Own Making repo, and this project's own repo).
 one local companion command that reads run folders and keeps user decisions on the user's machine.
-Out of scope: any hosted service, any billing, any public release, any name claim, any orchestration of other agent tools (Decision D5, deferred), any language beyond JS, TS, and Python.
+Out of scope: any hosted service that receives or runs the user's code, any billing, any name claim, any orchestration of other agent tools (Decision D5, deferred), any language beyond JS, TS, and Python.
 
 one local licence inspection command, for JavaScript and Python projects.
+one static web page that runs the same engine in the visitor's browser, on the visitor's own machine, with no server holding the visitor's code.
 
 ## 3. Functional requirements
 
