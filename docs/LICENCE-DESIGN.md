@@ -74,6 +74,19 @@ A workspace or a lock entry with `"link": true` points to a folder in the tree. 
 | Python `dist-info/METADATA` | none | none | installed package |
 | `SPDX-License-Identifier` lines and licence blocks in source files | yes | yes | not read |
 
+Owner ruling, Dec 29, 2026, Choice A, B1.
+
+> A licence file is a file, never a folder. Its name starts with `LICENSE`, `LICENCE`, `COPYING` or `UNLICENSE`, ignoring letter case. Any text may follow.
+>
+> Two kinds of file are not licence files:
+>
+> 1. A file with a source extension from §1.3. It is read as a source file.
+> 2. A file whose name starts with `LICENSE`, `LICENCE`, `COPYING` or `UNLICENSE` and ends with `.md`, `.markdown`, `.rst` or `.json`, unless it holds a §1.3 trigger phrase or a known licence text. Read the file for this test only. If it fails the test, it makes no part.
+>
+> Continuation ruling, Dec 29, 2026, Choice A: item 2 covers singular and plural names. A §1.3 trigger phrase counts anywhere in the file, including quoted material. The tool does not test for quotation.
+>
+> A folder named `LICENSES` or `LICENCES`, ignoring letter case, is a licences folder. This includes `dist-info/licenses/`. Each file in it is a licence file, whatever its name, except a file with a source extension and a file whose name starts with `AUTHORS`, `CONTRIBUTORS` or `NOTICE`. A folder that holds a licences folder with at least one licence file is a bundled part. A licences folder is not a part of its own.
+
 A `NOTICE` file is never compared with a licence text. It adds a condition: "Keep the NOTICE file."
 
 Source files inside installed packages are not searched for notices. The limit lines in section 6 cover this.

@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.32.0");
+    assert.equal(packed.toolVersion, "0.33.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -378,7 +378,7 @@ fixture("L3 G2", r => licenceSite(r,"toolbelt","Classifier: License :: OSI Appro
 fixture("L3 case 12a", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst",text("idna-2.10")), r =>
   partCheck(r,"idna",conditional,"BSD-3-Clause",siteBase("idna") + "LICENSE.rst",1));
 fixture("L3 case 12a negative", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst","No known text."), r =>
-  partCheck(r,"idna","Unclear",null,siteBase("idna") + "LICENSE.rst",1));
+  partCheck(r,"idna","Unclear",null,siteBase("idna") + "METADATA",2));
 fixture("L3 case 12b", r => write(r,"LICENSE",text("BSD-3-Clause").replace(/^\d+\. /gm,"#. ")), r =>
   partCheck(r,".",conditional,"BSD-3-Clause","LICENSE",1), "no");
 function pointer(r: string, prefix: string, extra = ""): void {
@@ -438,3 +438,107 @@ fixture("L3 O1", r => {
   assert.equal(p.answer, conditional); assert.equal(p.licenceId, "MIT");
   assert.equal(p.file, "requirements-dev.txt"); assert.equal(p.line, 2);
 });
+
+function rootMit(r: string): void { write(r, "LICENSE", text("MIT")); }
+function evidenceAt(r: Awaited<ReturnType<typeof inspectLicence>>, answer: string, file: string, line = 1): void {
+  assert.equal(r.answer, answer);
+  assert.equal(r.decidedBy?.file, file);
+  assert.equal(r.decidedBy?.line, line);
+}
+for (const name of ["LICENCE.COMMERCIAL", "LICENCE-THIRD-PARTY", "COPYING.LESSER", "UNLICENSE.extra"]) {
+  fixture("F7 " + name, r => { rootMit(r); write(r, name, "Commercial use is not allowed."); },
+    r => evidenceAt(r, "Unclear", name), "no");
+}
+for (const name of ["COMMERCIAL.txt", "AUTHORS"]) {
+  fixture(name === "AUTHORS" ? "F12 attribution" : "F11 commercial", r => {
+    write(r, "requirements.txt", "a\n");
+    const dir = ".venv/lib/python3/site-packages/a-1.dist-info/";
+    write(r, dir + "METADATA", "Name: a\nLicense-Expression: MIT\n");
+    write(r, dir + "licenses/LICENSE", text("MIT"));
+    write(r, dir + "licenses/" + name, "Commercial use is not allowed.");
+    rootMit(r);
+  }, r => {
+    const p = r.parts.find(p => p.name === "a");
+    assert.ok(p);
+    assert.equal(p.answer, name === "AUTHORS" ? "Allowed with conditions" : "Unclear");
+    assert.ok(p.file?.endsWith(name === "AUTHORS" ? "/METADATA" : "/licenses/COMMERCIAL.txt"));
+    assert.equal(p.line, name === "AUTHORS" ? 2 : 1);
+    assert.equal(r.answer, p.answer);
+  }, "no");
+}
+fixture("F5 source folder", r => {
+  rootMit(r); write(r, "src/a/licenses/__init__.py", ""); write(r, "src/a/licenses/_x.py", "");
+}, r => {
+  evidenceAt(r, "Allowed with conditions", "LICENSE");
+  assert.ok(!r.parts.some(p => p.path === "src/a" || p.path === "src/a/licenses"));
+  assert.deepEqual(r.notRead, []);
+}, "no");
+fixture("F8 root licences folder", r => write(r, "LICENSES/MIT.txt", text("MIT")), r => {
+  evidenceAt(r, "Allowed with conditions", "LICENSES/MIT.txt");
+  assert.deepEqual(r.notRead, []);
+  assert.equal(r.parts.length, 1);
+}, "no");
+fixture("F8 bundled licences folder", r => {
+  rootMit(r); write(r, "vendor/x/licenses/GPL.txt", "Unknown licence text.");
+}, r => {
+  evidenceAt(r, "Unclear", "vendor/x/licenses/GPL.txt");
+  assert.ok(r.parts.some(p => p.path === "vendor/x"));
+  assert.ok(!r.parts.some(p => p.path === "vendor/x/licenses"));
+  assert.deepEqual(r.notRead, []);
+}, "no");
+fixture("F4 documentation", r => {
+  rootMit(r); write(r, "docs/licenses.rst", "Licences\n========\nA list of modules.");
+}, r => {
+  evidenceAt(r, "Allowed with conditions", "LICENSE");
+  assert.ok(!r.parts.some(p => p.path === "docs"));
+}, "no");
+fixture("F4 licence text", r => {
+  rootMit(r); write(r, "vendor/LICENSES.rst", text("MIT"));
+}, r => {
+  const p = r.parts.find(p => p.path === "vendor");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.file, "vendor/LICENSES.rst"); assert.equal(p?.line, 1);
+}, "no");
+fixture("F6 source file", r => {
+  rootMit(r); write(r, "tasks/licenses.py", "value = 1");
+}, r => {
+  evidenceAt(r, "Allowed with conditions", "LICENSE");
+  assert.ok(!r.parts.some(p => p.path === "tasks"));
+}, "no");
+fixture("F6b package source file", r => {
+  rootMit(r); packages(r, [{ name: "a", id: "MIT" }]);
+  write(r, "node_modules/a/license.js", "export const value = 1;");
+}, r => {
+  const p = r.parts.find(p => p.name === "a");
+  assert.equal(p?.answer, "Allowed with conditions"); assert.equal(p?.licenceId, "MIT");
+  assert.equal(p?.file, "node_modules/a/package.json"); assert.ok(p?.line);
+}, "no");
+
+fixture("F13 licence notes", r => {
+  rootMit(r); write(r, "vendor/LICENCE-NOTES.md", "This page describes licence choices.");
+}, r => {
+  evidenceAt(r, "Allowed with conditions", "LICENSE");
+  assert.ok(!r.parts.some(p => p.path === "vendor"));
+}, "no");
+fixture("F14 licence document", r => {
+  rootMit(r); write(r, "vendor/LICENCE.md", text("MIT"));
+}, r => {
+  const p = r.parts.find(p => p.path === "vendor");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.file, "vendor/LICENCE.md"); assert.equal(p?.line, 1);
+  assert.equal(r.answer, "Allowed with conditions");
+}, "no");
+fixture("F15 metadata document", r => {
+  rootMit(r); write(r, "requirements.txt", "a\n");
+  const dir = ".venv/lib/python3/site-packages/a-1.dist-info/";
+  write(r, dir + "METADATA", "Name: a\nLicense-Expression: MIT\n");
+  write(r, dir + "licence-data.json", '{"notes":"Licence choices"}');
+}, r => {
+  const p = r.parts.find(p => p.name === "a");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.ok(p?.file?.endsWith("/METADATA")); assert.equal(p?.line, 2);
+  assert.deepEqual(r.notRead, []);
+}, "no");
+fixture("F16 triggered document", r => {
+  write(r, "LICENSE.rst", "Available under a separate permission for research only.");
+}, r => evidenceAt(r, "Unclear", "LICENSE.rst"), "no");

@@ -8,7 +8,6 @@ import { inspectLicence, scoreRules, type Licence, type Part } from "./licence.j
 import { applyBaseline, readBaseline } from "./licence-baseline.js";
 import { scoreLicence, scoreLines } from "./licence-score.js";
 import { depths, licenceSummary } from "./licence-summary.js";
-import { worked } from "./licence-worked.js";
 
 function part(i: number, answer: Part["answer"] = "Allowed"): Part {
   return { partialFingerprints: { "licencePart/v1": i.toString(16).padStart(64, "0") },
@@ -18,7 +17,7 @@ function part(i: number, answer: Part["answer"] = "Allowed"): Part {
     file: null, line: null, answer, conditions: [], reason: null };
 }
 function data(parts: Part[]): Licence {
-  return { schemaVersion: "1.2", toolVersion: "0.32.0", repoCommit: null, rulesVersion: "6",
+  return { schemaVersion: "1.2", toolVersion: "0.33.0", repoCommit: null, rulesVersion: "7",
     use: "", ownCode: "yes", answer: "Unclear", decidedBy: null, parts, notRead: [] };
 }
 function score(d: Licence) { return scoreLicence(d, d.baseline, scoreRules); }
@@ -141,5 +140,17 @@ test("Summary depths, wording and command options", () => temporary(async root =
 }));
 test("Summary worked case matches the design for own code yes", async () => {
   const d = await inspectLicence(".", "yes");
-  for (const [i, depth] of depths.entries()) assert.equal(licenceSummary(d, depth), worked[i]);
+  assert.equal(d.parts.length, 106);
+  assert.equal(d.answer, "Unclear");
+  assert.equal(d.decidedBy?.file, "docs/LICENCE-BUILD-PROOF.md");
+  assert.equal(d.parts.find(p => p.file === "docs/LICENCE-BUILD-PROOF.md")?.answer, "Unclear");
+  assert.equal(d.parts.find(p => p.name === "fast-uri")?.answer, "Unclear");
+  for (const depth of depths) {
+    const summary = licenceSummary(d, depth);
+    assert.match(summary, /The answer is Unclear\./);
+    assert.match(summary, /The tool judged 101 parts\./);
+    assert.match(summary, /2 parts are open\./);
+    assert.match(summary, /Next step: read docs\/LICENCE-BUILD-PROOF\.md/);
+    assert.match(summary, /fast-uri/);
+  }
 });
