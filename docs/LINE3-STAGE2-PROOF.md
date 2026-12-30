@@ -137,3 +137,74 @@ in the lane's own files. The kill rule stops further work here.
   No design text or version file changed.
 
 No merge was performed. The live-repo gate remains failed.
+
+## Continuation 2 — corrected C4
+
+The owner replaced C4 with the following rule.
+
+On the live repo, a difference from the pin self-audit is permitted only when
+it traces to the lane's added source files, in one of these four shapes.
+
+1. A global count that includes the added files, such as "67 parsed files"
+   becoming "70 parsed files", where the rise equals the number of added
+   source files.
+2. An evidence string that quotes such a count, in any file.
+3. A finding ID that changed while its rule, class, file and symbol stayed
+   the same. Finding IDs are unstable. Match on rule, class, file and symbol.
+4. A finding that stands inside one of the lane's added files.
+
+Every other difference fails B3. This includes a changed verdict on any
+pre-existing finding, a changed symbol count in any pre-existing file, a new
+or vanished finding in a pre-existing file matched on rule, class, file and
+symbol, or a count rise that does not equal the added files.
+
+### V1
+
+PASS. The added source files are src/file-layer.ts,
+src/node-file-layer.ts and src/file-layer.checks.ts. The parsed file count
+rose from 67 to 70, a rise of three.
+
+### V2
+
+FAIL. The plain run's INDETERMINATE count rose from 106 to 176.
+The SARIF results with an INDETERMINATE verdict rose from 104 to 174.
+Only 17 of these results stand in the added files. All 17 stand in
+src/node-file-layer.ts. Neither src/file-layer.ts nor
+src/file-layer.checks.ts has such a result. The remaining net rise of 53
+stands in pre-existing files.
+
+For example, src/cli.ts rose from 5 to 9 such results. The branch has
+BUG-CALL-SIGNATURE-MISMATCH results for calls to readFile at lines 64, 65
+and 503 and to readdir at line 280. The targets are overloaded functions
+in src/node-file-layer.ts. These are new results in a pre-existing file.
+
+The sample's PASS and FAIL counts stayed at 1 and 1. Its INDETERMINATE
+count rose from 106 to 176.
+
+### V3
+
+FAIL. Some changes are count evidence or ID changes. The new call findings
+in src/cli.ts above cannot be matched to a pin finding with the same
+rule, class, file and symbol. They are not ID changes. The full set of
+changed findings therefore does not satisfy the rule.
+
+### V4
+
+FAIL. The earlier table includes all changed source files. A separate
+comparison covered all 67 pre-existing paths in run.json, including paths
+with zero symbols. One count changed. src/play/state.ts had 27 symbols at
+the pin and 19 on the branch. The other 66 paths had equal counts.
+The earlier table alone did not establish coverage of all 67 paths.
+
+### Final pass lines
+
+- B1 PASS.
+- B2 PASS.
+- B3 FAIL. V2, V3 and V4 fail under corrected C4. The lane stops.
+- B4 PASS.
+- B5 PASS.
+- B6 PASS. The frozen audits matched.
+- B7 PASS.
+- B8 PASS.
+
+This continuation changed only this proof. No code change or merge was made.
