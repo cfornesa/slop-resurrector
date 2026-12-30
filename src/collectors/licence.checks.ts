@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.35.0");
+    assert.equal(packed.toolVersion, "0.36.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -314,7 +314,7 @@ for (const [name, notice, answer] of [
   write(r, "LICENSE", mit); write(r, "test/vendor/q.js", "/*!\n * Copyright 2020 Example\n * " + notice + "\n */\n");
 }, r => {
   const p = r.parts.find(p => p.kind === "bundled"); assert.ok(p);
-  assert.equal(p.answer, answer); assert.equal(p.file, "test/vendor/q.js"); assert.equal(p.line, 1);
+  assert.equal(p.answer, answer); assert.equal(p.file, "test/vendor/q.js"); assert.equal(p.line, 3);
   assert.equal(r.answer, answer);
 }, "no");
 for (const nested of [false, true]) fixture("LICENSE suffix " + (nested ? "dist-info" : "package"), r => {
@@ -637,3 +637,26 @@ fixture("F5 identifying line fallback", r => {
   assert.equal(p?.file, "LICENSE");
   assert.equal(p?.line, 1);
 }, "no");
+
+fixture("Citation F1 SPDX statement", r => write(r, "vendor/a.py",
+  "# Copyright 2020 Example\n# Recipe\n# Terms\n# SPDX-License-Identifier: (Apache-2.0 OR MIT)\n"), r => {
+  const p = r.parts.find(p => p.file === "vendor/a.py")!;
+  assert.equal(p.kind, "bundled"); assert.equal(p.answer, "Allowed with conditions");
+  assert.equal(p.licenceId, "Apache-2.0 OR MIT"); assert.equal(p.line, 4);
+});
+fixture("Citation F2 trigger statement", r => write(r, "vendor/b.py",
+  "# Copyright 2020 Example\n# Released under the MIT license\n"), r => {
+  const p = r.parts.find(p => p.file === "vendor/b.py")!;
+  assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT"); assert.equal(p.line, 2);
+});
+fixture("Citation F3 first statement", r => write(r, "vendor/c.py",
+  "\n\n# SPDX-License-Identifier: MIT\n"), r => {
+  const p = r.parts.find(p => p.file === "vendor/c.py")!;
+  assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT"); assert.equal(p.line, 3);
+});
+fixture("Citation F4 metadata statement", r =>
+  licenceSite(r, "alpha", "Classifier: License :: OSI Approved :: MIT License", "licenses/LICENSE", text("MIT")), r => {
+  const p = r.parts.find(p => p.name === "alpha")!;
+  assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT");
+  assert.equal(p.file, siteBase("alpha") + "METADATA"); assert.equal(p.line, 2);
+});
