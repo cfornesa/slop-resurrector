@@ -324,6 +324,7 @@ The browser form adds no new limit. ASSUMPTION: a large `node_modules` folder st
 | A4 | `run.json` fields `host` and `notRun`, and one report line | D7. Additive only. |
 | A5 | Command line instructions: `add --own-code yes`, `type: slopres licence`, `run this command again`, `rerun this audit` | A browser has no command line. Each has one named browser sentence. |
 | A6 | The system's own words inside an error message | Node and browsers word errors differently. |
+| A7 | Folder existence for folders that hold no files | Owner ruling, Dec 30, 2026. A folder pick derives folders from files, so an empty folder does not exist for the browser host. The dependency and licence records that turn on that folder's existence may differ, and the browser's reduced-coverage record stands in its output in its own words. |
 
 Any other difference fails. A new list entry needs an owner ruling.
 

@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile, readdir, mkdir, writeFile, rm } from "node:fs/promises";
+import { readFile, readdir, mkdir, writeFile, rm, copyFile } from "node:fs/promises";
 import { resolve, join, basename, extname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { runAudit } from "../../dist/cli.js";
@@ -49,6 +49,39 @@ function compare(name,a,b) {
     try { return isDeepStrictEqual(JSON.parse(a),JSON.parse(b)); } catch { return false; }
   }
   return a===b;
+}
+async function gaps(dir,prefix="") {
+  const empty=[],links=[];
+  const entries=await readdir(dir,{withFileTypes:true});
+  if(!entries.length && prefix) empty.push(prefix.slice(0,-1));
+  for(const e of entries) {
+    const name=prefix+e.name;
+    if(e.isSymbolicLink()) links.push(name);
+    else if(e.isDirectory()) {
+      const child=await gaps(join(dir,e.name),name+"/");
+      empty.push(...child.empty);links.push(...child.links);
+    }
+  }
+  return {empty,links};
+}
+async function trace(repo,out,label,files,differences) {
+  const gap=await gaps(repo);
+  if(!gap.empty.length && !gap.links.length) return null;
+  const visible=resolve("runs/parity/visible",label), result=resolve("runs/parity/visible-node",label);
+  await rm(visible,{recursive:true,force:true});await rm(result,{recursive:true,force:true});
+  await mkdir(visible,{recursive:true});await mkdir(result,{recursive:true});
+  for(const path of files) {
+    const target=join(visible,path);
+    await mkdir(resolve(target,".."),{recursive:true});await copyFile(join(repo,path),target);
+  }
+  await runAudit({repo:visible,out:result,intent:label==="slop-resurrector"?["SRS.md"]:label==="html"?["intent.md"]:[],ownCode:"no"});
+  const changed=[];
+  for(const name of new Set([...records,...(await walk(out)).filter(n=>n.startsWith("prompts/"))])) {
+    let a,b;
+    try {a=await readFile(join(out,name),"utf8");b=await readFile(join(result,name),"utf8");} catch {continue;}
+    if(!compare(name,normalize(a,repo,out),normalize(b,visible,result))) changed.push(name);
+  }
+  return {gap,visible,result,changed};
 }
 const browsers=new Map();
 try {
@@ -105,6 +138,7 @@ for(const input of process.argv.slice(2)) {
       if(label==="slop-resurrector") await page.locator('input[name="intent"][value="SRS.md"]').check();
       if(label==="html") await page.locator('input[name="intent"][value="intent.md"]').check();
       await page.locator("#own").selectOption("no");
+      const pickedPaths=await page.locator("#folder").evaluate(e=>Array.from(e.files).map(f=>f.webkitRelativePath.split("/").slice(1).join("/")));
       await page.locator("#run").click();
       await page.waitForFunction(()=>!!window.__slopresResult,{},{timeout:300000});
       const data=await page.evaluate(()=>{
@@ -138,8 +172,27 @@ for(const input of process.argv.slice(2)) {
         const ref=nodeLicence.parts.find(p=>p.partialFingerprints["licencePart/v1"]===part.partialFingerprints["licencePart/v1"]);
         if(ref && rank[part.answer]<rank[ref.answer]) better.push(part.name);
       }
-      console.log(JSON.stringify({input:repo,engine,elapsedMs:data.elapsed,unexpected,differences,better}));
-      if(label!=="links" && (differences.length || unexpected.length || better.length))
+      let a7=null,links=null,untraced=[...differences];
+      if(differences.length) {
+        const t=await trace(repo,out,label,pickedPaths,differences);
+        if(t) {
+          const mismatch=[];
+          for(const name of new Set([...nodeFiles,...Object.keys(data.files)])) {
+            let a;
+            try {a=await readFile(join(t.result,name),"utf8");} catch {mismatch.push(name);continue;}
+            if(data.files[name]===undefined || !compare(name,normalize(a,t.visible,t.result),normalize(data.files[name],repo,out,true))) mismatch.push(name);
+          }
+          const permitted=t.changed.every(n=>["licence.json","licence-summary.md","run.json","report.html"].includes(n));
+          if(!mismatch.length && t.gap.links.length) {
+            links={paths:t.gap.links,empty:t.gap.empty,differences,visibleDifferences:t.changed};untraced=[];
+          } else if(!mismatch.length && t.gap.empty.length && permitted) {
+            a7={folders:t.gap.empty,differences,visibleDifferences:t.changed,
+              licence:[nodeLicence.answer,browserLicence.answer]};untraced=[];
+          }
+        }
+      }
+      console.log(JSON.stringify({input:repo,engine,elapsedMs:data.elapsed,unexpected,differences,better,a7,links,untraced}));
+      if(untraced.length || unexpected.length || better.length)
         throw new Error("Parity stopped at "+label+" on "+engine+".");
     } finally { await page.close(); }
   }

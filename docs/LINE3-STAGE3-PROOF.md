@@ -26,201 +26,266 @@ It used samples/first-run-intent.md and recorded 1 PASS, 1 FAIL and
 licence was Unclear with 106 parts, decided by
 docs/LICENCE-BUILD-PROOF.md.
 
-## Work
+## Continuation rulings and stop
 
-- W1 built with npm run build:web. The bundle includes the compiled engine,
-  parser, four grammars, licence rules and texts, family and resource data,
-  and prompt templates. LICENSE-NOTICES.txt accompanies the static files.
-- W2 stands on the Chrome prove-first result above.
-- W3 built the folder adapter. It reads picked files in the worker, keeps
-  writes in memory, and supplies packed assets, POSIX paths and SHA-256.
-  Empty folders and links are not exposed by a folder pick.
-- W4 built src/play/families.json with one primary family per rule.
-  The worker loads the packed data through the file layer.
-- W5 added the browser host records and absent collectors. The CLI skips
-  subprocesses and graph creation on the browser host. The browser
-  report names the missing graph and MCP server.
-- W6 applied the D8 texts and changed the NFR-01 fingerprint and the
-  start-test exception. The self audit fails NFR-01 as described below.
-- W7 stopped at licence case 056 under the kill line. Chrome reported
-  Unclear where Node reported Allowed with conditions. No new allowance
-  was added. The remaining inputs were not run in this matrix.
+On Dec 30, 2026, the owner ruled A7. The row is in the D4 table in
+docs/LINE3-DESIGN.md. It covers folders that hold no files and the
+dependency and licence records that depend on their existence.
 
-## C1 and Node evidence
+The owner also ruled the NFR-01 harness exception. SRS.md names
+src/web/capture-fixtures.mjs, src/web/limit-fixtures.mjs,
+src/web/node-parity.mjs and src/web/parity.mjs. It limits network use
+to loopback tests and says the web build shall not pack the files and
+the tool shall not ship them. The new fingerprint is
+a2272cf900f34b2e47047d54e5724dcc8cf2d32207c12250a18cfb480bc70f2b.
+The final self audit with all four files present returned PASS for
+NFR-01 on 84 source files. Its evidence names the harness exception.
+The prior self audit failed because the harness imported node:http.
 
-The CLI selects the host from the layer tool root, skips subprocesses and
-graph creation on the browser host, and adds the two run fields there.
-The Node path keeps the existing calls and fields. The frozen pin and
-branch builds audited the same installed pin copy. Plain compared 488
-files and sample compared 492. Both had zero differences after normalizing
-the run date, tool version and output location. SQLite tables were
-compared as ordered logical rows.
+The npm pack dry run included all four source harness files.
+The web build does not pack them, but the tool package includes them.
+Excluding them requires a packaging configuration change outside the
+continuation file list. The lane stopped without changing that file.
+The dry run listed 399 files. The browser run also encountered a closed
+page on Firefox at case 074. The matrix is incomplete.
 
-The live branch plain and sample audits read 84 files. Their counts
-were 0/0/209 and 1/1/209 for PASS/FAIL/INDETERMINATE. The pin read
-70 files and counted 0/0/176 and 1/1/176. The sample NFR-01 remains FAIL
-and NFR-04 remains PASS. The extra source files account for the
-coverage count change.
+## Node and suite evidence
 
-## Suite and versions
+The clean build and suite passed with 327 tests, 326 pass, 0 fail and
+1 skip. The six checks above the 321 baseline are
+Browser SHA-256 matches Node for text and bytes,
+Browser paths follow POSIX rules without a working folder,
+Browser writes stay in run memory, Browser assets retain the byte order
+mark, Browser folder entries use the supplied paths, and
+Browser family rules have one known primary family. The frozen Node comparison matched 488 plain and 492 sample files,
+with zero differences after the established normalizations.
+The final sample audit retained NFR-01 FAIL because the sample text
+does not grant the SRS exceptions. Its evidence remains
+“A network request API appears in an audited source file.”
 
-A clean dist build passed. The suite ran 327 tests, with 326 pass,
-0 fail and 1 skip. The baseline was 321 tests, 320 pass, 0 fail and
-1 skip. The six new checks are
+## B6 differential
 
-- Browser SHA-256 matches Node for text and bytes
-- Browser paths follow POSIX rules without a working folder
-- Browser writes stay in run memory
-- Browser assets retain the byte order mark
-- Browser folder entries use the supplied paths
-- Browser family rules have one known primary family
+The pin had 106 parts. The branch had 135, with the same Unclear
+answer and the same deciding file, docs/LICENCE-BUILD-PROOF.md.
+All 106 common parts were identical. No part was removed. The 29
+additions are development parts in the lockfile trees listed below.
+The 102 non-development parts were unchanged.
 
-The tool reports 0.38.0. Licence schema is 1.2 and rulesVersion is 8.
+- @esbuild/aix-ppc64 0.28.2 via esbuild
+- @esbuild/android-arm 0.28.2 via esbuild
+- @esbuild/android-arm64 0.28.2 via esbuild
+- @esbuild/android-x64 0.28.2 via esbuild
+- @esbuild/darwin-arm64 0.28.2 via esbuild
+- @esbuild/darwin-x64 0.28.2 via esbuild
+- @esbuild/freebsd-arm64 0.28.2 via esbuild
+- @esbuild/freebsd-x64 0.28.2 via esbuild
+- @esbuild/linux-arm 0.28.2 via esbuild
+- @esbuild/linux-arm64 0.28.2 via esbuild
+- @esbuild/linux-ia32 0.28.2 via esbuild
+- @esbuild/linux-loong64 0.28.2 via esbuild
+- @esbuild/linux-mips64el 0.28.2 via esbuild
+- @esbuild/linux-ppc64 0.28.2 via esbuild
+- @esbuild/linux-riscv64 0.28.2 via esbuild
+- @esbuild/linux-s390x 0.28.2 via esbuild
+- @esbuild/linux-x64 0.28.2 via esbuild
+- @esbuild/netbsd-arm64 0.28.2 via esbuild
+- @esbuild/netbsd-x64 0.28.2 via esbuild
+- @esbuild/openbsd-arm64 0.28.2 via esbuild
+- @esbuild/openbsd-x64 0.28.2 via esbuild
+- @esbuild/openharmony-arm64 0.28.2 via esbuild
+- @esbuild/sunos-x64 0.28.2 via esbuild
+- @esbuild/win32-arm64 0.28.2 via esbuild
+- @esbuild/win32-ia32 0.28.2 via esbuild
+- @esbuild/win32-x64 0.28.2 via esbuild
+- esbuild 0.28.2 via esbuild
+- playwright 1.66.1 via Playwright
+- playwright-core 1.66.1 via Playwright
 
-## Browser method and input results
+## Matrix by input
 
-Chrome used the installed desktop Chrome through Playwright. Firefox
-used the Playwright Firefox engine build. Safari coverage used the
-Playwright WebKit engine build. These are engine builds and do not
-establish results for the installed Firefox or Safari applications.
-WebKit folder paths were supplied explicitly from the same files
-because its directory upload omitted hidden paths. Earlier test
-driver path problems were traced to missing input files and corrected.
-
-The Node reference in this matrix used the branch engine, as D4
-requires the same commit. The frozen pin comparison above establishes
-Node continuity separately. JSON was compared by record in order and
-text by bytes after the listed A1 to A6 normalizations. The shared
-import event was not compared. No unexpected requests or better
-browser licence answers were recorded in the completed runs.
-
-Chrome ran 56 inputs. Firefox and WebKit each ran 55. The first 55
-matched on all three. Chrome failed on case 056. The rest of the
-licence fixtures, repo fixtures, limit fixtures, evaluation repos
-and the final self run were not reached. The earlier self probe on
-the preceding build took 8841 ms on Chrome, 11168 ms on Firefox
-and 10687 ms on WebKit. These times do not prove the final build.
-
-Case 056 has an empty .venv/lib/python3/site-packages folder. Node
-sees that folder and reports no unread indirect packages. The pick
-has no file in that folder, so the browser cannot derive it. It
-reports indirect packages are not listed. The differences are
-licence.json, licence-summary.md, run.json and report.html. This
-is outside A1 to A6. The changed total stops the lane.
-
-| Input | Chrome desktop | Firefox engine build | WebKit engine build |
+| Input | Chrome | Firefox engine | WebKit engine |
 | --- | --- | --- | --- |
-| case-001 | PASS | PASS | PASS |
-| case-002 | PASS | PASS | PASS |
-| case-003 | PASS | PASS | PASS |
-| case-004 | PASS | PASS | PASS |
-| case-005 | PASS | PASS | PASS |
-| case-006 | PASS | PASS | PASS |
-| case-007 | PASS | PASS | PASS |
-| case-008 | PASS | PASS | PASS |
-| case-009 | PASS | PASS | PASS |
-| case-010 | PASS | PASS | PASS |
-| case-011 | PASS | PASS | PASS |
-| case-012 | PASS | PASS | PASS |
-| case-013 | PASS | PASS | PASS |
-| case-014 | PASS | PASS | PASS |
-| case-015 | PASS | PASS | PASS |
-| case-016 | PASS | PASS | PASS |
-| case-017 | PASS | PASS | PASS |
-| case-018 | PASS | PASS | PASS |
-| case-019 | PASS | PASS | PASS |
-| case-020 | PASS | PASS | PASS |
-| case-021 | PASS | PASS | PASS |
-| case-022 | PASS | PASS | PASS |
-| case-023 | PASS | PASS | PASS |
-| case-024 | PASS | PASS | PASS |
-| case-025 | PASS | PASS | PASS |
-| case-026 | PASS | PASS | PASS |
-| case-027 | PASS | PASS | PASS |
-| case-028 | PASS | PASS | PASS |
-| case-029 | PASS | PASS | PASS |
-| case-030 | PASS | PASS | PASS |
-| case-031 | PASS | PASS | PASS |
-| case-032 | PASS | PASS | PASS |
-| case-033 | PASS | PASS | PASS |
-| case-034 | PASS | PASS | PASS |
-| case-035 | PASS | PASS | PASS |
-| case-036 | PASS | PASS | PASS |
-| case-037 | PASS | PASS | PASS |
-| case-038 | PASS | PASS | PASS |
-| case-039 | PASS | PASS | PASS |
-| case-040 | PASS | PASS | PASS |
-| case-041 | PASS | PASS | PASS |
-| case-042 | PASS | PASS | PASS |
-| case-043 | PASS | PASS | PASS |
-| case-044 | PASS | PASS | PASS |
-| case-045 | PASS | PASS | PASS |
-| case-046 | PASS | PASS | PASS |
-| case-047 | PASS | PASS | PASS |
-| case-048 | PASS | PASS | PASS |
-| case-049 | PASS | PASS | PASS |
-| case-050 | PASS | PASS | PASS |
-| case-051 | PASS | PASS | PASS |
-| case-052 | PASS | PASS | PASS |
-| case-053 | PASS | PASS | PASS |
-| case-054 | PASS | PASS | PASS |
-| case-055 | PASS | PASS | PASS |
-| case-056 | FAIL | Stopped | Stopped |
+| licence/case-001 | PASS | PASS | PASS |
+| licence/case-002 | PASS | PASS | PASS |
+| licence/case-003 | PASS | PASS | PASS |
+| licence/case-004 | PASS | PASS | PASS |
+| licence/case-005 | PASS | PASS | PASS |
+| licence/case-006 | PASS | PASS | PASS |
+| licence/case-007 | PASS | PASS | PASS |
+| licence/case-008 | PASS | PASS | PASS |
+| licence/case-009 | PASS | PASS | PASS |
+| licence/case-010 | PASS | PASS | PASS |
+| licence/case-011 | PASS | PASS | PASS |
+| licence/case-012 | PASS | PASS | PASS |
+| licence/case-013 | PASS | PASS | PASS |
+| licence/case-014 | PASS | PASS | PASS |
+| licence/case-015 | PASS | PASS | PASS |
+| licence/case-016 | PASS | PASS | PASS |
+| licence/case-017 | PASS | PASS | PASS |
+| licence/case-018 | PASS | PASS | PASS |
+| licence/case-019 | PASS | PASS | PASS |
+| licence/case-020 | PASS | PASS | PASS |
+| licence/case-021 | PASS | PASS | PASS |
+| licence/case-022 | PASS | PASS | PASS |
+| licence/case-023 | PASS | PASS | PASS |
+| licence/case-024 | PASS | PASS | PASS |
+| licence/case-025 | PASS | PASS | PASS |
+| licence/case-026 | PASS | PASS | PASS |
+| licence/case-027 | PASS | PASS | PASS |
+| licence/case-028 | PASS | PASS | PASS |
+| licence/case-029 | PASS | PASS | PASS |
+| licence/case-030 | PASS | PASS | PASS |
+| licence/case-031 | PASS | PASS | PASS |
+| licence/case-032 | PASS | PASS | PASS |
+| licence/case-033 | PASS | PASS | PASS |
+| licence/case-034 | PASS | PASS | PASS |
+| licence/case-035 | PASS | PASS | PASS |
+| licence/case-036 | PASS | PASS | PASS |
+| licence/case-037 | PASS | PASS | PASS |
+| licence/case-038 | PASS | PASS | PASS |
+| licence/case-039 | PASS | PASS | PASS |
+| licence/case-040 | PASS | PASS | PASS |
+| licence/case-041 | PASS | PASS | PASS |
+| licence/case-042 | PASS | PASS | PASS |
+| licence/case-043 | PASS | PASS | PASS |
+| licence/case-044 | PASS | PASS | PASS |
+| licence/case-045 | PASS | PASS | PASS |
+| licence/case-046 | PASS | PASS | PASS |
+| licence/case-047 | PASS | PASS | PASS |
+| licence/case-048 | PASS | PASS | PASS |
+| licence/case-049 | PASS | PASS | PASS |
+| licence/case-050 | PASS | PASS | PASS |
+| licence/case-051 | PASS | PASS | PASS |
+| licence/case-052 | PASS | PASS | PASS |
+| licence/case-053 | PASS | PASS | PASS |
+| licence/case-054 | PASS | PASS | PASS |
+| licence/case-055 | PASS | PASS | PASS |
+| licence/case-056 | A7 | A7 | A7 |
+| licence/case-057 | PASS | PASS | PASS |
+| licence/case-058 | PASS | PASS | PASS |
+| licence/case-059 | PASS | PASS | PASS |
+| licence/case-060 | PASS | PASS | PASS |
+| licence/case-061 | PASS | PASS | PASS |
+| licence/case-062 | PASS | PASS | PASS |
+| licence/case-063 | PASS | PASS | PASS |
+| licence/case-064 | PASS | PASS | PASS |
+| licence/case-065 | PASS | PASS | PASS |
+| licence/case-066 | PASS | PASS | PASS |
+| licence/case-067 | PASS | PASS | PASS |
+| licence/case-068 | PASS | PASS | PASS |
+| licence/case-069 | PASS | PASS | PASS |
+| licence/case-070 | PASS | PASS | PASS |
+| licence/case-071 | PASS | PASS | PASS |
+| licence/case-072 | PASS | PASS | PASS |
+| licence/case-073 | PASS | PASS | PASS |
+| licence/case-074 | PASS | Not run | Not run |
+| licence/case-075 | Not run | Not run | Not run |
+| licence/case-076 | Not run | Not run | Not run |
+| licence/case-077 | Not run | Not run | Not run |
+| licence/case-078 | Not run | Not run | Not run |
+| licence/case-079 | Not run | Not run | Not run |
+| licence/case-080 | Not run | Not run | Not run |
+| licence/case-081 | Not run | Not run | Not run |
+| licence/case-082 | Not run | Not run | Not run |
+| licence/case-083 | Not run | Not run | Not run |
+| licence/case-084 | Not run | Not run | Not run |
+| licence/case-085 | Not run | Not run | Not run |
+| licence/case-086 | Not run | Not run | Not run |
+| licence/case-087 | Not run | Not run | Not run |
+| licence/case-088 | Not run | Not run | Not run |
+| licence/case-089 | Not run | Not run | Not run |
+| licence/case-090 | Not run | Not run | Not run |
+| licence/case-091 | Not run | Not run | Not run |
+| licence/case-092 | Not run | Not run | Not run |
+| licence/case-093 | Not run | Not run | Not run |
+| licence/case-094 | Not run | Not run | Not run |
+| licence/case-095 | Not run | Not run | Not run |
+| licence/case-096 | Not run | Not run | Not run |
+| licence/case-097 | Not run | Not run | Not run |
+| licence/case-098 | Not run | Not run | Not run |
+| licence/case-099 | Not run | Not run | Not run |
+| licence/case-100 | Not run | Not run | Not run |
+| licence/case-101 | Not run | Not run | Not run |
+| licence/case-102 | Not run | Not run | Not run |
+| licence/case-103 | Not run | Not run | Not run |
+| licence/case-104 | Not run | Not run | Not run |
+| licence/case-105 | Not run | Not run | Not run |
+| licence/case-106 | Not run | Not run | Not run |
+| licence/case-107 | Not run | Not run | Not run |
+| licence/case-108 | Not run | Not run | Not run |
+| licence/case-109 | Not run | Not run | Not run |
+| licence/case-110 | Not run | Not run | Not run |
+| licence/case-111 | Not run | Not run | Not run |
+| fixtures | Not run | Not run | Not run |
+| fixtures/changed-step-57 | Not run | Not run | Not run |
+| fixtures/signature-arrow | Not run | Not run | Not run |
+| fixtures/spaghetti | Not run | Not run | Not run |
+| fixtures/spaghetti/call-two | Not run | Not run | Not run |
+| fixtures/spaghetti/controls | Not run | Not run | Not run |
+| fixtures/spaghetti/import-three | Not run | Not run | Not run |
+| fixtures/spaghetti/import-two | Not run | Not run | Not run |
+| limits/size | Not run | Not run | Not run |
+| limits/count | Not run | Not run | Not run |
+| limits/encoding | Not run | Not run | Not run |
+| limits/html | Not run | Not run | Not run |
+| limits/links | Not run | Not run | Not run |
+| eval/chardet | Not run | Not run | Not run |
+| eval/escape-string-regexp | Not run | Not run | Not run |
+| eval/hasown | Not run | Not run | Not run |
+| eval/httpie | Not run | Not run | Not run |
+| eval/idna | Not run | Not run | Not run |
+| eval/node-tutorial | Not run | Not run | Not run |
+| eval/packaging | Not run | Not run | Not run |
+| eval/requests | Not run | Not run | Not run |
+| eval/six | Not run | Not run | Not run |
+| eval/underscore | Not run | Not run | Not run |
+| slop-resurrector | Not run | Not run | Not run |
 
-## Link folders
+## Matrix notes and timings
 
-The link fixture was not reached. No link differences were measured.
-The D4 link exception remains open.
+The first 55 inputs stand from the prior build. The continuation ran
+case 056 on all three engines and traced its differences to A7. Node
+reported Allowed with conditions and the browser reported Unclear.
+The empty .venv/lib/python3/site-packages folder explains the change.
+The files that differ are licence.json, licence-summary.md, run.json
+and report.html. The file-only Node snapshot matched each browser.
+Cases 057 through 073 matched on all three engines. Chrome matched
+074. Firefox closed its page before 074 returned a result.
+
+Totals are 74 Chrome inputs and 73 each for the Firefox and WebKit
+engine builds, including the prior 55. No better licence answer or
+unexpected request was recorded in these results. The remaining
+inputs, including the link fixture and ten evaluation repos, were not
+completed. Link differences remain unmeasured. The shared import
+event remains untested as recorded in the previous proof.
+
+The final self timing was not measured. The prior build measured
+8.84 s on Chrome, 11.17 s on the Firefox engine and 10.69 s on the
+WebKit engine. These times do not prove B4 for this build.
 
 ## Pass lines
 
-- B1 PASS. The Chrome prove-first result stands.
-- B2 FAIL. Case 056 differs outside A1 to A6. The matrix is incomplete.
-- B3 FAIL. Case 056 changes the licence total from Allowed with
-  conditions to Unclear. No better answer was seen before the stop.
-- B4 FAIL. The earlier self probe was under 60 seconds. The final
-  build was not timed before the stop.
-- B5 PASS. The clean suite and frozen Node comparisons passed.
-  Both live audits retain their baseline intent verdicts.
-- B6 FAIL. The pin had Unclear, 106 parts, decided by
-  docs/LICENCE-BUILD-PROOF.md. The branch has Unclear, 135 parts,
-  decided by the same file. The new development tooling adds
-  29 parts. The 102 non-development parts are unchanged.
-- B7 FAIL. The D8 texts were applied. The self audit NFR-01 is FAIL
-  with the new fingerprint. The parity harness imports node:http
-  outside the two named exceptions.
-- B8 PASS for the implemented records and the completed input runs.
-  Full matrix coverage remains unproven.
-- B9 PASS. Tool 0.38.0, rules 8 and licence schema 1.2.
+- B1 PASS. Chrome prove-first stands.
+- B2 FAIL. The matrix is incomplete. A7 explains case 056.
+- B3 FAIL. No better answer was observed. The full set remains untested.
+- B4 FAIL. Final self timing remains unproved.
+- B5 PASS. The frozen comparison matched 488 plain and 492 sample
+  files after the established date, version and path normalization.
+  The clean suite passed with the same six added checks.
+- B6 PASS. All 29 additions come from the named development trees.
+- B7 FAIL. NFR-01 passes with the harness present, but the package
+  includes the harness files. The no-shipping requirement is unmet.
+- B8 FAIL for the full matrix. The tested records passed. The remaining
+  inputs have no browser evidence.
+- B9 PASS. Tool 0.38.0, rules 8, licence schema 1.2.
 
-The owner's three real hand picks remain at the merge gate. This
-branch is not ready for that gate. No merge was made.
+The owner's three real hand picks remain at the merge gate. The branch
+is not ready for that gate. No merge was made.
 
-## Changed files
+## Files changed in this continuation
 
-- AGENTS.md
-- DESIGN.md
+- docs/LINE3-DESIGN.md
 - SRS.md
-- docs/LINE3-STAGE3-PROOF.md
-- esbuild.web.mjs
-- package-lock.json
-- package.json
-- src/browser-file-layer.ts
 - src/checkers/intent.ts
-- src/cli.ts
-- src/collectors/licence-score.checks.ts
-- src/collectors/licence.checks.ts
-- src/collectors/licence.ts
-- src/play/families.json
-- src/web/browser.checks.ts
-- src/web/capture-fixtures.mjs
-- src/web/crypto.ts
-- src/web/host.ts
-- src/web/limit-fixtures.mjs
-- src/web/node-parity.mjs
 - src/web/parity.mjs
-- src/web/posix.ts
-- src/web/probe-worker.ts
-- src/web/sha256.ts
-- src/web/start-test.ts
-- src/web/start.ts
+- docs/LINE3-STAGE3-PROOF.md
