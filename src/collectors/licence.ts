@@ -37,7 +37,7 @@ const lineAt = (s: string, needle: string): number => Math.max(1, lines(s).findI
 const filePattern = /^(?:LICENSE|LICENCE|COPYING|UNLICENSE)/i;
 const licenceFolder = /^(?:LICENSES|LICENCES)$/i;
 const attribution = /^(?:AUTHORS|CONTRIBUTORS|NOTICE)/i;
-const pluralDoc = /^(?:LICENSES|LICENCES).*\.(?:md|markdown|rst)$/i;
+const licenceDoc = /^(?:LICENSE|LICENCE|COPYING|UNLICENSE).*\.(?:md|markdown|rst|json)$/i;
 const noticePattern = /^notice(?:[._-].*)?$/i;
 const sourcePattern = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts|py)$/i;
 const triggers = ["SPDX-License-Identifier:", "Permission is hereby granted", "Redistribution and use in source and binary forms", "Licensed under the Apache License", "GNU General Public License", "GNU Lesser General Public License", "GNU Affero General Public License", "Mozilla Public License", "@license", "Released under the", "Available under"];
@@ -314,7 +314,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       if (sourcePattern.test(name) || (inLicenceFolder && attribution.test(name))) return;
       const text = read(p);
       if (text === null) return;
-      if (!inLicenceFolder && pluralDoc.test(name) && !triggers.some(t => text.includes(t)) && !matches(text, name)) return;
+      if (!inLicenceFolder && licenceDoc.test(name) && !triggers.some(t => text.includes(t)) && !matches(text, name)) return;
       result.push({ text, file: rel(p), line: 1 });
     }
     for (const name of list(folder)) {
@@ -532,7 +532,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
             if (statSync(f).isDirectory()) scan(f, depth + 1, inLicenceFolder || licenceFolder.test(n));
             else if (!sourcePattern.test(n) && !(inLicenceFolder && attribution.test(n)) && (inLicenceFolder || filePattern.test(n))) {
               const t = read(f);
-              if (t !== null && (inLicenceFolder || !pluralDoc.test(n) || triggers.some(v => t.includes(v)) || matches(t, n)))
+              if (t !== null && (inLicenceFolder || !licenceDoc.test(n) || triggers.some(v => t.includes(v)) || matches(t, n)))
                 ts.push({ text: t, file: rel(f), line: 1 });
             }
           }

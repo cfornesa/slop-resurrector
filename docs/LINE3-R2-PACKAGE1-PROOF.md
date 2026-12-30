@@ -103,3 +103,77 @@ Outputs were outside the audited repo.
 B1 includes all text after LICENCE. It therefore includes the design and
 proof documents and the rules JSON. Excluding those names requires a
 further ruling. The lane stopped at this conflict. No exception was built.
+
+## First continuation, stopped at the kill line
+
+The owner ruled Choice A for document and data files on Dec 29, 2026.
+The collector excluded prefix files with document extensions unless they
+held a §1.3 trigger or matched known text. F13 to F16 passed. The clean
+suite gave 295 tests, 292 pass, 2 fail and 1 skipped. The Summary worked
+case and Licence L3 case 12a negative failed. The self result had 106 parts
+and docs decided it. The lane stopped without a commit or push.
+
+## Second continuation
+
+The owner ruled Choice A on both questions on Dec 29, 2026. A trigger
+counts anywhere in a file, including inside quoted evidence. The tool does
+not test for quotation. An unrecognized LICENSE.rst without a trigger is
+excluded. Its part takes its evidence from METADATA.
+
+- W1 PASS. The B1 text records the trigger ruling. The collector already
+  checks the whole file. F16 and the self case show this behaviour.
+- W2 PASS. Licence L3 case 12a negative now expects METADATA:2.
+  The part remains idna, Unclear, with no licence ID.
+- W3 PASS. The Summary worked case now checks 106 parts and the docs
+  decider. Both docs and fast-uri read Unclear. The summary checks the
+  two open parts and the next step for all three depths.
+- W4 PASS. Tool 0.33.0, rules 7, schema 1.2.
+
+F13 passed with no vendor part and a total of Allowed with conditions.
+F14 passed with vendor/LICENCE.md:1 and Allowed with conditions.
+F15 passed with METADATA:2, no JSON part and no notRead entry.
+F16 passed with LICENSE.rst:1 and Unclear.
+
+The clean build gave 295 tests, 294 pass, 0 fail and 1 skipped.
+The four fixtures account for the increase from 291. The two existing
+tests now pass with the ruled expectations.
+
+Self, own-code no and yes, read Unclear with 106 parts. The deciding
+file was docs/LICENCE-BUILD-PROOF.md:1. It quotes a trigger phrase.
+The rules JSON made no part. fast-uri remained Unclear. The build proof
+recorded matching answers and IDs for the 105 prior parts.
+
+Packaging at 914ad35fce39be11e4c997aea03cfb57537f60aa read Allowed
+with conditions, 2 parts and 0 notRead entries. The root and hatch
+parser retained their answers. httpie at
+42af2f786f4e3bf005636aca02e4442128f0115e read Unclear with 13 parts.
+All 13 answers and IDs matched the rerun record. chardet decided the total.
+
+| Audit | PASS | FAIL | INDETERMINATE | Licence | Parts |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Plain | 0 | 0 | 106 | Unclear | 106 |
+| Sample | 1 | 1 | 106 | Unclear | 106 |
+
+The counts and statement verdicts match the original Gate 0 record.
+Both audits had 4 development parts and 0 notRead entries. The one
+extra part is docs under W1. The rules JSON is excluded. Repeated self
+JSON matched for both own-code answers. The tracked and nonignored
+file snapshot before and after the repeat was
+ade68f0ce0a74211f429aa6362d38dc699c8c872984f0b9aff70b63b37c30d6a.
+
+### Pass lines after the second continuation
+
+- B1 — PASS. All fixture answers and evidence passed in the clean suite.
+- B2 — PASS. Self, packaging and httpie matched the settled expectations.
+- B3 — PASS. Self reads Unclear with 106 parts. Docs decides it.
+  Both docs and fast-uri read Unclear.
+- B4 — PASS. The fixture and spot results showed no wrong Allowed.
+- B5 — PASS. The clean suite ran 295 tests with no failures.
+- B6 — PASS. Both audit verdict counts matched the original baseline.
+  W1 leaves the triggered docs part and excludes the rules JSON.
+- B7 — PASS. Both repeated self outputs matched byte for byte.
+  The file snapshot did not change.
+- B8 — PASS. Tool 0.33.0, rules 7, schema 1.2. The design records
+  both rulings inside B1. B2 was not applied.
+- B9 — PASS. No Package 2 item or label change was made. QUnit handling
+  is unchanged.
