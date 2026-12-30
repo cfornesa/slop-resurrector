@@ -1,5 +1,6 @@
-import { readFile, stat } from "node:fs/promises";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { files as fileLayer } from "../node-file-layer.js";
+import { readFile, stat } from "../node-file-layer.js";
+import { dirname, extname, join, resolve, sep } from "../node-file-layer.js";
 import Parser from "web-tree-sitter";
 
 export type SymbolRecord = { id: string; kind: "function" | "class" | "variable" | "structure"; name: string; file: string; startLine: number; endLine: number; signature: string | null; shape: "function" | "method" | "constructor" | "closure-argument" | "closure-returned" | "closure-stored" | "closure-invoked" | "closure-other" | null; property: string | null; host: string | null; metrics: { branches: number; maxNesting: number } | null; required?: number; max?: number | null; rest?: boolean; decorated?: boolean; overloaded?: boolean; sharedName?: boolean; exported?: boolean; source: string };
@@ -10,7 +11,7 @@ type FileUnit = { file: string; root: Node; nodes: Map<string, SymbolRecord>; sy
 
 export type TopLevelBlock = { startLine: number; endLine: number; lines: number; branches: number; maxNesting: number; text: string };
 
-const WASM_DIR = resolve(dirname(new URL(import.meta.url).pathname), "../../node_modules/tree-sitter-wasms/out");
+const WASM_DIR = "node_modules/tree-sitter-wasms/out";
 const MAX_SOURCE_BYTES = 256 * 1024;
 const MAX_FILES_PER_RUN = 1000;
 const EXTENSIONS: Record<string, string> = { ".js": "tree-sitter-javascript.wasm", ".jsx": "tree-sitter-javascript.wasm", ".mjs": "tree-sitter-javascript.wasm", ".cjs": "tree-sitter-javascript.wasm", ".ts": "tree-sitter-typescript.wasm", ".mts": "tree-sitter-typescript.wasm", ".cts": "tree-sitter-typescript.wasm", ".tsx": "tree-sitter-tsx.wasm", ".py": "tree-sitter-python.wasm" };
@@ -54,7 +55,7 @@ export async function getTopLevelBlocks(repo: string, symbol: SymbolRecord): Pro
   await Parser.init();
   const parser = new Parser();
   try {
-    parser.setLanguage(await Parser.Language.load(join(WASM_DIR, wasm)));
+    parser.setLanguage(await Parser.Language.load(fileLayer.asset(join(WASM_DIR, wasm))));
     const tree = parser.parse(await readFile(join(repo, symbol.file), "utf8"));
     if (!tree) return [];
     const root = tree.rootNode as unknown as Node;
@@ -138,7 +139,7 @@ export async function collectTreeSitter(repo: string, files: string[]): Promise<
       const path = join(repo,file); if ((await stat(path)).size > MAX_SOURCE_BYTES) { errors.push(`${file}: This source file is larger than 256 KiB. It was not parsed.`); skipped.add(file); continue; }
       if (selectedFiles >= MAX_FILES_PER_RUN) { errors.push(`${file}: This file is beyond the ${MAX_FILES_PER_RUN}-file parser limit. It was not parsed.`); skipped.add(file); continue; }
       selectedFiles++;
-      let lang=languages.get(wasm); if(!lang){lang=await Parser.Language.load(join(WASM_DIR,wasm));languages.set(wasm,lang);} parser.setLanguage(lang);
+      let lang=languages.get(wasm); if(!lang){lang=await Parser.Language.load(fileLayer.asset(join(WASM_DIR,wasm)));languages.set(wasm,lang);} parser.setLanguage(lang);
       const source=await readFile(path,"utf8"); const tree=parser.parse(source); if(!tree) throw new Error("Parser returned no syntax tree.");
       const root=tree.rootNode as unknown as Node; const nodeSymbols=new Map<string,SymbolRecord>(); const symbols:SymbolRecord[]=[]; const exports=new Map<string,SymbolRecord>();
       const scopeKey=(n:Node):string=>{let p:Node|null=n;while(p&&!(["program","module","class_body","class_definition","interface_body"].includes(p.type)))p=p.parent;return p?keyOf(p):"";};

@@ -1,5 +1,5 @@
-import { closeSync, openSync, unlinkSync, appendFileSync, existsSync, lstatSync, readlinkSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { files, lstatSync, readlinkSync, realpathSync } from "../node-file-layer.js";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "../node-file-layer.js";
 import { hash } from "./import.js";
 import type { Event } from "./types.js";
 
@@ -34,47 +34,14 @@ export function statePath(repo:string): string {
 }
 // Hold the record for one operation. Never remove a record made by another surface.
 export function withLock<T>(path:string, surface:string, action:()=>T): T {
-  const folder = dirname(path);
-  mkdirSync(folder,{recursive:true});
-  const lock = join(folder,"events.lock");
-  let fd: number;
-  try { fd = openSync(lock,"wx"); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-      let owner = "surface";
-      try { owner = JSON.parse(readFileSync(lock,"utf8")).surface || owner; } catch { /* The record can be incomplete or already removed. */ }
-      throw new Error(`The ${owner} is using the play log now. Nothing was saved. Try again. If no slopres program runs, delete this file: ${lock}.`);
-    }
-    throw error;
-  }
-  try {
-    writeFileSync(fd,JSON.stringify({surface,pid:process.pid,time:new Date().toISOString()}));
-    return action();
-  } finally {
-    closeSync(fd);
-    unlinkSync(lock);
-  }
+  return files.lock(path, surface, action);
 }
-export function readEvents(path:string): Event[] {
-  if (!existsSync(path)) return [];
-  return readFileSync(path,"utf8").split("\n").filter(Boolean).map((line,index) => {
-    const e = JSON.parse(line) as Event;
-    if (e.seq !== index+1) throw new Error("The event sequence is not valid.");
-    return e;
-  });
-}
-export function append(path:string, event:Event): void {
-  mkdirSync(dirname(path),{recursive:true});
-  appendFileSync(path,JSON.stringify(event) + "\n","utf8");
-}
+export function readEvents(path:string): Event[] { return files.readEvents(path); }
+export function append(path:string, event:Event): void { files.append(path, event); }
 
 // A prompt is an output file. The event log remains the only state record.
 export function writePrompt(eventsPath:string, tool:string, text:string): string {
   const path = join(dirname(eventsPath), `prompt-${tool}-${hash(text).slice(0,16)}.txt`);
-  try { writeFileSync(path,text,{encoding:"utf8",flag:"wx"}); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST" ||
-        realpathSync(path) !== path || readFileSync(path,"utf8") !== text) throw error;
-  }
+  files.writePrompt(path, text);
   return path;
 }

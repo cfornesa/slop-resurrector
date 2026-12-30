@@ -1,5 +1,5 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { writeFile } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import type { IntentRecord, ExcludedLine, MarkerNote } from "../intent/registry.js";
 import type { PseudocodeFunction } from "./pseudocode.js";
 import { licenceScreen, type Licence } from "../collectors/licence.js";

@@ -1,5 +1,5 @@
-import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, readdir } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 import { readNullUseGuard } from "./guards.js";
 import { dependencyReason, type DependencyState } from "../collectors/dependency-state.js";

@@ -1,5 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, writeFile } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import { handcheckExplanation } from "../render/report.js";
 
 type Quote = { file?: string; line?: number | null; text?: string | null; cut?: boolean; reason?: string };

@@ -1,9 +1,9 @@
+import { files } from "../node-file-layer.js";
 import { scoreLicence, scoreLines, judged, changes, incompleteEntries, type Score, type ScoreRules } from "./licence-score.js";
 import { screenBaseline, type Baseline } from "./licence-baseline.js";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { sha256 } from "../node-file-layer.js";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "../node-file-layer.js";
+import { basename, dirname, join, relative, resolve, sep } from "../node-file-layer.js";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
 export const TOOL_VERSION = "0.36.0";
@@ -25,7 +25,7 @@ export type Licence = {
   decidedBy: { name: string; file: string | null; line: number | null } | null;
   parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
 };
-const dataDir = join(dirname(fileURLToPath(import.meta.url)), "../../src/collectors");
+const dataDir = join(files.toolRoot, "src/collectors");
 const rules: Rules = JSON.parse(readFileSync(join(dataDir, "licence-rules.json"), "utf8"));
 export const scoreRules = rules.score;
 const rank: Record<Answer, number> = { Allowed: 0, "Allowed with conditions": 1, Unclear: 2, "Not allowed": 3 };
@@ -191,7 +191,7 @@ function expression(value: string | null, name: string): Decision {
 }
 type Field = { value: string | null; declared?: string; file: string; line: number; foundIn: Part["foundIn"] };
 type Text = { text: string; file: string; line: number };
-const digest = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
+const digest = (value: string | Buffer): string => sha256(value);
 function evidence(part: Part, texts: Text[]): void {
   evidenceEntries.set(part, texts);
   if (!texts.length) return;

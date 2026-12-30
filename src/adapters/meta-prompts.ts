@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { files } from "../node-file-layer.js";
+import { mkdir, readFile, writeFile } from "../node-file-layer.js";
+import { join, resolve } from "../node-file-layer.js";
 
 type SarifResult = { ruleId: string; message: { text: string }; locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number; endLine?: number } } }>; properties: Record<string, unknown> };
-const TEMPLATES = resolve(dirname(fileURLToPath(import.meta.url)), "../../templates/prompts");
+const TEMPLATES = resolve(files.toolRoot, "templates/prompts");
 const TOOLS = ["codex", "claude-code", "opencode", "vibe"] as const;
 
 export async function writeMetaPrompts(output: string, results: SarifResult[]): Promise<string[]> {

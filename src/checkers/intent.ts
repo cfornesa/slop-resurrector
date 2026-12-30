@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import { fingerprint, checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
 import { dashboardEntry, hasCoveredImport, withoutCoveredImports } from "./absence-checks.js";
 import type { IntentRecord } from "../intent/registry.js";

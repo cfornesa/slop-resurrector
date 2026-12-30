@@ -1,4 +1,5 @@
-import { readFile, writeFile, mkdir, mkdtemp, rm, readdir, readlink, lstat, realpath, symlink } from "node:fs/promises";
+import { readFile, readdir } from "../node-file-layer.js";
+import { writeFile, mkdir, mkdtemp, rm, readlink, lstat, realpath, symlink } from "node:fs/promises";
 import { join, dirname, resolve, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";

@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
+import { files } from "../node-file-layer.js";
+import { readFile } from "../node-file-layer.js";
+import { dirname, extname, join, resolve } from "../node-file-layer.js";
 import Parser from "web-tree-sitter";
 import type { SymbolRecord } from "../collectors/tree-sitter.js";
 
@@ -45,8 +46,8 @@ async function joinedStatements(file: string, source: string): Promise<Map<numbe
   await Parser.init();
   const parser = new Parser();
   try {
-    const dir = resolve(dirname(new URL(import.meta.url).pathname), "../../node_modules/tree-sitter-wasms/out");
-    parser.setLanguage(await Parser.Language.load(join(dir, `tree-sitter-${grammar}.wasm`)));
+    const dir = "node_modules/tree-sitter-wasms/out";
+    parser.setLanguage(await Parser.Language.load(files.asset(join(dir, `tree-sitter-${grammar}.wasm`))));
     const tree = parser.parse(source);
     if (!tree) throw new Error("The parser returned no syntax tree.");
     const visit = (node: Parser.SyntaxNode): void => {
