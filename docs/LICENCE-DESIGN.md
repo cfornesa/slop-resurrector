@@ -344,6 +344,17 @@ The addresses and terms are not verified in this lane.
 
 2026-12-29, Choice 1: Each part records `declaredLicenceId` from its statement and `licenceId` from the identification rules. The declaration is null if no statement names a licence. The header records `toolVersion` and `repoCommit`. The commit is null if the Git files do not identify it.
 
+2026-12-29, Choice A: Amendment B2 is ruled as follows.
+
+> `declaredLicenceId` holds the statement as written. `licenceId` holds only a licence that the tool identified.
+>
+> 1. A listed ID or alias, in any letter case, is reported as the `id` of its entry in `licence-rules.json`. So `mit` and `MIT License` report `MIT`. `GPL-2.0-only` and `GPL-2.0-or-later` report `GPL-2.0`. The same applies to GPL-3.0, AGPL-3.0 and LGPL-3.0.
+> 2. A `METADATA` classifier maps only as follows: "MIT License" to `MIT`; "Apache Software License" to `Apache-2.0`; "ISC License (ISCL)" to `ISC`; "Mozilla Public License 2.0 (MPL 2.0)" to `MPL-2.0`. Every other classifier is read as written and is identified only if it is a listed ID or alias. So "GNU Library or Lesser General Public License (LGPL)" and "Python Software Foundation License" identify nothing.
+> 3. An expression is reported with each listed name replaced by its `id`. `AND`, `OR` and the brackets inside it stay. Brackets around the whole expression are removed. An `OR` expression that gives an answer other than Unclear keeps any unlisted name as written.
+> 4. `licenceId` is null when nothing is identified: the statement names no listed licence and no text decides it; a licence file or block matches no known text; or the statement and a file disagree.
+> 5. `UNLICENSED` is reported as written.
+> 6. The reason for an unknown name uses the statement: "The tool does not know the licence {declaredLicenceId}." This replaces {licenceId} in §6.2.
+
 ```json
 {
   "schemaVersion": "1.0",

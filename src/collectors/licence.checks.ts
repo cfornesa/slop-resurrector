@@ -66,7 +66,7 @@ fixture("Changed text", r => packages(r, [{ name: "a", id: "MIT", file: text("MI
   expect("Unclear", "a")(r);
   const part = r.parts.find(p => p.name === "a");
   assert.equal(part?.declaredLicenceId, "MIT");
-  assert.equal(part?.licenceId, "MIT");
+  assert.equal(part?.licenceId, null);
 });
 fixture("Added after end", r => packages(r, [{ name: "a", id: "Apache-2.0", file: text("Apache-2.0") + "\nAn extra restriction." }]), expect("Unclear", "a"));
 fixture("Source block", r => write(r, "src/a.ts", "/*\n" + text("MIT").split("\n").map(l => " * " + l).join("\n") + "\n */\nexport const x = 1;"), r => {
@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.33.0");
+    assert.equal(packed.toolVersion, "0.34.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -542,3 +542,45 @@ fixture("F15 metadata document", r => {
 fixture("F16 triggered document", r => {
   write(r, "LICENSE.rst", "Available under a separate permission for research only.");
 }, r => evidenceAt(r, "Unclear", "LICENSE.rst"), "no");
+
+fixture("F1 R1 unknown text", r => {
+  packages(r, [{ name: "a", id: "MIT", file: "The Lil License v1\nA licence body." }]);
+}, r => {
+  const p = r.parts.find(p => p.name === "a")!;
+  assert.equal(p.answer, "Unclear"); assert.equal(p.licenceId, null);
+  assert.equal(p.declaredLicenceId, "MIT"); assert.equal(p.reason, "The tool does not know the licence MIT.");
+  assert.equal(p.file, "node_modules/a/LICENSE");
+  assert.equal(p.line, 1);
+});
+const fixtureSite = ".venv/lib/python3/site-packages/";
+for (const [number, licence, classifier] of [
+  ["F2", "LGPL", "GNU Library or Lesser General Public License (LGPL)"],
+  ["F3", "PSFL", "Python Software Foundation License"]
+]) fixture(number + " unlisted classifier", r => {
+  write(r, "requirements.txt", "p\n");
+  write(r, fixtureSite + "p-1.dist-info/METADATA", "Name: p\nLicense: " + licence + "\nClassifier: License :: OSI Approved :: " + classifier + "\n");
+}, r => {
+  const p = r.parts.find(p => p.name === "p")!;
+  assert.equal(p.answer, "Unclear"); assert.equal(p.licenceId, null);
+  assert.equal(p.declaredLicenceId, classifier);
+  assert.equal(p.file, fixtureSite + "p-1.dist-info/METADATA"); assert.equal(p.line, 3);
+});
+fixture("F9 extras line", r => write(r, "setup.py",
+  "test_requirements = ['PySocks']\nextras_require = {'socks': ['PySocks']}\n"), r => {
+  const p = r.parts.find(p => p.name === "pysocks")!;
+  assert.equal(p.answer, "Unclear"); assert.equal(p.reason, "not installed");
+  assert.equal(p.file, "setup.py"); assert.equal(p.line, 2);
+});
+fixture("F10 SPDX expression", r => write(r, "src/a.py",
+  "# SPDX-License-Identifier: (Apache-2.0 OR MIT)\n"), r => {
+  const p = r.parts.find(p => p.kind === "bundled")!;
+  assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "Apache-2.0 OR MIT");
+  assert.equal(p.file, "src/a.py"); assert.equal(p.line, 1);
+});
+fixture("F17 root SPDX declaration", r => {
+  json(r, "package.json", { license: "Unlisted Name" });
+  write(r, "src/a.py", "# SPDX-License-Identifier: Unlisted Name\n");
+}, r => {
+  assert.equal(r.parts.length, 1); assert.equal(r.parts[0]?.kind, "root");
+  assert.equal(r.parts[0]?.licenceId, null); assert.equal(r.parts[0]?.declaredLicenceId, "Unlisted Name");
+}, "no");

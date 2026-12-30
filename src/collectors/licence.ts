@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.33.0";
+export const TOOL_VERSION = "0.34.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
@@ -138,6 +138,25 @@ function sourceMatch(block: string, name: string): string | null {
   }
   return null;
 }
+function reportedId(value: string | null): string | null {
+  if (!value) return null;
+  if (value === "UNLICENSED") return value;
+  const direct = ids.get(value.toLowerCase());
+  if (direct) return direct.id;
+  if (!/\b(?:AND|OR)\b/.test(value)) return null;
+  let result = value.trim();
+  while (result.startsWith("(") && result.endsWith(")")) {
+    let depth = 0, whole = true;
+    for (let i = 0; i < result.length - 1; i++) {
+      if (result[i] === "(") depth++;
+      if (result[i] === ")") depth--;
+      if (!depth) { whole = false; break; }
+    }
+    if (!whole) break;
+    result = result.slice(1, -1).trim();
+  }
+  return result.replace(/[^\s()]+/g, token => token === "AND" || token === "OR" ? token : ids.get(token.toLowerCase())?.id ?? token);
+}
 function expression(value: string | null, name: string): Decision {
   if (!value) return unknown(null, name);
   if (value === "UNLICENSED") return { answer: "Not allowed", conditions: [], chosen: null, reason: null };
@@ -170,7 +189,7 @@ function expression(value: string | null, name: string): Decision {
   try { const result = or(); return pos === tokens.length ? result : unknown(value, name); }
   catch { return unknown(value, name); }
 }
-type Field = { value: string | null; file: string; line: number; foundIn: Part["foundIn"] };
+type Field = { value: string | null; declared?: string; file: string; line: number; foundIn: Part["foundIn"] };
 type Text = { text: string; file: string; line: number };
 const digest = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
 function evidence(part: Part, texts: Text[]): void {
@@ -184,10 +203,46 @@ function addNotice(part: Part, notice: Text): void {
   const entries = [...(evidenceEntries.get(part) ?? []), notice];
   evidence(part, entries);
 }
+// Read the location from the same literal lists that supply the names.
+function pythonListLines(file: { name: string; text: string }): Map<string, number> {
+  const locations = new Map<string, number>();
+  const add = (name: string | undefined, line: number): void => {
+    if (name && !locations.has(normalized(name))) locations.set(normalized(name), line);
+  };
+  if (file.name === "setup.py") {
+    const keys = /\b(install_requires|extras_require)\s*(=|\.\s*\w+|\[)/g;
+    for (const key of file.text.matchAll(keys)) {
+      if (key[2] !== "=") continue;
+      const start = key.index! + key[0].length;
+      const rest = file.text.slice(start);
+      const list = rest.match(/^\s*\[([^\]]*)\]/);
+      const dict = key[1] === "extras_require" ? rest.match(/^\s*\{([^}]*)\}/) : null;
+      const lists = list ? [list] : dict ? [...dict[1]!.matchAll(/(?:'[^'\n]*'|"[^"\n]*")\s*:\s*\[([^\]]*)\]/g)] : [];
+      for (const group of lists) {
+        const offset = start + group.index! + group[0].indexOf("[") + 1;
+        for (const item of group[1]!.matchAll(/'([^']*)'|"([^"]*)"/g)) {
+          const name = (item[1] ?? item[2])?.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0];
+          add(name, lines(file.text.slice(0, offset + item.index!)).length);
+        }
+      }
+    }
+  } else if (file.name === "setup.cfg") {
+    let section = "", reading = false;
+    for (const [i, line] of lines(file.text).entries()) {
+      const header = line.match(/^\s*\[([^\]]+)\]/);
+      if (header) { section = header[1]!; reading = false; continue; }
+      const key = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)/);
+      if (key) reading = (section === "options" && ["install_requires", "extras_require"].includes(key[1]!)) || section === "options.extras_require";
+      else if (!/^\s+\S/.test(line)) continue;
+      if (reading) add((key ? key[2]! : line).trim().match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0], i + 1);
+    }
+  }
+  return locations;
+}
 function decide(part: Part, field: Field | null, texts: Text[]): void {
   evidence(part, texts.filter(t => !t.file.endsWith("/METADATA")));
   let value = field?.value ?? null;
-  part.declaredLicenceId = value?.startsWith("SEE LICENSE IN ") ? null : value;
+  part.declaredLicenceId = value?.startsWith("SEE LICENSE IN ") ? null : field?.declared ?? value;
   if (value?.startsWith("SEE LICENSE IN ")) {
     const target = value.slice(15);
     texts = texts.filter(t => t.file === join(dirname(field!.file), target).split(sep).join("/"));
@@ -231,16 +286,17 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
   const fieldDecision = expression(value, part.name);
   const named = value?.match(/[A-Za-z0-9][A-Za-z0-9.+-]*/g) ?? [];
   const allowedIds = new Set(named.flatMap(n => { const rule = ids.get(n.toLowerCase()); return rule ? [rule.id, ...rule.alsoShips] : []; }));
-  if (value && fieldDecision.answer === "Unclear") {
-    Object.assign(part, fieldDecision, { licenceId: value, foundIn: field!.foundIn, file: field!.file, line: field!.line }); return;
+  if (value && fieldDecision.answer === "Unclear" && !matched.some(t => t.id)) {
+    Object.assign(part, fieldDecision, { licenceId: null, foundIn: field!.foundIn, file: field!.file, line: field!.line }); return;
   }
-  const bad = matched.find(t => !t.id || (value && !allowedIds.has(t.id)));
+  const identifiedField = !!reportedId(value);
+  const bad = matched.find(t => !t.id || (identifiedField && value && !allowedIds.has(t.id)));
   if (bad) {
-    Object.assign(part, { answer: "Unclear", licenceId: value, chosen: null, conditions: [], foundIn: "licence-file", file: bad.file, line: bad.line,
-      reason: bad.id ? part.name + " states one licence, but its licence file states another." : "The licence text of " + part.name + " does not match a known licence. It may have been changed." }); return;
+    Object.assign(part, { answer: "Unclear", licenceId: null, chosen: null, conditions: [], foundIn: "licence-file", file: bad.file, line: bad.line,
+      reason: bad.id ? part.name + " states one licence, but its licence file states another." : value ? unknown(value, part.name).reason : "The licence text of " + part.name + " does not match a known licence. It may have been changed." }); return;
   }
-  if (value && field) {
-    Object.assign(part, fieldDecision, { licenceId: ids.get(value.toLowerCase())?.id ?? value, chosen: value.includes("OR") ? fieldDecision.chosen : null, foundIn: field.foundIn, file: field.file, line: field.line }); return;
+  if (value && field && identifiedField) {
+    Object.assign(part, fieldDecision, { licenceId: reportedId(value), chosen: value.includes("OR") ? fieldDecision.chosen : null, foundIn: field.foundIn, file: field.file, line: field.line }); return;
   }
   if (matched.length) {
     const distinct = [...new Set(matched.map(t => t.id!))];
@@ -389,17 +445,17 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
           }
           if (!triggers.some(t => block.includes(t))) continue;
           const spdx = block.match(/SPDX-License-Identifier:\s*([^\r\n*]+)/)?.[1]?.trim();
-          if (spdx && spdx === root.licenceId && !matches(block)) continue;
+          if (spdx && (spdx === root.licenceId || spdx === root.declaredLicenceId) && !matches(block)) continue;
           if (notices.has(block)) continue;
           const part = blank("bundled", rel(p) + " notice", rel(p));
           if (spdx && !matches(block)) {
             const result = expression(spdx, part.name);
-            Object.assign(part, result, { licenceId: spdx, chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: start + 1 });
+            Object.assign(part, result, { licenceId: reportedId(spdx), chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: start + 1 });
           } else if (block.includes("Released under the") || block.includes("Available under")) {
             const id = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m)?.[1];
             const guarded = /\b(?:not|no|may|must|only)\b/i.test(block);
             const result = id && !guarded ? expression(id, part.name) : { answer: "Unclear" as Answer, conditions: [], chosen: null, reason: "The licence text of " + part.name + " does not match a known licence. It may have been changed." };
-            Object.assign(part, result, { licenceId: id ?? null, declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: start + 1 });
+            Object.assign(part, result, { licenceId: reportedId(id ?? null), declaredLicenceId: id ?? null, foundIn: "source-block", file: rel(p), line: start + 1 });
           } else {
             const id = sourceMatch(block, part.name);
             if (id) {
@@ -476,6 +532,8 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
     if (!names.length) continue;
     const pyFiles = names.flatMap(name => { const text = read(join(folder, name)); return text === null ? [] : [{ name, text }]; });
     const parsed = pythonNames(pyFiles);
+    const listLines = new Map<string, { file: string; line: number }>();
+    for (const f of pyFiles) for (const [name, line] of pythonListLines(f)) if (!listLines.has(name)) listLines.set(name, { file: f.name, line });
     const sites = (await findSitePackages(folder)).filter(p => inside(p));
     const locked = names.some(n => ["poetry.lock","uv.lock","Pipfile.lock"].includes(n));
     if (!locked && !sites.length) unread(rel(folder), "indirect packages are not listed");
@@ -505,13 +563,16 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       const exact = (line: string): boolean => tokens(line).includes(name);
       const suffix = (line: string): boolean => tokens(line).some(token => token.endsWith("-" + name));
       const source = pyFiles.find(f => lines(f.text).some(exact)) ?? pyFiles.find(f => lines(f.text).some(suffix));
-      const sourceLine = source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null;
+      const listed = listLines.get(name);
+      const sourceLine = listed?.line ?? (source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null);
+      const sourceFile = listed?.file ?? source?.name;
       if (!dir) {
         part.reason = "not installed"; unread(part.path, "not installed", name);
-        if (source) { part.file = rel(join(folder, source.name)); part.line = sourceLine; }
+        if (sourceFile) { part.file = rel(join(folder, sourceFile)); part.line = sourceLine; }
       } else {
         const meta = join(dir, "METADATA"); const text = read(meta) ?? "";
         const longLicense = text.match(/^License: ([^\n]+(?:\n[ \t]+[^\n]*)*)/m)?.[1];
+        let classifierStatement: string | undefined;
         let value = text.match(/^License-Expression:\s*(.+)$/m)?.[1]?.trim() ?? null;
         if (!value) {
           const raw = text.match(/^License:\s*([^\n]+)$/m)?.[1]?.trim();
@@ -520,9 +581,10 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
         if (!value) {
           const classifier = text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1];
           const aliases: Record<string,string> = { "MIT License": "MIT", "Apache Software License": "Apache-2.0", "ISC License (ISCL)": "ISC", "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0" };
+          classifierStatement = classifier;
           value = classifier ? aliases[classifier] ?? classifier : null;
         }
-        const field: Field | null = value ? { value, file: rel(meta), line: lineAt(text, text.includes(value) ? value : (text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1] ?? value)), foundIn: "installed-metadata" } : null;
+        const field: Field | null = value ? { value, declared: classifierStatement, file: rel(meta), line: lineAt(text, text.includes(value) ? value : (text.match(/^Classifier: License :: .* :: (.+)$/m)?.[1] ?? value)), foundIn: "installed-metadata" } : null;
         const ts: Text[] = [];
         const scan = (p: string, depth: number, inLicenceFolder = false): void => {
           if (depth > 4) return;
