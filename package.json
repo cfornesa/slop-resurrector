@@ -32,5 +32,30 @@
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "0.20.8",
     "zod": "^4.6.7"
-  }
+  },
+  "files": [
+    ".gitattributes",
+    ".github",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "DESIGN.md",
+    "LICENSE",
+    "README.md",
+    "SRS.md",
+    "VERDICT.md",
+    "assets",
+    "dist",
+    "docs",
+    "esbuild.web.mjs",
+    "fixtures",
+    "patterns",
+    "samples",
+    "src",
+    "templates",
+    "tsconfig.json",
+    "!src/web/capture-fixtures.mjs",
+    "!src/web/limit-fixtures.mjs",
+    "!src/web/node-parity.mjs",
+    "!src/web/parity.mjs"
+  ]
 }

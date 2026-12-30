@@ -35,6 +35,8 @@ function normalize(text,rootPath,outPath,browser=false) {
       text=text.replaceAll(name+" does not run in the browser.",name+" is not installed.");
     text=text.replaceAll("<p>The browser version writes no graph database. The browser version runs no MCP server.</p>","");
     text=text.replaceAll("This browser version cannot run jscpd. The command line tool can.","Install or configure jscpd, then rerun this audit.");
+    text=text.replaceAll("For the longer report, Read the licence summary in this run. --repo &lt;path&gt;",
+      "For the longer report, type: slopres licence --repo &lt;path&gt;");
     for(const [web,node] of [["Answer Yes if you wrote this code.","add --own-code yes"],["Read the licence summary in this run.","For the longer report, type: slopres licence --repo <path>"],["Run the tool again.","run this command again"],["Run it again.","rerun this audit"]])
       text=text.replaceAll(web,node);
     if(text.trimStart().startsWith("{")) {
@@ -92,6 +94,8 @@ for(const input of process.argv.slice(2)) {
   await runAudit({repo,out,intent:label==="slop-resurrector"?["SRS.md"]:label==="html"?["intent.md"]:[],ownCode:"no"});
   const nodeFiles=[...records,...(await walk(out)).filter(n=>n.startsWith("prompts/"))];
   for(const [engine,launch] of Object.entries(engines)) {
+    if(process.env.SLOPRES_ENGINE && engine!==process.env.SLOPRES_ENGINE) continue;
+    for(let attempt=0;attempt<2;attempt++) {
     const browser=browsers.get(engine)??await launch();
     browsers.set(engine,browser);
     const page=await browser.newPage({locale:process.env.SLOPRES_LOCALE??"en-US"});
@@ -139,8 +143,10 @@ for(const input of process.argv.slice(2)) {
       if(label==="html") await page.locator('input[name="intent"][value="intent.md"]').check();
       await page.locator("#own").selectOption("no");
       const pickedPaths=await page.locator("#folder").evaluate(e=>Array.from(e.files).map(f=>f.webkitRelativePath.split("/").slice(1).join("/")));
+      const clickStart=performance.now();
       await page.locator("#run").click();
       await page.waitForFunction(()=>!!window.__slopresResult,{},{timeout:300000});
+      const wallMs=performance.now()-clickStart;
       const data=await page.evaluate(()=>{
         const r=window.__slopresResult;
         if(r.type==="error") return r;
@@ -191,10 +197,19 @@ for(const input of process.argv.slice(2)) {
           }
         }
       }
-      console.log(JSON.stringify({input:repo,engine,elapsedMs:data.elapsed,unexpected,differences,better,a7,links,untraced}));
+      console.log(JSON.stringify({input:repo,engine,elapsedMs:data.elapsed,wallMs,unexpected,differences,better,a7,links,untraced}));
       if(untraced.length || unexpected.length || better.length)
         throw new Error("Parity stopped at "+label+" on "+engine+".");
-    } finally { await page.close(); }
+    } catch(error) {
+      if(attempt===0 && /Target page, context or browser has been closed|Target closed/i.test(String(error))) {
+        console.error("Retrying closed page:",repo,engine);
+        if(!browser.isConnected()) browsers.delete(engine);
+        continue;
+      }
+      throw error;
+    } finally { await page.close().catch(()=>{}); }
+    break;
+    }
   }
 }
 } finally { await Promise.all([...browsers.values()].map(b=>b.close())); server.close(); }
