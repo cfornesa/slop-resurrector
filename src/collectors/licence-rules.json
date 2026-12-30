@@ -326,5 +326,36 @@
       "unknown-name": 2,
       "not-read": 1
     }
+  },
+  "identifyingLines": {
+    "MIT.txt": 1,
+    "rolldown-1.6.0.txt": 1,
+    "mkdirp-3.0.1.txt": 3,
+    "mdurl-2.1.0.txt": 3,
+    "polite-json-5.0.0.txt": 5,
+    "balanced-match-4.0.4.txt": 1,
+    "brace-expansion-5.1.6.txt": 1,
+    "ISC.txt": 3,
+    "BSD-2-Clause.txt": 3,
+    "BSD-3-Clause.txt": 3,
+    "json-schema-typed-8.0.2.txt": 1,
+    "uglify-js.txt": 5,
+    "pygments-2.21.1.txt": 4,
+    "idna-2.10.txt": 4,
+    "Apache-2.0.txt": 3,
+    "typescript-7.1.2.txt": 3,
+    "Apache-2.0-cut.txt": 3,
+    "0BSD.txt": 1,
+    "text-Unlicense.txt": 1,
+    "MPL-2.0.txt": 1,
+    "LGPL-3.0.txt": 2,
+    "GPL-2.0.txt": 2,
+    "GPL-3.0.txt": 2,
+    "AGPL-3.0.txt": 2,
+    "PolyForm-Noncommercial-1.0.0.txt": 1,
+    "Apache-2.0-notice.txt": 3,
+    "requests-toolbelt-1.0.0.txt": 3,
+    "MPL-2.0-notice.txt": 2,
+    "certifi-2026.11.20.txt": 1
   }
 }

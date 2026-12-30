@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.34.0");
+    assert.equal(packed.toolVersion, "0.35.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");
@@ -362,10 +362,10 @@ fixture("L3 case 3", r => packages(r, [
   partCheck(r,"other","Unclear",null,"node_modules/other/LICENSE",1);
 });
 fixture("L3 case 5", r => packages(r, [{name:"a",id:"BSD",file:text("uglify-js")},{name:"b",id:"BSD",file:text("uglify-js").replace(/copyright holder/i, "copyright owner")}]), r => {
-  partCheck(r,"a",conditional,"BSD-2-Clause","node_modules/a/LICENSE",1);
+  partCheck(r,"a",conditional,"BSD-2-Clause","node_modules/a/LICENSE",5);
   partCheck(r,"b","Unclear",null,"node_modules/b/LICENSE",1);
 });
-fixture("L3 case 10", r => write(r,"LICENSE",text("Apache-2.0-cut")), r => partCheck(r,".","Allowed with conditions","Apache-2.0","LICENSE",1), "no");
+fixture("L3 case 10", r => write(r,"LICENSE",text("Apache-2.0-cut")), r => partCheck(r,".","Allowed with conditions","Apache-2.0","LICENSE",3), "no");
 fixture("L3 case 10 negative", r => write(r,"LICENSE",text("Apache-2.0-cut") + "\nCommercial use is forbidden."), r => partCheck(r,".","Unclear",null,"LICENSE",1), "no");
 fixture("L3 case 13", r => licenceSite(r,"requests","License-Expression: Apache-2.0","licenses/LICENSE","\n" + text("Apache-2.0-cut")), r =>
   partCheck(r,"requests",conditional,"Apache-2.0",siteBase("requests") + "METADATA",2));
@@ -376,11 +376,11 @@ fixture("L3 case 11 negative", r => licenceSite(r,"certifi","License: MIT","lice
 fixture("L3 G2", r => licenceSite(r,"toolbelt","Classifier: License :: OSI Approved :: Apache Software License","LICENSE",text("requests-toolbelt-1.0.0")), r =>
   partCheck(r,"toolbelt",conditional,"Apache-2.0",siteBase("toolbelt") + "METADATA",2));
 fixture("L3 case 12a", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst",text("idna-2.10")), r =>
-  partCheck(r,"idna",conditional,"BSD-3-Clause",siteBase("idna") + "LICENSE.rst",1));
+  partCheck(r,"idna",conditional,"BSD-3-Clause",siteBase("idna") + "LICENSE.rst",4));
 fixture("L3 case 12a negative", r => licenceSite(r,"idna","Classifier: License :: OSI Approved :: BSD License","LICENSE.rst","No known text."), r =>
   partCheck(r,"idna","Unclear",null,siteBase("idna") + "METADATA",2));
 fixture("L3 case 12b", r => write(r,"LICENSE",text("BSD-3-Clause").replace(/^\d+\. /gm,"#. ")), r =>
-  partCheck(r,".",conditional,"BSD-3-Clause","LICENSE",1), "no");
+  partCheck(r,".",conditional,"BSD-3-Clause","LICENSE",3), "no");
 function pointer(r: string, prefix: string, extra = ""): void {
   write(r,prefix + "LICENSE",text("packaging-pointer") + extra);
   write(r,prefix + "LICENSE.APACHE",text("Apache-2.0-cut"));
@@ -583,4 +583,57 @@ fixture("F17 root SPDX declaration", r => {
 }, r => {
   assert.equal(r.parts.length, 1); assert.equal(r.parts[0]?.kind, "root");
   assert.equal(r.parts[0]?.licenceId, null); assert.equal(r.parts[0]?.declaredLicenceId, "Unlisted Name");
+}, "no");
+
+fixture("F1 root Apache identifying line", r => {
+  write(r, "LICENSE", text("Apache-2.0-cut"));
+}, r => {
+  const p = r.parts.find(p => p.kind === "root");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.licenceId, "Apache-2.0");
+  assert.equal(p?.file, "LICENSE");
+  assert.equal(p?.line, 3);
+}, "no");
+
+fixture("F2 root MIT identifying line", r => {
+  write(r, "LICENSE", text("MIT"));
+}, r => {
+  const p = r.parts.find(p => p.kind === "root");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.licenceId, "MIT");
+  assert.equal(p?.file, "LICENSE");
+  assert.equal(p?.line, 1);
+}, "no");
+
+fixture("F3 installed Apache identifying line", r => {
+  packages(r, [{ name: "a", file: text("Apache-2.0-cut") }]);
+}, r => {
+  const p = r.parts.find(p => p.name === "a");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.licenceId, "Apache-2.0");
+  assert.equal(p?.file, "node_modules/a/LICENSE");
+  assert.equal(p?.line, 3);
+}, "no");
+
+fixture("F4 installed statement line", r => {
+  write(r, "requirements.txt", "alpha\n");
+  const dir = ".venv/lib/python3/site-packages/alpha-1.dist-info/";
+  write(r, dir + "METADATA", "Name: alpha\nVersion: 1\nLicense-Expression: Apache-2.0\n");
+  write(r, dir + "LICENSE", text("Apache-2.0-cut"));
+}, r => {
+  const p = r.parts.find(p => p.name === "alpha");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.licenceId, "Apache-2.0");
+  assert.equal(p?.file, ".venv/lib/python3/site-packages/alpha-1.dist-info/METADATA");
+  assert.equal(p?.line, 3);
+}, "no");
+
+fixture("F5 identifying line fallback", r => {
+  write(r, "LICENSE", "\n" + text("MIT").replace("<YEAR>", "2020"));
+}, r => {
+  const p = r.parts.find(p => p.kind === "root");
+  assert.equal(p?.answer, "Allowed with conditions");
+  assert.equal(p?.licenceId, "MIT");
+  assert.equal(p?.file, "LICENSE");
+  assert.equal(p?.line, 1);
 }, "no");

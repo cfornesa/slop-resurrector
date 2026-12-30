@@ -6,11 +6,11 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.34.0";
+export const TOOL_VERSION = "0.35.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
-type Rules = { rulesVersion: string; use: string; licences: Rule[]; score: ScoreRules };
+type Rules = { rulesVersion: string; use: string; licences: Rule[]; score: ScoreRules; identifyingLines: Record<string, number> };
 export type Concern = "forbidden" | "no-licence" | "two-licences" | "text-not-known" | "unknown-name" | "not-read";
 export type BaselineState = "new" | "updated" | "unchanged";
 export type Part = {
@@ -89,7 +89,7 @@ function clean(text: string, name = ""): string {
   return ls.join(" ").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/\.$/, "");
 }
 
-function matches(text: string, name = ""): string | null {
+function matches(text: string, name = "", onMatch?: (file: string) => void): string | null {
   const candidate = clean(text, name);
   for (const rule of rules.licences) {
     let refs = textCache.get(rule.id);
@@ -97,14 +97,14 @@ function matches(text: string, name = ""): string | null {
       refs = rule.texts.map(t => clean(readFileSync(join(dataDir, "licence-texts", t.file), "utf8")));
       textCache.set(rule.id, refs);
     }
-    for (const reference of refs) {
+    for (const [index, reference] of refs.entries()) {
       // A publisher copyright template is a name slot. A removed statement
       // has no text to fill that slot.
       const template = /^copyright <year> <[^>]+> /.exec(reference);
       const withoutInitialSlot = template && !candidate.startsWith("copyright ") ? reference.slice(template[0].length) : reference;
       const appendixSlot = "copyright [yyyy] [name of copyright owner] ";
       const ref = candidate.includes(appendixSlot) ? withoutInitialSlot : withoutInitialSlot.replace(appendixSlot, "");
-      if (candidate === ref) return rule.id;
+      if (candidate === ref) { onMatch?.(rule.texts[index]!.file); return rule.id; }
       const slots = /<[^>]{1,100}>|\[[^\]]{1,100}\]|yyyy|name of copyright owner/g;
       let pos = 0, pattern = "";
       const escape = (s: string): string => s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&");
@@ -114,7 +114,7 @@ function matches(text: string, name = ""): string | null {
       }
       if (!pattern) continue;
       const match = candidate.match(new RegExp("^" + pattern + escape(ref.slice(pos)) + "$"));
-      if (match && match.slice(1).every(s => !/\b(?:not|no|may|must|only)\b/i.test(s))) return rule.id;
+      if (match && match.slice(1).every(s => !/\b(?:not|no|may|must|only)\b/i.test(s))) { onMatch?.(rule.texts[index]!.file); return rule.id; }
     }
   }
   return null;
@@ -249,14 +249,19 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
     value = null;
   }
   const matched = texts.map(t => {
-    let id = matches(t.text, part.name);
+    let referenceFile: string | undefined;
+    let id = matches(t.text, part.name, file => { referenceFile = file; });
     if (!id && value) {
       for (const [file, licence] of [["Apache-2.0-notice.txt", "Apache-2.0"], ["requests-toolbelt-1.0.0.txt", "Apache-2.0"], ["MPL-2.0-notice.txt", "MPL-2.0"], ["certifi-2026.11.20.txt", "MPL-2.0"]]) {
         const reference = referenceText(file!);
-        if (clean(t.text) === clean(reference) && ids.get(value.toLowerCase())?.id === licence) id = licence!;
+        if (clean(t.text) === clean(reference) && ids.get(value.toLowerCase())?.id === licence) { id = licence!; referenceFile = file; }
       }
     }
-    return { ...t, id };
+    const number = referenceFile && rules.identifyingLines[referenceFile];
+    const canonical = number && referenceFile ? lines(referenceText(referenceFile))[number - 1] : undefined;
+    const index = canonical && !t.file.endsWith("/METADATA")
+      ? lines(t.text).findIndex(line => clean(line) === clean(canonical) && !!clean(canonical)) : -1;
+    return { ...t, id, matchLine: index >= 0 ? t.line + index : t.line };
   });
   const family = value && /^(?:BSD|BSD License|BSD-like)$/i.test(value);
   // A pointer is valid only when the folder contains exactly its named files.
@@ -277,7 +282,7 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
   }
   if (family && matched.length && matched.every(t => t.id?.startsWith("BSD-"))) {
     const id = [...new Set(matched.map(t => t.id!))].join(" AND ");
-    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
+    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.matchLine }); return;
   }
   if (family && matched.length) {
     const bad = matched.find(t => !t.id || !t.id.startsWith("BSD-"))!;
@@ -302,7 +307,7 @@ function decide(part: Part, field: Field | null, texts: Text[]): void {
     const distinct = [...new Set(matched.map(t => t.id!))];
     const filtered = distinct.filter(id => !distinct.some(other => ids.get(other.toLowerCase())?.alsoShips.includes(id)));
     const id = filtered.join(" AND ");
-    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.line }); return;
+    Object.assign(part, expression(id, part.name), { licenceId: id, chosen: null, foundIn: "licence-file", file: matched[0]!.file, line: matched[0]!.matchLine }); return;
   }
   Object.assign(part, unknown(null, part.name));
   if (!field && (part.kind === "root" || part.kind === "dependency")) part.reason = "No licence was found for " + part.name + ". The tool searched " + part.path + ". This does not mean that you may use it freely. It also does not mean that use is not allowed. You may hold a permission that the tool cannot see.";
