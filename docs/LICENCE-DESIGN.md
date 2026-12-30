@@ -385,6 +385,8 @@ The addresses and terms are not verified in this lane.
 ```
 
 - `foundIn` is one of `licence-file`, `package-field`, `lock-field`, `installed-metadata`, `spdx-line`, `source-block`, `none`.
+2026-12-30, Choice A: For a part decided by a whole-text match, `file` and `line` point to the matched file and its identifying line. Each known text in the tool data names its identifying line. For Apache-2.0, this is the line that holds "Version 2.0, January 2004". A part decided by a statement keeps the statement as evidence.
+
 - `file` and `line` are the evidence. For a part with no licence, they point to the line that lists it. For a root with no licence file, both are `null` and `reason` says which folder was searched.
 - `ownCode` is `yes`, `no` or `not answered`.
 - All paths are relative to the repo. There is no date and no absolute path. Parts are sorted by kind, path and name.
