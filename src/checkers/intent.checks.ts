@@ -645,7 +645,7 @@ test("P7-f exemption requires the statement and package", async () => temporary(
   await write(root, "src/dashboard/server.ts", covered());
   assert.equal((await nfr(root, true)).verdict, "FAIL");
   await write(root, "package.json", '{"name":"foreign"}');
-  assert.equal((await nfr(root)).verdict, "FAIL");
+  assert.equal((await nfr(root)).verdict, "INDETERMINATE");
 }));
 
 test("P7-g missing dashboard entry", async () => temporary(async root => {
@@ -676,4 +676,33 @@ test("P7-j dashboard points search", async () => temporary(async root => {
   assert.equal(await absenceVerdict(root, "FR-PLY-05"), "PASS");
   await write(root, "src/dashboard/extra.ts", "const p = { points: 0 }; p.points = 1;");
   assert.equal(await absenceVerdict(root, "FR-PLY-05"), "INDETERMINATE");
+}));
+
+test("F1 foreign ID collisions stay indeterminate", async () => temporary(async root => {
+  await write(root, "package.json", '{"name":"foreign"}');
+  await write(root, "app.ts", 'fe' + 'tch("example");\n');
+  await write(root, "intent.md", "- NFR-01: The garden shall have red flowers.\n- NFR-04: The door shall be blue.\n- FR-IF-01: The kettle shall boil water.\n");
+  const records = await parseIntentFiles(root, ["intent.md"]);
+  const result = await evaluateIntent(root, root, ["app.ts"], records, [], []);
+  assert.deepEqual(result.records.map(r => [r.id, r.verdict]), [
+    ["NFR-01", "INDETERMINATE"], ["NFR-04", "INDETERMINATE"], ["FR-IF-01", "INDETERMINATE"]
+  ]);
+  assert.equal(result.results.length, 3);
+}));
+
+test("F2 self ID checks still decide", async () => temporary(async root => {
+  await write(root, "package.json", '{"name":"slop-resurrector"}');
+  await write(root, "intent.md", "- NFR-04: The project shall declare parser dependencies.\n");
+  const records = await parseIntentFiles(root, ["intent.md"]);
+  await evaluateIntent(root, root, [], records, [], []);
+  assert.equal(records[0]?.verdict, "FAIL");
+  assert.match(records[0]?.evidence ?? "", /web-tree-sitter dependency: missing/);
+}));
+
+test("F3 foreign unmatched statements stay indeterminate", async () => temporary(async root => {
+  await write(root, "package.json", '{"name":"foreign"}');
+  await write(root, "intent.md", "- FR-XYZ-01: The garden shall have red flowers.\n");
+  const records = await parseIntentFiles(root, ["intent.md"]);
+  await evaluateIntent(root, root, [], records, [], []);
+  assert.equal(records[0]?.verdict, "INDETERMINATE");
 }));

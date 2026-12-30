@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from ".
 import { basename, dirname, join, relative, resolve, sep } from "../node-file-layer.js";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.36.0";
+export const TOOL_VERSION = "0.37.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
 type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
