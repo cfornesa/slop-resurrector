@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import type { RelationRecord, SymbolRecord } from "../collectors/tree-sitter.js";
 import type { DependencyState } from "../collectors/dependency-state.js";
 import { SPAGHETTI_CLASS, SPAGHETTI_LIMITS, SPAGHETTI_PATTERN_FILES, SPAGHETTI_RULES } from "./spaghetti-limits.js";

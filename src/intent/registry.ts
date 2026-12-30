@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { readFile } from "../node-file-layer.js";
+import { isAbsolute, relative, resolve } from "../node-file-layer.js";
 
 export type IntentClass = "STATIC" | "TEST" | "METRIC" | "UNCHECKABLE";
 export type IntentVerdict = "PASS" | "FAIL" | "INDETERMINATE";

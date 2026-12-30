@@ -1,5 +1,5 @@
-import { access, readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { access, readFile, readdir } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 
 export type EcosystemDependencyState = {
   packageFile: string | null;

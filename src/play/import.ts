@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "../node-file-layer.js";
+import { sha256 } from "../node-file-layer.js";
+import { join, resolve } from "../node-file-layer.js";
 import { intentKey, type Item, type Run } from "./types.js";
 
 type Json = Record<string, any>;
-export const hash = (text: string): string => createHash("sha256").update(text).digest("hex");
+export const hash = (text: string): string => sha256(text);
 const read = (path: string): Json => JSON.parse(readFileSync(path, "utf8"));
 const form = (s: string): string => s.replace(/\d+/g, "#");
 export const conceptRules: Record<string, string[]> = {

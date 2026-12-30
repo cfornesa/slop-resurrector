@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { sha256 } from "../node-file-layer.js";
+import { readFile, readdir } from "../node-file-layer.js";
+import { dirname, join, resolve } from "../node-file-layer.js";
 import { fileURLToPath } from "node:url";
 import { absenceCheck } from "./absence-checks.js";
 import { definitionCheck, pseudoCheck, evidenceCheck } from "./evidence-checks.js";
@@ -13,7 +13,7 @@ export type Context = { repo: string; output: string; sampleAvailable?: boolean;
 export type Check = { id: string; fingerprint: string; clauses: string; phase: "source" | "output"; needsSample?: boolean; grade?: "D" | "R" | "S"; cases?: string; run: (context: Context, record: IntentRecord) => Promise<CheckResult> };
 const result = (valid: boolean, evidence: string): CheckResult => ({ verdict: valid ? "PASS" : "FAIL", evidence });
 const unknown = (evidence: string): CheckResult => ({ verdict: "INDETERMINATE", evidence });
-export const fingerprint = (text: string): string => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex");
+export const fingerprint = (text: string): string => sha256(text.replace(/\s+/g, " ").trim());
 const read = (root: string, file: string): Promise<string> => readFile(join(root, file), "utf8");
 
 async function intentIds({ repo, records }: Context, record: IntentRecord): Promise<CheckResult> {

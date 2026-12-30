@@ -1,12 +1,12 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { files } from "../node-file-layer.js";
+import { readFileSync } from "../node-file-layer.js";
 import { concept, conceptRules } from "./import.js";
 import { disputes, eligible, hotspot, uncertain, weights, type Progress } from "./progress.js";
 import { group } from "./groups.js";
 import { id, type Item, type Mode } from "./types.js";
 
 export const resources: Array<{concept:string;mode:Mode;title:string;provider:string;url:string;teaches:string;status:string;rules?:string[]}> =
-  JSON.parse(readFileSync(fileURLToPath(new URL("../../src/play/resources.json",import.meta.url)),"utf8"));
+  JSON.parse(files.asset("src/play/resources.json").toString("utf8"));
 export function servedResources(rule:string, mode:Mode) {
   const name = concept(rule);
   if (!conceptRules[name]?.includes(rule)) return [];

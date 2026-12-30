@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
+import { mkdir, readFile, readdir, writeFile } from "./node-file-layer.js";
+import { basename, dirname, isAbsolute, join, resolve, relative } from "./node-file-layer.js";
 import { createInterface } from "node:readline/promises";
 import { licenceSummary as renderLicenceSummary, summaryFile, type Depth } from "./collectors/licence-summary.js";
 import { scoreLicence } from "./collectors/licence-score.js";

@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { resolve } from "../node-file-layer.js";
 import { conceptRules, group, hotspot, uncertain } from "./groups.js";
 export { hotspot, uncertain } from "./groups.js";
 import { intentKey, id, type Call, type Delta, type Event, type Item, type Mode, type Run, type State } from "./types.js";

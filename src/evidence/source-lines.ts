@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { sha256 } from "../node-file-layer.js";
+import { readFile } from "../node-file-layer.js";
+import { isAbsolute, relative, resolve, sep } from "../node-file-layer.js";
 
 type Location = { physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } };
 type Finding = { ruleId: string; message: { text: string }; locations: Location[]; properties: Record<string, unknown> };
@@ -53,8 +53,7 @@ export async function attachSourceLines(repo: string, findings: Finding[]): Prom
         quotes.push({ file, line, text: null, reason: source === undefined ? "The anchored line is not present in the source file." : "The anchored source line is blank." });
         continue;
       }
-      if (quotes.length === 0) finding.properties.sourceContext = createHash("sha256")
-        .update(JSON.stringify(lines.slice(Math.max(0, line - 3), line + 2))).digest("hex");
+      if (quotes.length === 0) finding.properties.sourceContext = sha256(JSON.stringify(lines.slice(Math.max(0, line - 3), line + 2)));
       quotes.push(quoteLine(file, line, source));
     }
     finding.properties.sourceLine = quotes;

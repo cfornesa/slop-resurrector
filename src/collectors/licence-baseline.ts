@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { sha256 } from "../node-file-layer.js";
+import { readFileSync, realpathSync, statSync } from "../node-file-layer.js";
+import { dirname, join, resolve } from "../node-file-layer.js";
 import { scoreLicence, judged, clearPart } from "./licence-score.js";
 import { scoreRules } from "./licence.js";
 import type { Licence, Part } from "./licence.js";
@@ -28,7 +28,7 @@ export function readBaseline(path: string, output?: string): Saved {
     if (!data || !Array.isArray(data.parts) || !Array.isArray(data.notRead) || typeof data.toolVersion !== "string" || typeof data.rulesVersion !== "string" || !["yes", "no", "not answered"].includes(data.ownCode)) throw Error();
     const fingerprints = data.parts.length > 0 && data.parts.every(p => p && /^[a-f0-9]{64}$/.test(fp(p)));
     if (fingerprints && new Set(data.parts.map(fp)).size !== data.parts.length) throw Error();
-    return { data, sha256: createHash("sha256").update(bytes).digest("hex"), fingerprints };
+    return { data, sha256: sha256(bytes), fingerprints };
   } catch {
     throw Error("The tool could not read the baseline: " + path + ".\nGive a baseline that is not the output folder.");
   }

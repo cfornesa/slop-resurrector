@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { sha256 } from "../node-file-layer.js";
+import { readFile } from "../node-file-layer.js";
+import { join } from "../node-file-layer.js";
 import type { SymbolRecord } from "../collectors/tree-sitter.js";
 
 export type DuplicateShare = {
@@ -50,7 +50,7 @@ export async function measureDuplicateShare(repo: string, files: string[], funct
   for (const [file, lines] of linesByFile) {
     for (let index = 0; index + 6 <= lines.length; index += 1) {
       const group = lines.slice(index, index + 6);
-      const key = createHash("sha256").update(group.map((line) => line.text).join("\n")).digest("hex");
+      const key = sha256(group.map((line) => line.text).join("\n"));
       const matches = windows.get(key) ?? [];
       matches.push({ file, start: index, lines: group });
       windows.set(key, matches);
