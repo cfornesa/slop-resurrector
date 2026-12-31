@@ -303,6 +303,11 @@ function pythonListLines(file: { name: string; text: string }): Map<string, numb
         }
       }
     }
+  } else if (/^requirements.*\.txt$/.test(file.name)) {
+    for (const [i, line] of lines(file.text).entries()) {
+      const name = line.match(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]+\])?\s*(?:[<=>!~;\s]|$)/)?.[1];
+      add(name, i + 1);
+    }
   } else if (file.name === "setup.cfg") {
     let section = "", reading = false;
     for (const [i, line] of lines(file.text).entries()) {
@@ -615,7 +620,16 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
             part.conditions.push("Keep the NOTICE file.");
           }
         }
-        if (!part.file) { part.file = lockText ? rel(lockPath) : rel(pkgPath); part.line = lockText ? lineAt(lockText, '"' + key + '"') : lineAt(pkgText, '"' + name + '"'); }
+        if (!part.file) {
+          const declaration = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
+            .flatMap(section => {
+              const match = new RegExp('"' + section + '"\\s*:\\s*\\{[^}]*\\}').exec(pkgText);
+              const key = match && new RegExp(JSON.stringify(name).replace(/[.*+?^{}()|[\]\\]/g, "\\$&") + "\\s*:").exec(match[0]);
+              return match && key ? [lines(pkgText.slice(0, match.index + key.index)).length] : [];
+            })[0];
+          part.file = declaration ? rel(pkgPath) : lockText ? rel(lockPath) : rel(pkgPath);
+          part.line = declaration ?? (lockText ? lineAt(lockText, '"' + key + '"') : lineAt(pkgText, '"' + name + '"'));
+        }
         parts.push(part);
       }
     }
@@ -656,6 +670,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       let dev = false;
       if (pip) try { const data = safeJson(pip.text); dev = !!data.develop?.[name] && !data.default?.[name]; } catch { unread(rel(join(folder, pip.name)), "lock file is invalid"); }
       if (!pip && setupByName.has(name)) dev = setupByName.get(name)!.dev;
+      else if (!pip && listLines.has(name)) dev = /^requirements-dev\.txt$/.test(listLines.get(name)!.file);
       const part = blank("dependency", name, dir ? rel(dir) : rel(folder) + "/" + name, dev);
       places.set(part, rel(folder) + "/" + name);
       const tokens = (line: string): string[] => normalized(line).match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
@@ -663,14 +678,15 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       const suffix = (line: string): boolean => tokens(line).some(token => token.endsWith("-" + name));
       const source = pyFiles.find(f => lines(f.text).some(exact)) ?? pyFiles.find(f => lines(f.text).some(suffix));
       const setupEntry = setupByName.get(name);
-      const listed = setupEntry?.test && source && source.name !== "setup.py"
-        ? { file: source.name, line: lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 }
-        : setupEntry ? { file: "setup.py", line: setupEntry.line } : listLines.get(name);
+      const listEntry = listLines.get(name);
+      const listed = setupEntry?.test && source && /^requirements.*\.txt$/.test(source.name) && listEntry?.file === source.name
+        ? listEntry : setupEntry ? { file: "setup.py", line: setupEntry.line } : listEntry;
       const sourceLine = listed?.line ?? (source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null);
       const sourceFile = listed?.file ?? source?.name;
       if (!dir) {
         part.reason = "not installed"; unread(part.path, "not installed", name);
         if (sourceFile) { part.file = rel(join(folder, sourceFile)); part.line = sourceLine; }
+        if (setupEntry?.test && source?.name === "setup.cfg") evidence(part, [{ text: lines(setup!.text)[setupEntry.line - 1]!, file: part.file!, line: setupEntry.line }]);
       } else {
         const meta = join(dir, "METADATA"); const text = read(meta) ?? "";
         const longLicense = text.match(/^License: ([^\n]+(?:\n[ \t]+[^\n]*)*)/m)?.[1];

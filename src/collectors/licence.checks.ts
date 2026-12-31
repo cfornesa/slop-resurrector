@@ -704,3 +704,37 @@ for (const notice of [true, false]) fixture("Deep bundled " + (notice ? "notice"
   const p = parts.find(p => p.file === "vendor/a.js" && p.line === 2201);
   assert.ok(p); assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT");
 }, "no");
+
+fixture("Config section is not a dependency", r => {
+  write(r, "setup.cfg", "[tool:pytest]\naddopts = -q\n");
+}, r => {
+  assert.equal(r.parts.filter(p => p.kind === "dependency" && p.name === "pytest").length, 0);
+}, "no");
+fixture("Tests declaration wins over config", r => {
+  write(r, "setup.cfg", "[tool:pytest]\n");
+  write(r, "setup.py", 'setup(tests_require=["pytest"])\n');
+}, r => {
+  const parts = r.parts.filter(p => p.name === "pytest" && p.kind === "dependency");
+  assert.equal(parts.length, 1); assert.equal(parts[0]?.dev, true);
+  assert.equal(parts[0]?.file, "setup.py"); assert.equal(parts[0]?.line, 1);
+  assert.ok(parts[0]?.evidenceHash);
+}, "no");
+fixture("Dev declaration wins over script", r => {
+  write(r, "package.json", '{\n  "scripts": {"test": "alpha"},\n  "devDependencies": {\n    "alpha": "1"\n  }\n}\n');
+}, r => {
+  const parts = r.parts.filter(p => p.name === "alpha" && p.kind === "dependency");
+  assert.equal(parts.length, 1); assert.equal(parts[0]?.dev, true);
+  assert.equal(parts[0]?.file, "package.json"); assert.equal(parts[0]?.line, 4);
+}, "no");
+fixture("Development requirements are development", r => {
+  write(r, "requirements.txt", "alpha\n");
+  write(r, "requirements-dev.txt", "# dev\nbeta\n");
+}, r => {
+  for (const [name, dev, file, line] of [
+    ["alpha", false, "requirements.txt", 1], ["beta", true, "requirements-dev.txt", 2]
+  ] as const) {
+    const parts = r.parts.filter(p => p.name === name && p.kind === "dependency");
+    assert.equal(parts.length, 1); assert.equal(parts[0]?.dev, dev);
+    assert.equal(parts[0]?.file, file); assert.equal(parts[0]?.line, line);
+  }
+}, "no");
