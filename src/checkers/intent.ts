@@ -110,7 +110,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
     } else if (self && record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
       const allowed = self && record.sourceFile === "SRS.md" &&
-        fingerprint(record.text) === "cf544a350d25be035416f2fc63ccf4714b7a03bf096735b6ee4f23d736ca1731";
+        fingerprint(record.text) === "5240f8497972b3077eddf092602e44da079fe8131daf654d5da4572aa0fe35b2";
       let used = false;
       const match = source.some(([file, text]) => {
         if (!allowed || file !== dashboardEntry) return networkPattern.test(text);
