@@ -1,5 +1,7 @@
 # Line 3 design: the browser web app
 
+For the web page, docs/LINE3-REMOTE-DESIGN.md replaces D1 claims C2, C3 and C5, D4 and the D2 folder pick. It also replaces the blocking rule, the start test and the D3 browser adapter.
+
 Status: DESIGN ONLY. No code exists for this form. Nothing here is a build go. Date: Dec 30, 2026. Read at `main` `94e37ce38e94bd47907601bf4798c5e54797220b`.
 
 ## How to read this document
@@ -321,7 +323,7 @@ The browser form adds no new limit. ASSUMPTION: a large `node_modules` folder st
 | A1 | The repo root path and run folder path | The browser uses the virtual path (D5). |
 | A2 | Run date and import time | Two runs, two times. |
 | A3 | Error text of the three outside collectors, and evidence copied from it | D7. |
-| A4 | `run.json` fields `host` and `notRun`, and one report line | D7. Additive only. |
+| A4 | `run.json` fields `host` and `notRun`, and one report line | D7. Additive only. `host` stays "browser". The report also gains the R4 coverage sentences and the R3 submodule and large file sentences. All are additive. |
 | A5 | Command line instructions: `add --own-code yes`, `type: slopres licence`, `run this command again`, `rerun this audit` | A browser has no command line. Each has one named browser sentence. |
 | A6 | The system's own words inside an error message | Node and browsers word errors differently. |
 

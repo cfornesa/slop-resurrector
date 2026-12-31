@@ -96,6 +96,8 @@ Template-driven, no model. One template per construct: sequence, if, loop, call,
 CLI: `slopres audit --repo <path> --intent <file[,file]> --out <folder>`. One command, one run folder, exit code 0 on a completed run even when findings exist; exit code 2 when a collector fails and coverage is reduced (NFR-06), with the failure stated in run.json and in the report.
 MCP server: tools `run_audit`, `list_findings`, `get_pseudocode`, `get_gap_table`, each a thin read over the same run functions the CLI uses. No separate logic.
 
+Browser: a static page. The user names a GitHub repo and a commit. The page fetches its files and runs the same checks. docs/LINE3-REMOTE-DESIGN.md holds its claims and rules.
+
 ## 7. Build and distribution
 
 TypeScript on Node 20 or later. Grammars via web-tree-sitter WASM files bundled in the package (no native build on the user machine). Distribution for the prototype is a repo clone and `npm install`. A compiled single binary (Bun compile) is a product-stage step, on the Claude Code precedent, and is not part of the prototype acceptance.
