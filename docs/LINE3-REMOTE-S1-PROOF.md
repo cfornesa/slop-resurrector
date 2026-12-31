@@ -79,10 +79,10 @@ The extended run used Chrome 159.0.8154.113. It held 2,000 entries and 52,428,80
 | --- | --- | --- |
 | H1 | PASS | The owner reported status 200 and 26 repos on the first list page in desktop Chrome. A repeat gave the same result. A read-only token was used. |
 | H2 | PASS | After the owner replaced the default repo, the owner reported status 200 and 10 files for the private repo tree at its head commit. Rate limit 5,000, remaining 4,965, reset 1798678255, resource core. |
-| H3 | NOT RUN | The owner selected Replit. The static bundle was prepared and its script syntax was checked. No public deployment address or phone result was received in this session. Browser, system, file count and paste behavior remain unknown. |
+| H3 | PASS | The owner used Chrome on iOS and pasted the token. The phone screenshot showed HTTP 200, 10 files and truncated false for cfornesa/emoji-generator. |
 | H4 | SESSION ENDED | The owner confirmed the page showed that the session ended. |
 
-The owner selected Replit for the static deployment. No public HTTPS address was confirmed. Page removal was requested after H3. The owner has not confirmed removal.
+The owner deployed the page on Replit at https://line-3-h-3-proof.replit.app. The owner last reported that the deployment was still live. Removal was requested. The owner has not confirmed removal.
 
 The LAN listener is stopped. A check found no listener on its port. The owner controlled the token. No token value was recorded in the proof, logs or commit.
 
@@ -90,4 +90,4 @@ The LAN listener is stopped. A check found no listener on its port. The owner co
 
 S2 may rely on the observed public tree shape, raw byte hash matches, CORS preflight behavior, error bodies and followed redirect in desktop Chrome. It may rely on the owner-reported list and private tree results for this token and repo. It may use the measured serial pace as one observation. The desktop fixture held 2,000 entries and 50 MiB of synthetic blob content while timers continued.
 
-S2 must not assume access to other private repos or tokens. Phone fetch, paste and memory remain unproven. The Replit deployment and phone run have no owner-reported result in this session. The fixture did not test 2,000 distinct network fetches, full engine memory or total browser memory. The other named browsers remain untested here. S2 must not assume a safe concurrent pace or that Q7 is ruled. This lane changes no product code, merges nothing and closes no issue.
+S2 must not assume access to other private repos or tokens. The H3 result supports one private tree fetch and token paste in Chrome on iOS. Phone memory remains unproven. The deployment removal remains unconfirmed. The fixture did not test 2,000 distinct network fetches, full engine memory or total browser memory. The other named browsers remain untested here. S2 must not assume a safe concurrent pace or that Q7 is ruled. This lane changes no product code, merges nothing and closes no issue.
