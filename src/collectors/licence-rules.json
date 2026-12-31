@@ -1,6 +1,5 @@
 {
-  "rulesVersion": "8",
-  "use": "You change this code, then give it, sell it, or host it for others.",
+  "rulesVersion": "9",
   "licences": [
     {
       "id": "MIT",
@@ -9,8 +8,16 @@
       ],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Keep the copyright notice.",
-        "Keep the licence text."
+        {
+          "text": "Keep the copyright notice.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the licence text.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -49,15 +56,24 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "ISC",
       "aliases": [],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Keep the copyright notice.",
-        "Keep the licence text."
+        {
+          "text": "Keep the copyright notice.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the licence text.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -66,15 +82,24 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "BSD-2-Clause",
       "aliases": [],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Keep the copyright notice.",
-        "Keep the licence text."
+        {
+          "text": "Keep the copyright notice.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the licence text.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -98,16 +123,29 @@
           "retrieved": "2026-12-29"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "BSD-3-Clause",
       "aliases": [],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Keep the copyright notice.",
-        "Keep the licence text.",
-        "Do not use the authors' names to promote your product."
+        {
+          "text": "Keep the copyright notice.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the licence text.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Do not use the authors' names to promote your product.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -121,17 +159,34 @@
           "retrieved": "2026-12-29"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "Apache-2.0",
       "aliases": [],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Include the licence text.",
-        "Keep the copyright notices.",
-        "Say which files you changed.",
-        "Keep the NOTICE file if there is one."
+        {
+          "text": "Include the licence text.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the copyright notices.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Say which files you changed.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the NOTICE file if there is one.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -150,7 +205,8 @@
           "retrieved": "2026-12-29"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "0BSD",
@@ -164,7 +220,8 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "Unlicense",
@@ -178,16 +235,29 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "MPL-2.0",
       "aliases": [],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Keep changed files from this part under MPL-2.0.",
-        "Make their source code available.",
-        "Keep the notices."
+        {
+          "text": "Keep changed files from this part under MPL-2.0.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Make their source code available.",
+          "on": "any",
+          "source": "part"
+        },
+        {
+          "text": "Keep the notices.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -196,7 +266,8 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "LGPL-3.0",
@@ -206,9 +277,21 @@
       ],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Share the source code of your changes to this library.",
-        "Let users replace the library.",
-        "Include the licence text."
+        {
+          "text": "Share the source code of your changes to this library.",
+          "on": "any",
+          "source": "part"
+        },
+        {
+          "text": "Let users replace the library.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Include the licence text.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -219,7 +302,8 @@
       ],
       "alsoShips": [
         "GPL-3.0"
-      ]
+      ],
+      "forbids": ""
     },
     {
       "id": "GPL-2.0",
@@ -229,9 +313,24 @@
       ],
       "answer": "Allowed with conditions",
       "conditions": [
-        "If you give or sell the program, give its full source code under GPL-2.0.",
-        "Include the licence text.",
-        "Keep the notices."
+        {
+          "text": "If you give or sell the program, give its full source code under GPL-2.0.",
+          "on": [
+            "give",
+            "sell"
+          ],
+          "source": "program"
+        },
+        {
+          "text": "Include the licence text.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the notices.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -240,7 +339,8 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "GPL-3.0",
@@ -250,9 +350,24 @@
       ],
       "answer": "Allowed with conditions",
       "conditions": [
-        "If you give or sell the program, give its full source code under GPL-3.0.",
-        "Include the licence text.",
-        "Say what you changed."
+        {
+          "text": "If you give or sell the program, give its full source code under GPL-3.0.",
+          "on": [
+            "give",
+            "sell"
+          ],
+          "source": "program"
+        },
+        {
+          "text": "Include the licence text.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Say what you changed.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -261,7 +376,8 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "AGPL-3.0",
@@ -271,9 +387,21 @@
       ],
       "answer": "Allowed with conditions",
       "conditions": [
-        "Give the full source code under AGPL-3.0.",
-        "This also applies to people who use it over a network.",
-        "Keep the notices."
+        {
+          "text": "Give the full source code under AGPL-3.0.",
+          "on": "any",
+          "source": "program"
+        },
+        {
+          "text": "This also applies to people who use it over a network.",
+          "on": "any",
+          "source": "none"
+        },
+        {
+          "text": "Keep the notices.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -282,14 +410,19 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": ""
     },
     {
       "id": "PolyForm-Noncommercial-1.0.0",
       "aliases": [],
       "answer": "Not allowed",
       "conditions": [
-        "This licence forbids commercial use."
+        {
+          "text": "This licence forbids commercial use.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [
         {
@@ -298,17 +431,23 @@
           "retrieved": "2026-12-28"
         }
       ],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": "commercial"
     },
     {
       "id": "Elastic-2.0",
       "aliases": [],
       "answer": "Not allowed",
       "conditions": [
-        "This licence forbids hosting the software for others as a service."
+        {
+          "text": "This licence forbids hosting the software for others as a service.",
+          "on": "any",
+          "source": "none"
+        }
       ],
       "texts": [],
-      "alsoShips": []
+      "alsoShips": [],
+      "forbids": "hosting-service"
     }
   ],
   "score": {

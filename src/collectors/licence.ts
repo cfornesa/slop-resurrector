@@ -1,3 +1,4 @@
+import { applyPurpose, defaultPurpose, purposes, type Purpose, type PurposeRule } from "./licence-purpose.js";
 import { files } from "../node-file-layer.js";
 import { scoreLicence, scoreLines, judged, changes, incompleteEntries, type Score, type ScoreRules } from "./licence-score.js";
 import { screenBaseline, type Baseline } from "./licence-baseline.js";
@@ -6,11 +7,11 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from ".
 import { basename, dirname, join, relative, resolve, sep } from "../node-file-layer.js";
 import { findSitePackages, jsNames, normalized, pythonNames } from "./dependency-state.js";
 
-export const TOOL_VERSION = "0.38.0";
+export const TOOL_VERSION = "0.39.0";
 export type Answer = "Allowed" | "Allowed with conditions" | "Not allowed" | "Unclear";
 export type OwnCode = "yes" | "no" | "not answered";
-type Rule = { id: string; aliases: string[]; answer: Answer; conditions: string[]; texts: Array<{ file: string }>; alsoShips: string[] };
-type Rules = { rulesVersion: string; use: string; licences: Rule[]; score: ScoreRules; identifyingLines: Record<string, number> };
+type Rule = PurposeRule & { answer: Answer; texts: Array<{ file: string }>; alsoShips: string[] };
+type Rules = { rulesVersion: string; licences: Rule[]; score: ScoreRules; identifyingLines: Record<string, number> };
 export type Concern = "forbidden" | "no-licence" | "two-licences" | "text-not-known" | "unknown-name" | "not-read";
 export type BaselineState = "new" | "updated" | "unchanged";
 export type Part = {
@@ -18,10 +19,10 @@ export type Part = {
   kind: "root" | "bundled" | "dependency"; name: string; path: string; version: string | null;
   dev: boolean; foundIn: "licence-file" | "package-field" | "lock-field" | "installed-metadata" | "spdx-line" | "source-block" | "none";
   declaredLicenceId: string | null; licenceId: string | null; chosen: string | null; file: string | null; line: number | null;
-  answer: Answer; conditions: string[]; reason: string | null;
+  answer: Answer; conditions: string[]; reason: string | null; conflict?: boolean;
 };
 export type Licence = {
-  schemaVersion: "1.2"; score?: Score; baseline?: Baseline; toolVersion: string; repoCommit: string | null; rulesVersion: string; use: string; ownCode: OwnCode; answer: Answer;
+  schemaVersion: "1.3"; score?: Score; baseline?: Baseline; toolVersion: string; repoCommit: string | null; rulesVersion: string; purpose: Purpose; ownCode: OwnCode; answer: Answer;
   decidedBy: { name: string; file: string | null; line: number | null } | null;
   parts: Part[]; notRead: Array<{ name: string; path: string; reason: string }>;
 };
@@ -171,7 +172,7 @@ function expression(value: string | null, name: string): Decision {
       return result;
     }
     const rule = token ? ids.get(token.toLowerCase()) : undefined;
-    return rule ? { answer: rule.answer, conditions: [...rule.conditions], chosen: token!, reason: null } : unknown(token ?? null, name);
+    return rule ? { answer: rule.answer, conditions: rule.conditions.map(c => c.text), chosen: token!, reason: null } : unknown(token ?? null, name);
   }
   function and(): Decision {
     let a = atom();
@@ -747,15 +748,20 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
   const unreadPart = notRead.find(n => !parts.some(p => p.path === n.path && p.dev));
   if (unreadPart && rank[answer] < rank.Unclear) {
     answer = "Unclear";
-    return { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+    return { schemaVersion: "1.3", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, purpose: defaultPurpose, ownCode, answer,
       decidedBy: { name: unreadPart.name, file: null, line: null }, parts, notRead };
   }
-  return { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, use: rules.use, ownCode, answer,
+  return { schemaVersion: "1.3", toolVersion: TOOL_VERSION, repoCommit: repoCommit(repo), rulesVersion: rules.rulesVersion, purpose: defaultPurpose, ownCode, answer,
     decidedBy: worst ? { name: worst.name, file: worst.file, line: worst.line } : null, parts, notRead };
 }
 
-export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered"): Promise<Licence> {
-  const result = await inspectParts(repo, ownCode);
+export function recomputeLicence(data: Licence, purpose: Purpose): Licence {
+  const result = applyPurpose(data, purpose, rules.licences);
+  result.score = scoreLicence(result, result.baseline, scoreRules);
+  return result;
+}
+export async function inspectLicence(repo: string, ownCode: OwnCode = "not answered", purpose: Purpose = defaultPurpose): Promise<Licence> {
+  const result = recomputeLicence(await inspectParts(repo, ownCode), purpose);
   result.score = scoreLicence(result, result.baseline, scoreRules);
   return result;
 }
@@ -785,13 +791,14 @@ export function displayPartName(part: Part): string {
 export function licenceScreen(result: Licence): string[] {
   const part = result.parts.find(p => p.name === result.decidedBy?.name && p.file === result.decidedBy?.file);
   const source = result.decidedBy?.file ? "Source: " + result.decidedBy.file + ", line " + result.decidedBy.line + "." : "Source: no licence file was found in " + (result.decidedBy?.name ?? ".") + ".";
-  const out = [result.answer + ".", "This answer assumes this use: you change this code, then give it, sell it, or host it for others."];
+  const out = [result.answer + ".", "You picked: " + purposes[result.purpose][0], purposes[result.purpose][1]];
   if (result.answer === "Allowed") out.push("No licence that the tool read puts a condition on this use.");
   if (result.answer === "Allowed with conditions") {
     const conditions = result.parts.filter(p => !p.dev && !(p.kind === "root" && result.ownCode === "yes")).flatMap(p => p.conditions);
     out.push("You may use the code this way if you do each thing in this list.", ...new Set(conditions));
   }
-  if (result.answer === "Not allowed") out.push("A licence that the tool read forbids this use: " + (part?.name ?? "") + ".", "You may hold a separate permission that the tool cannot see.");
+  if (result.answer === "Not allowed" && part?.conflict) out.push("A licence asks you to share your source code. You picked: keep it private.", "The tool does not check whether this part and your code count as one program.");
+  else if (result.answer === "Not allowed") out.push("A licence that the tool read forbids this use: " + (part?.name ?? "") + ".", "You may hold a separate permission that the tool cannot see.");
   if (result.answer === "Unclear") out.push("The tool cannot say yes or no.", part?.reason ?? (result.notRead.find(n => n.name === result.decidedBy?.name) ? "The tool could not read " + result.decidedBy?.name + ": " + result.notRead.find(n => n.name === result.decidedBy?.name)!.reason + ". It does not count as allowed." : "The tool found no part to judge. It cannot check code that was copied with no notice."));
   out.push(source, "This is information, not legal advice.");
   if (result.ownCode === "yes") out.push("You said that you wrote this code. The tool does not judge your own code. It still judges each part from other authors.");
@@ -806,6 +813,7 @@ export function licenceScreen(result: Licence): string[] {
     if (p.file) out.push("Source: " + p.file + ", line " + p.line + ".");
     if (p.licenceId) out.push("The licence is " + p.licenceId + ".");
     if (p.reason) out.push(p.reason);
+    else if (p.conflict) out.push("A licence asks you to share your source code. You picked: keep it private.");
     else if (p.answer === "Not allowed") out.push("A licence that the tool read forbids this use: " + p.name + ".");
   }
   const missing = result.notRead.filter(n => n.reason === "not installed").length;
@@ -830,7 +838,7 @@ export function concernLines(result: Licence): string[] {
     out.push("What needs your eye", p.name + (p.version ? ", version " + p.version : ""),
       "Why: " + (p.reason ?? (c === "forbidden" ? "The licence forbids this use." : "The tool could not determine the licence.")),
       "Source: " + (p.file ?? p.path) + (p.line ? ", line " + p.line : "") + ".",
-      "What would change the answer: " + changes[c],
+      "What would change the answer: " + (p.conflict ? "Remove or replace this part, or share your source code as the licence asks." : changes[c]),
       "Points: " + scoreRules.points[c] + ". They count as settled when a later run reads this part as clear or gone.");
   }
   for (const n of incompleteEntries(result)) {

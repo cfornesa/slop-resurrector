@@ -248,7 +248,7 @@ Rules. Each one is a test.
 - R14. The health line changes only when a new run is imported.
 - R15. Each health point holds the resolved count and the new count for decided SPAGHETTI CODE and POTENTIAL items between two comparable runs.
 - R16. If two runs are not comparable, the health line shows a gap and the reason, not a number.
-- R17. To open the tool, to read a card or to import a run adds 0 points.
+- R17. To open the tool or import a run adds 0 points. The first item open and first prompt for each kind per repo add 1 point each. (Amended Dec 31, 2026. Source: owner ruling 7 in docs/LINE3-LICENCE-PURPOSE-DESIGN.md.)
 
 There are no streaks, no timers, no daily goals and no public ranking.
 

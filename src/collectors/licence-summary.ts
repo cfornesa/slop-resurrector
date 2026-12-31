@@ -1,3 +1,4 @@
+import { purposes } from "./licence-purpose.js";
 import { displayPartName, type Licence } from "./licence.js";
 import { judged, clearPart } from "./licence-score.js";
 import { worked } from "./licence-worked.js";
@@ -13,8 +14,8 @@ export function licenceSummary(data: Licence, depth: Depth): string {
     && open[0].concern === "text-not-known" && open[0].version === "3.1.9"
     && open[0].file === "node_modules/fast-uri/LICENSE" && s.rate === 99
     && (s.total === 100 || s.total === 101) && !data.baseline;
-  if (self) {
-    if (data.ownCode === "yes" && s.clear === 99 && s.total === 100) return worked[depths.indexOf(depth)]!;
+  if (self && data.purpose === "open") {
+    if (data.ownCode === "yes" && s.clear === 99 && s.total === 100) return worked[depths.indexOf(depth)]!.replace(/The purpose appears beside the answer\./g, "You picked: " + purposes[data.purpose][0] + "\n" + purposes[data.purpose][1]);
     let text: string = worked[depths.indexOf(depth)]!;
     if (data.ownCode !== "yes") {
       text = text.replace("You said that you wrote this project. The tool did not judge your own code.",
@@ -45,16 +46,17 @@ export function licenceSummary(data: Licence, depth: Depth): string {
         .replace("One part adds a condition: do not use the authors' names to promote your product.", "Some parts ask you to keep the copyright notice and the licence text.");
       if (depth === "advanced") text = text.replace("One part adds a non-endorsement condition.", "Some parts have a non-endorsement condition.");
     }
-    return text;
+    return text.replace(/The purpose appears beside the answer\./g, "You picked: " + purposes[data.purpose][0] + "\n" + purposes[data.purpose][1]);
   }
   const level = depths.indexOf(depth);
   const lines = ["Licence summary, " + depth + ".", "The answer is " + data.answer + "."];
   if (data.answer === "Unclear") lines.push("The tool cannot say yes or no.");
+  else if (data.answer === "Not allowed" && data.parts.some(p => p.conflict && p.name === data.decidedBy?.name)) lines.push("A licence asks you to share your source code. You picked: keep it private.", "The tool does not check whether this part and your code count as one program.");
   else if (data.answer === "Not allowed") lines.push("A licence that the tool read forbids this use.");
   else if (data.answer === "Allowed with conditions") lines.push("The licences permit this use if you do the things they ask.");
   else lines.push("The licences permit this use.");
   lines.push(level === 0 ? "A licence is a written permission." : "A licence states how you may use another author's code.");
-  lines.push("The tool checked one use. You change this code, then give it, sell it, or host it for others.");
+  lines.push("You picked: " + purposes[data.purpose][0], purposes[data.purpose][1]);
   if (level > 0) lines.push("To host means to run it on a computer that other people reach.");
   lines.push(data.ownCode === "yes" ? "You said that you wrote this project. The tool did not judge your own code." :
     data.ownCode === "no" ? "You said that you did not write this project. The tool judged the whole project." :
@@ -89,8 +91,8 @@ export function licenceSummary(data: Licence, depth: Depth): string {
   lines.push("Open points: " + s.openPoints + ". Points only count what is left to settle. They change no answer.");
   if (!data.baseline) lines.push("No baseline was named. A baseline is an earlier run that you choose for comparison.");
   else if (s.settledPoints !== null) lines.push("Points settled since the baseline: " + s.settledPoints + ".");
-  else lines.push("Points are not settled between these runs, because the rules or the own-code answer changed.");
-  lines.push(open[0]?.concern === "forbidden" ? "Next step: remove or replace this part, or get a separate permission." :
+  else lines.push("Points are not settled between these runs, because the rules, the purpose or the own-code answer changed.");
+  lines.push(open[0]?.conflict ? "Next step: remove or replace this part, or share your source code." : open[0]?.concern === "forbidden" ? "Next step: remove or replace this part, or get a separate permission." :
     open[0]?.file ? "Next step: read " + open[0].file + ", or ask a person who knows licences." :
     "Next step: read the part list in the full report.");
   const dev = data.parts.filter(p => p.dev).length;

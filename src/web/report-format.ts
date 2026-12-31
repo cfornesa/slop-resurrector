@@ -1,3 +1,5 @@
+import { purposes } from "../collectors/licence-purpose.js";
+
 export type ClassCount = {
   decided: number;
   notDecided: number;
@@ -15,6 +17,7 @@ export type ReportRecordInput = {
   commit?: string;
   date?: string;
   intent?: string[];
+  purpose?: import("../collectors/licence-purpose.js").Purpose;
   html: string;
   sarif: any[];
   run?: {
@@ -95,6 +98,8 @@ export function getRunLineFields(record: ReportRecordInput, fullCommit: boolean)
     const failedVal = String(record.run.failedFiles.length);
     fields.push({ field: "files-not-read", label: "Files not read", display: failedVal, value: failedVal });
   }
+  if (record.purpose) fields.push({field:"purpose",label:"Purpose",display:purposes[record.purpose][0],value:record.purpose});
+  else if (record.run) fields.push({field:"purpose",label:"Purpose",display:"not asked. This run used the old use: change the code, then give it, sell it, or host it for others.",value:"legacy"});
   return fields;
 }
 
@@ -331,7 +336,8 @@ export function buildSavedReportHtml(record: ReportRecordInput, claim: string, c
     ["spaghetti-decided", String(counts["SPAGHETTI CODE"].decided)],
     ["spaghetti-not-decided", String(counts["SPAGHETTI CODE"].notDecided)],
     ["quality-decided", String(counts.QUALITY.decided)],
-    ["quality-not-decided", String(counts.QUALITY.notDecided)]
+    ["quality-not-decided", String(counts.QUALITY.notDecided)],
+    ...(record.purpose ? [["purpose",record.purpose] as [string,string]] : [])
   ];
 
   const summary = doc.createElement("section");
@@ -347,7 +353,7 @@ export function buildSavedReportHtml(record: ReportRecordInput, claim: string, c
     const dd = doc.createElement("dd");
     dd.dataset.field = field;
     dd.dataset.value = value;
-    dd.textContent = value;
+    dd.textContent = field === "purpose" && record.purpose ? purposes[record.purpose][0] : value;
     dl.append(dt, dd);
   }
   summary.append(dl);

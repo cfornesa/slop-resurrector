@@ -315,8 +315,8 @@ try {
       await p.locator("#confirm").click();
       await p.waitForFunction(() => document.querySelector("#status").textContent.includes("Your call was saved."));
       await p.locator('a[href="#report-screen"]').click();
-      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This run: 1 point."));
-      assert.ok((await p.locator("#score").textContent()).includes("This repo: 1 point."));
+      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This run: 2 points."));
+      assert.ok((await p.locator("#score").textContent()).includes("This repo: 2 points."));
 
       // Run 2: fix SPG-PARAMS
       state = {
@@ -331,13 +331,13 @@ try {
       await p.locator("#before-screen").waitFor();
       await p.locator("#run").click();
       await p.locator("#report-screen").waitFor({ timeout: 60000 });
-      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This repo: 31 points."));
+      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This repo: 32 points."));
       const scoreText = await p.locator("#score").textContent();
       assert.ok(scoreText.includes("This run: 30 points."), `Expected 30 run points, got: ${scoreText}`);
-      assert.ok(scoreText.includes("This repo: 31 points."), `Expected 31 repo points, got: ${scoreText}`);
+      assert.ok(scoreText.includes("This repo: 32 points."), `Expected 31 repo points, got: ${scoreText}`);
       assert.ok(scoreText.includes("Code problems since the last run: 1 resolved, 0 open, 0 new."), `Unexpected change line: ${scoreText}`);
       await p.locator('a[href="#status-screen"]').click();
-      await p.waitForFunction(() => document.querySelector("#history-status")?.textContent.includes("Points: 31."));
+      await p.waitForFunction(() => document.querySelector("#history-status")?.textContent.includes("Points: 32."));
     });
   });
 
@@ -418,7 +418,7 @@ try {
       "intent-fail-decided", "intent-fail-not-decided",
       "potential-bug-decided", "potential-bug-not-decided",
       "spaghetti-decided", "spaghetti-not-decided",
-      "quality-decided", "quality-not-decided"
+      "quality-decided", "quality-not-decided", "purpose"
     ];
     const built = { ...makeTree({ "README.md": "# Example\n", "SRS.md": "# Reqs\nA user reads a file.\n", "src/a.ts": "export const x = 1;\n" }), sha: "8".repeat(40) };
     await withStub(assets, () => built, { width: 1280, height: 800 }, async p => {
@@ -445,7 +445,7 @@ try {
       await docPage.close();
       assert.equal(result.isFirst, true, "#run-summary must be the first section");
       assert.deepEqual(result.dds.map(d => d.field), expectedOrder);
-      for (const dd of result.dds) assert.equal(dd.value, dd.text);
+      for (const dd of result.dds) { if(dd.field==="purpose") { assert.equal(dd.value,"open"); assert.equal(dd.text,"Use it in my own open source app."); } else assert.equal(dd.value, dd.text); }
       assert.doesNotMatch(result.summaryText, /point|badge|history|redesign-test-secret-token/i);
       assert.equal(result.hasLicenceAnswer, false, "Ruling 4: licence answer must not be in saved report");
       assert.ok(result.bodyText.includes("The licence check passed a test on ten repos, read without installed packages."));

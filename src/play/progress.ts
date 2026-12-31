@@ -115,8 +115,9 @@ export function compute(events: Event[]): Progress {
   const award = (seq:number, item:Item, kind:string, points:number, ruleRef:string) => {
     if (!points) return;
     out.points += points;
-    out.ledger.push({eventSeq:seq, matchKey:id(item), kind, points, ruleRef, weightsVersion:"1"});
+    out.ledger.push({eventSeq:seq, matchKey:id(item), kind, points, ruleRef, weightsVersion:"2"});
   };
+  const actions = new Set<string>();
   const proofs = new Map<string,Item>();
   let comparable = false;
   const checkClears = (seq:number) => {
@@ -134,6 +135,15 @@ export function compute(events: Event[]): Progress {
   for (const e of events) {
     if (e.type === "mode-set") { out.mode = e.mode; continue; }
     if (e.type === "session-started") { out.session = {mode:e.mode,seq:e.seq}; continue; }
+    if (e.type === "item-opened" || e.type === "prompt-made") {
+      if (!out.run || e.runSeq !== out.run.seq) continue;
+      const item = out.run.items.find(i => i.ruleId === e.ruleId && !uncertain(i));
+      const key = JSON.stringify([e.type,e.ruleId]);
+      if (item && !actions.has(key) && (e.type !== "prompt-made" || ((item.class === "POTENTIAL BUG" && item.verdict === "POTENTIAL") || (item.class === "INTENT GAP" && item.verdict === "FAIL")))) {
+        actions.add(key); award(e.seq,item,e.type,item.class === "QUALITY" ? 0 : 1,"R17");
+      }
+      continue;
+    }
     if (e.type === "judged") {
       const t = current.get(e.matchKey + ":" + e.ordinal);
       if (!t || !out.run || e.runSeq !== out.run.seq) continue;

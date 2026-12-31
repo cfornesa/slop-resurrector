@@ -22,7 +22,7 @@ import { attachSourceLines } from "./evidence/source-lines.js";
 import { detectDependencyState } from "./collectors/dependency-state.js";
 import { makeVerificationFinding, verificationClasses, writeVerificationFile, type VerificationFinding } from "./adapters/verification-file.js";
 
-type Options = { repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode; baseline?: string };
+type Options = { purpose?: import("./collectors/licence-purpose.js").Purpose; repo: string; intent: string[]; out: string; verificationRuns?: string[]; ownCode?: OwnCode; baseline?: string };
 
 function help(): string {
   return "Usage: slopres licence --repo <path> [--own-code yes|no] [--baseline <run folder or file>] [--summary beginner|medium|advanced | --json]\n" +
@@ -300,10 +300,10 @@ export async function runAudit(options: Options): Promise<string> {
   await mkdir(output, { recursive: true });
   let licence: Licence;
   let licenceStatus: "ok" | "failed" = "ok";
-  try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered"); }
+  try { licence = await inspectLicence(options.repo, options.ownCode ?? "not answered", options.purpose); }
   catch (error) {
     licenceStatus = "failed";
-    licence = { schemaVersion: "1.2", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "8", use: "You change this code, then give it, sell it, or host it for others.",
+    licence = { schemaVersion: "1.3", toolVersion: TOOL_VERSION, repoCommit: null, rulesVersion: "9", purpose: options.purpose ?? "open",
       ownCode: options.ownCode ?? "not answered", answer: "Unclear", decidedBy: null, parts: [],
       notRead: [{ name: "licence inspection", path: ".", reason: error instanceof Error ? error.message : "The reading failed" }] };
   }
@@ -311,7 +311,7 @@ export async function runAudit(options: Options): Promise<string> {
   if (baseline) applyBaseline(licence, baseline);
   await writeFile(join(output, "licence.json"), JSON.stringify(licence, null, 2) + "\n");
   await writeFile(join(output, "licence-summary.md"), summaryFile(licence));
-  const licenceSummary = { status: licenceStatus, answer: licence.answer, ownCode: licence.ownCode, rulesVersion: licence.rulesVersion,
+  const licenceSummary = { status: licenceStatus, answer: licence.answer, purpose: licence.purpose, ownCode: licence.ownCode, rulesVersion: licence.rulesVersion,
     delta: licence.baseline ? { ...licence.baseline.counts, unsure: licence.baseline.unsure.length } : null,
     parts: licence.parts.length, devParts: licence.parts.filter(p => p.dev).length, notRead: licence.notRead.length, file: "licence.json" };
   const extracted = await collectTreeSitter(options.repo, filesRead);

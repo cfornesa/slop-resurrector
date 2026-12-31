@@ -100,6 +100,9 @@
       </div>
       <p id="cost" class="sr-only"></p>
       <p id="commit-info" class="small-note path"></p>
+      <label for="purpose">Why are you checking the licences? <select id="purpose"></select></label>
+      <p id="purpose-assumption" class="small-note"></p>
+      <label for="own">Did you write this code? <select id="own"><option value="not answered">Not sure</option><option value="yes">Yes</option><option value="no">No</option></select></label>
       <fieldset>
         <legend>Intent files</legend>
         <div class="compact-row">
@@ -116,7 +119,6 @@
         <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
         <p>You can run without an intent file.</p>
       </div>
-      <label for="own">Did you write this code? <select id="own"><option value="not answered">Not sure</option><option value="yes">Yes</option><option value="no">No</option></select></label>
       <div class="run-action">
         <button id="run" class="btn-primary btn-run">Run</button>
         <p class="small-note game-hint"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/></svg><span>This run can add to your score.</span></p>
@@ -185,6 +187,7 @@
         <button id="defer" class="btn-secondary">Defer</button>
         <button id="note" class="btn-secondary">Note</button>
         <button id="prompt" class="btn-secondary">Make a prompt</button>
+        <button id="group-prompt" class="btn-secondary" hidden></button>
       </div>
       <p class="small-note"><a href="#show-screen">Show an item by number</a></p>
     </article>
@@ -208,6 +211,7 @@
   <section id="prompt-screen" hidden>
     <h2>Prompt</h2>
     <article class="role-card">
+      <label id="group-label" for="group-scope" hidden>Files <select id="group-scope"></select></label>
       <label for="tool">Agent tool</label>
       <div class="inline-field">
         <select id="tool"><option>codex</option><option>claude-code</option><option>opencode</option><option>vibe</option></select>

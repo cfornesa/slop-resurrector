@@ -1,3 +1,4 @@
+import { purposes } from "../collectors/licence-purpose.js";
 import { files } from "../node-file-layer.js";
 import { readFileSync } from "../node-file-layer.js";
 import { concept, conceptRules } from "./import.js";
@@ -64,7 +65,7 @@ export function coverage(p:Progress): string[] {
   if (!r) return ["No run has been imported."];
   const parsed = r.filesRead.length-r.failedFiles.length;
   return [`Files read: ${r.filesRead.length}. Files parsed: ${parsed}. Files failed: ${r.failedFiles.length}.`,
-    ...(r.licenceAnswer ? ["Licence: " + r.licenceAnswer + ", if you change this code and give, sell or host it. This is information, not legal advice."] : []),
+    ...(r.licenceAnswer ? ["Licence: " + r.licenceAnswer + ". " + (r.licencePurpose ? "You picked: " + purposes[r.licencePurpose][0] : "Purpose: not asked.") + " This is information, not legal advice."] : []),
     ...r.failedFiles.map(file => `File not parsed: ${file}.`),
     ...r.collectors.filter(c => c.status !== "ok").map(c => `Collector ${c.name}: ${c.status}. Coverage is reduced.`)];
 }

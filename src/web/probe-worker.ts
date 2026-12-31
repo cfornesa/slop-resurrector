@@ -10,12 +10,14 @@ import type { RemoteTree } from "./repo-host.js";
 declare const PARSER_BYTES: string;
 declare const ASSET_DATA: Record<string,string>;
 const decode = (s: string): Uint8Array => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-type HistoryRowInput = { run: Run; judgments?: Judgment[] };
+type HistoryRowInput = { run: Run; judgments?: Judgment[]; actions?: import("../play/types.js").Action[] };
 type Request =
+  | { type:"group"; items:import("../play/types.js").Item[]; tool:string; part:number; parts:number; total:number }
+  | { type:"purpose"; licence: import("../collectors/licence.js").Licence; purpose: import("../collectors/licence-purpose.js").Purpose }
   | { type:"detail"; run:Run; index:number; judgments?:Judgment[] }
   | { type:"score"; requestId?:number; rows:HistoryRowInput[] }
   | { type:"start" }
-  | { type:"run"; remote:RemoteTree; intent:string[]; previous?:Run; ownCode:"yes"|"no"|"not answered" };
+  | { type:"run"; remote:RemoteTree; intent:string[]; previous?:Run; ownCode:"yes"|"no"|"not answered"; purpose?: import("../collectors/licence-purpose.js").Purpose };
 function renumberEvents(rows: HistoryRowInput[]): { events: Event[]; lastRunIndex: number } {
   const events: Event[] = [];
   let seq = 0;
@@ -24,6 +26,7 @@ function renumberEvents(rows: HistoryRowInput[]): { events: Event[]; lastRunInde
     const runSeq = ++seq;
     lastRunIndex = events.length;
     events.push({ ...row.run, seq: runSeq });
+    for (const a of row.actions ?? []) events.push({...a,seq:++seq,runSeq});
     for (const j of row.judgments ?? []) {
       events.push({ ...j, seq: ++seq, runSeq });
     }
@@ -51,6 +54,17 @@ globalThis.onmessage = async (event: MessageEvent<Request>): Promise<void> => {
       void runAudit;
       ready=true; postMessage({type:"ready"}); return;
     }
+    if (request.type==="group") {
+      const {groupPrompt}=await import("../adapters/group-prompts.js");
+      if (!["codex","claude-code","opencode","vibe"].includes(request.tool)) throw Error("Choose an agent tool.");
+      const template=fileLayer.asset("templates/prompts/"+request.tool+".md").toString("utf8");
+      postMessage({type:"group",text:groupPrompt(request.items,template,request.part,request.parts,request.total)}); return;
+    }
+    if (request.type==="purpose") {
+      const {recomputeLicence,licenceScreen}=await import("../collectors/licence.js");
+      const licence=recomputeLicence(request.licence,request.purpose);
+      postMessage({type:"purpose",licence,lines:licenceScreen(licence)}); return;
+    }
     if (request.type==="detail") {
       const {card}=await import("../play/campaign.js");
       const p=compute([request.run,...(request.judgments??[])]), item=request.run.items[request.index];
@@ -77,6 +91,21 @@ globalThis.onmessage = async (event: MessageEvent<Request>): Promise<void> => {
       const before = lastRunIndex > 0 ? compute(events.slice(0, lastRunIndex)) : undefined;
       const repoPoints = total.points;
       const runPoints = repoPoints - (before?.points ?? 0);
+      const {campaign}=await import("../play/campaign.js");
+      const {hasPrompt}=await import("../adapters/group-prompts.js");
+      const {uncertain}=await import("../play/groups.js");
+      const latest=rows.at(-1)!;
+      const actions=rows.flatMap(r=>r.actions ?? []);
+      const seen=new Set<string>();
+      const steps=campaign(total).ordered.filter(i=>!uncertain(i)).flatMap(i=>{
+        if(seen.has(i.ruleId)) return []; seen.add(i.ruleId);
+        const opened=actions.some(a=>a.type==="item-opened" && a.ruleId===i.ruleId);
+        const prompted=actions.some(a=>a.type==="prompt-made" && a.ruleId===i.ruleId);
+        const judged=total.run!.items.some(x=>x.ruleId===i.ruleId && ["confirm","dispute"].includes(total.calls.get(x.matchKey+":"+x.ordinal) ?? ""));
+        const fixed=total.confirmedResolved.some(x=>x.ruleId===i.ruleId);
+        const n=total.run!.items.indexOf(i)+1;
+        return [{rule:i.ruleId,n,quality:i.class==="QUALITY",steps:[opened,judged,...(hasPrompt(i)?[prompted]:[]),fixed],prompt:hasPrompt(i)}];
+      });
       const m = metrics(total);
       const open = m.quality
         .filter(q => q.class === "SPAGHETTI CODE" || q.class === "POTENTIAL BUG")
@@ -91,7 +120,7 @@ globalThis.onmessage = async (event: MessageEvent<Request>): Promise<void> => {
       const pass = verdicts.filter(v => v.verdict === "PASS").length;
       const fail = verdicts.filter(v => v.verdict === "FAIL").length;
       postMessage({
-        type: "score",
+        type: "score", steps,
         requestId: request.requestId,
         repoPoints,
         runPoints,
@@ -109,7 +138,7 @@ globalThis.onmessage = async (event: MessageEvent<Request>): Promise<void> => {
     const {runAudit}=await import("../cli.js");
     const start=performance.now();
     postMessage({type:"progress",message:"The tool is checking the repo."});
-    const out=await runAudit({repo,intent:request.intent,out:"/slopres-run/current",ownCode:request.ownCode});
+    const out=await runAudit({repo,intent:request.intent,out:"/slopres-run/current",ownCode:request.ownCode,purpose:request.purpose});
     postMessage({type:"progress",message:"The tool is preparing the report."});
     const files = outputFiles(out);
     const html = new TextDecoder().decode(files["report.html"]);

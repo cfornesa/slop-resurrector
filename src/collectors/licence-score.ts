@@ -55,7 +55,7 @@ export function scoreLicence(data: Licence, baseline: Baseline | undefined, rule
   for (const p of parts) if (!clearPart(p) && p.concern) counts.set(p.concern, (counts.get(p.concern) ?? 0) + 1);
   const open = rows(counts, rules);
   let settled: Row[] | null = null;
-  if (baseline && baseline.rulesVersion === data.rulesVersion && baseline.ownCode === data.ownCode) {
+  if (baseline && baseline.rulesVersion === data.rulesVersion && baseline.ownCode === data.ownCode && (baseline.purpose ? baseline.purpose === data.purpose : data.purpose === "open" || data.purpose === "adopt")) {
     const current = new Map(data.parts.map(p => [fingerprint(p), p]));
     const absent = new Set(baseline.absent.map(fingerprint));
     const reopened = new Set(parts.filter(p => p.baselineState === "new" && !clearPart(p)).map(p => JSON.stringify([p.name, p.concern])));
@@ -95,7 +95,7 @@ export function scoreLines(data: Licence): string[] {
   out.push("Open points: " + s.openPoints + ".");
   for (const r of s.open) out.push(classWords[r.concern] + ": " + r.count + " × " + r.value + " = " + r.points + ".");
   if (data.baseline) {
-    if (s.settled === null) out.push("Points are not settled between these runs, because the rules or the own-code answer changed.");
+    if (s.settled === null) out.push("Points are not settled between these runs, because the rules, the purpose or the own-code answer changed.");
     else {
       out.push("Points settled since the baseline: " + s.settledPoints + ".");
       for (const r of s.settled) out.push(classWords[r.concern] + ": " + r.count + " × " + r.value + " = " + r.points + ".");

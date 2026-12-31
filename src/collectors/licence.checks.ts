@@ -172,7 +172,7 @@ fixture("Screen names every part", r => {
 fixture("Screen use line", () => {}, r => {
   assert.deepEqual(licenceScreen(r).slice(0, 2), [
     r.answer + ".",
-    "This answer assumes this use: you change this code, then give it, sell it, or host it for others."
+    "You picked: Use it in my own open source app."
   ]);
 });
 
@@ -184,7 +184,7 @@ test("Licence report headers", async () => {
     write(root, ".git/packed-refs", hash + " refs/heads/main\n");
     const packed = await inspectLicence(root);
     assert.equal(packed.toolVersion, TOOL_VERSION);
-    assert.equal(packed.toolVersion, "0.38.0");
+    assert.equal(packed.toolVersion, "0.39.0");
     assert.equal(packed.repoCommit, hash);
     assert.equal(JSON.stringify(packed), JSON.stringify(await inspectLicence(root)));
     write(root, ".git/refs/heads/main", "a".repeat(40) + "\n");

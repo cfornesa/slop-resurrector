@@ -1,3 +1,4 @@
+import { renderPrompt } from "./group-prompts.js";
 import { files } from "../node-file-layer.js";
 import { mkdir, readFile, writeFile } from "../node-file-layer.js";
 import { join, resolve } from "../node-file-layer.js";
@@ -30,7 +31,7 @@ export async function writeMetaPrompts(output: string, results: SarifResult[]): 
       const folder = join(output, "prompts", tool);
       await mkdir(folder, { recursive: true });
       const path = join(folder, `${findingId}.txt`);
-      await writeFile(path, template.replace("{{finding}}", detail));
+      await writeFile(path, renderPrompt(template, detail));
       written.push(path);
     }
   }

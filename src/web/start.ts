@@ -1,3 +1,7 @@
+import { purposes, defaultPurpose, type Purpose } from "../collectors/licence-purpose.js";
+import { hasPrompt } from "../adapters/group-prompts.js";
+import type { Licence } from "../collectors/licence.js";
+import type { Action, Item } from "../play/types.js";
 import { testNetworkLimit } from "./start-test.js";
 import { catalog, fetchRepo, limits, type TreeEntry } from "./repo-host.js";
 import { svgIcon, badgeShield, type IconName } from "./icons.js";
@@ -46,6 +50,9 @@ type RecordData = {
   date: string;
   intent: string[];
   ownCode?: OwnCode;
+  purpose?: Purpose;
+  licenceData?: Licence;
+  actions?: Action[];
   html: string;
   sarif: any[];
   run: any;
@@ -75,7 +82,20 @@ let selected: string[] = [], pending: RecordData | undefined;
 let historyAvailable = true;
 let scoreRequestId = 0;
 let lastScore: ScoreState | undefined;
+let stepList:Array<{rule:string;n:number;quality:boolean;steps:boolean[];prompt:boolean}>=[];
 let currentRows: RecordData[] = [];
+let renderedRecord: RecordData | undefined;
+let groupItems: Item[] | undefined;
+let groupPart = 1;
+function setPurpose(p:Purpose) {
+  const elp=select("purpose");
+  if (!elp.options.length) for (const [key,[label]] of Object.entries(purposes)) {
+    const opt=document.createElement("option"); opt.value=key; opt.textContent=label; elp.append(opt);
+  }
+  elp.value=p; text("purpose-assumption",purposes[p][1]);
+}
+select("purpose").onchange=()=>setPurpose(select("purpose").value as Purpose);
+setPurpose(defaultPurpose);
 let repoCatalog: Array<{ fullName: string; isPrivate: boolean }> = [];
 
 function setStatus(msg: string, kind: "info" | "error" = "info") {
@@ -392,6 +412,29 @@ function renderScoreCard() {
   }
 
   container.append(grid);
+  if (stepList.length) {
+    const done=stepList.reduce((n,r)=>n+r.steps.filter(Boolean).length,0);
+    const all=stepList.reduce((n,r)=>n+r.steps.length,0);
+    const next=stepList.find(r=>r.steps.some(v=>!v));
+    if(next) {
+      const step=next.steps.findIndex(v=>!v);
+      const label=step===0?"look at":step===1?"judge":next.prompt && step===2?"make a prompt for":"check the fix for";
+      container.append(makeScoreEl("p","small-note","Next: "+label+" Item "+next.n+"."));
+    }
+    const details=makeScoreEl("details","more-details");
+    details.append(makeScoreEl("summary",undefined,"Your list: "+done+" of "+all+" steps done."));
+    const rows=makeScoreEl("div");
+    const add=(start:number,end:number)=>{for(const r of stepList.slice(start,end)) {
+      const labels=r.prompt?["Look","Judge","Make a prompt","Fix"]:["Look","Judge","Fix"];
+      rows.append(makeScoreEl("p","small-note",r.rule+" · "+labels.map((l,i)=>l+" "+(r.steps[i]?"✓":"○")).join(" · ")+(r.quality?" · No coin":"")));
+    }};
+    add(0,3); details.append(rows);
+    if(stepList.length>3) {
+      const more=makeScoreEl("button","btn-secondary btn-small","Show "+(stepList.length-3)+" more");
+      more.onclick=()=>{add(3,stepList.length);more.remove();};details.append(more);
+    }
+    container.append(details);
+  }
 }
 
 const WORKLIST_CHUNK = 25;
@@ -464,11 +507,24 @@ function renderWorklist() {
       const shownNote = makeScoreEl("span", "small-note worklist-shown");
       let shown = 0;
 
+      const seenRules=new Set<string>();
       const appendChunk = () => {
         const end = Math.min(classItems.length, shown + WORKLIST_CHUNK);
         for (let i = shown; i < end; i++) {
           const entry = classItems[i]!;
           const file = entry.item.locations?.[0]?.physicalLocation?.artifactLocation?.uri ?? "";
+          if (!["QUALITY","SPAGHETTI CODE"].includes(spec.key) && !entry.undecided && !seenRules.has(entry.item.ruleId)) {
+            seenRules.add(entry.item.ruleId);
+            const group=promptGroup(entry.item.ruleId);
+            if (group.length) {
+              const heading=document.createElement("li");
+              heading.append(makeScoreEl("p","small-note",String(entry.item.ruleId)));
+              const action=document.createElement("button"); action.className="btn-secondary btn-small";
+              action.textContent="Make one prompt for these "+group.length;
+              action.onclick=()=>{itemIndex=entry.num-1;openGroup(entry.item.ruleId);};
+              heading.append(action); list.append(heading);
+            }
+          }
           const li = document.createElement("li");
           const btn = document.createElement("button");
           btn.type = "button";
@@ -607,7 +663,7 @@ function requestScore(rows: RecordData[]) {
   worker.postMessage({
     type: "score",
     requestId: ++scoreRequestId,
-    rows: rows.map(r => ({ run: r.run, judgments: r.judgments }))
+    rows: rows.map(r => ({ run: r.run, judgments: r.judgments, actions:r.actions }))
   });
 }
 
@@ -753,7 +809,7 @@ button("load").onclick = async () => {
   } catch (e) { message(e); }
 };
 
-async function prepare(opts: { targetBranch?: string; targetRef?: string; presetIntent?: string[]; presetOwnCode?: OwnCode } = {}) {
+async function prepare(opts: { targetBranch?: string; targetRef?: string; presetIntent?: string[]; presetOwnCode?: OwnCode; presetPurpose?: Purpose } = {}) {
   branch = opts.targetBranch ?? select("branches").value;
   ref = opts.targetRef ?? (input("hash").value.trim() || branch);
   if (!ref) { setStatus("This repo has no commit.", "error"); return; }
@@ -775,6 +831,7 @@ async function prepare(opts: { targetBranch?: string; targetRef?: string; preset
     text("stat-files", String(files.length));
     text("stat-bytes", formatBytes(bytes));
     text("stat-requests", String(files.length + 3));
+    setPurpose(opts.presetPurpose ?? defaultPurpose);
     intentList(opts.presetIntent);
     select("own").value = opts.presetOwnCode ?? "not answered";
     setStatus("");
@@ -789,6 +846,7 @@ button("deselect-all").onclick = () => setAll(false);
 async function execute() {
   selected = Array.from(el("intents").querySelectorAll<HTMLInputElement>("input:checked")).map(b => b.value);
   const ownCode = select("own").value as OwnCode;
+  const purpose=select("purpose").value as Purpose;
   controller = new AbortController();
   screen("running");
   setStatus("");
@@ -819,7 +877,7 @@ async function execute() {
       commit: remote.commit,
       date: new Date().toISOString(),
       intent: selected,
-      ownCode,
+      ownCode, purpose,
       html: "",
       sarif: [],
       run: {}
@@ -834,7 +892,7 @@ async function execute() {
       remote,
       previous: rows.at(-1)?.run,
       intent: selected.map(p => "/slopres/" + remote.name + "/" + p),
-      ownCode
+      ownCode, purpose
     });
   } catch (e) {
     if (!controller.signal.aborted) { message(e); screen("before"); }
@@ -853,6 +911,7 @@ button("stop").onclick = () => {
 };
 
 function render() {
+  renderedRecord=current;
   if (!current) {
     el("report-empty").hidden = false;
     el("report-content").hidden = true;
@@ -863,7 +922,19 @@ function render() {
   items = current.sarif;
 
   el("run-line").replaceWith(renderRunLineBlock(document, current, false));
-  renderLicenceCard(el("licence"), current.html, claim, coverage1, coverage2, current.licence?.breakdown);
+  const uncovered=current.purpose && !["open","adopt"].includes(current.purpose);
+  renderLicenceCard(el("licence"), current.html, claim+(uncovered?" That test did not check the purpose you picked.":""), coverage1, coverage2, current.licence?.breakdown);
+  const card=el("licence");
+  if (current.licenceData && Array.isArray(current.licenceData.parts) && current.licenceData.rulesVersion==="9") {
+    const label=makeScoreEl("label",undefined,"Change purpose ");
+    const control=document.createElement("select");
+    for (const [key,[name]] of Object.entries(purposes)) {
+      const opt=document.createElement("option"); opt.value=key; opt.textContent=name; control.append(opt);
+    }
+    control.value=current.purpose ?? "open";
+    control.onchange=()=>worker?.postMessage({type:"purpose",licence:current!.licenceData,purpose:control.value});
+    label.append(control); card.insertBefore(label,card.querySelector(".licence-core"));
+  } else card.append(makeScoreEl("p","small-note","To check another purpose, run the tool again."));
   renderScoreCard();
   el("intent-reason").hidden = !/<td[^>]*>INDETERMINATE<\/td>/.test(current.html);
   renderFamilyChips("families-report", items.map(i => i.ruleId));
@@ -923,12 +994,33 @@ function startWorker() {
       text("progress", m.message);
       return;
     }
+    if (m.type === "purpose" && current) {
+      const lic=m.licence as Licence;
+      current.licenceData=lic; current.purpose=lic.purpose;
+      const doc=new DOMParser().parseFromString(current.html,"text/html");
+      const block=doc.getElementById("licence-answer");
+      if (block) {
+        block.replaceChildren();
+        for (const line of m.lines as string[]) { const p=doc.createElement("p"); p.textContent=line; block.append(p); }
+        current.html="<!doctype html>"+doc.documentElement.outerHTML;
+      }
+      current.licence={answer:lic.answer,score:lic.score,hasNotAllowed:lic.parts.some(p=>!p.dev && !(p.kind==="root" && lic.ownCode==="yes") && p.answer==="Not allowed"),breakdown:buildLicenceBreakdown(lic)};
+      const rows=await historyOp("get");
+      const idx=rows.findIndex(r=>r.date===current!.date && r.commit===current!.commit && r.repo===current!.repo);
+      if (idx>=0) { rows[idx]=current; await historyOp("put",rows); currentRows=rows; }
+      render(); return;
+    }
+    if (m.type === "group") {
+      el<HTMLTextAreaElement>("prompt-text").value=m.text;
+      button("make").className="btn-secondary"; button("copy").className="btn-primary"; return;
+    }
     if (m.type === "detail" && m.index === itemIndex) {
       renderItemCard(m.card);
       if (current) current.summary = m.status;
       return;
     }
     if (m.type === "score") {
+      stepList=m.steps ?? [];
       if (m.requestId !== scoreRequestId) return;
       lastScore = {
         repoPoints: m.repoPoints,
@@ -967,6 +1059,7 @@ function startWorker() {
           const lic = JSON.parse(decode("licence.json"));
           const hasNotAllowed = Array.isArray(lic.parts) && lic.parts.some((p: any) =>
             !p.dev && !(p.kind === "root" && lic.ownCode === "yes") && p.answer === "Not allowed");
+          pending.licenceData=lic;
           pending.licence = { answer: lic.answer, score: lic.score, hasNotAllowed, breakdown: buildLicenceBreakdown(lic) };
         } catch { /* Leave licence summary absent if unparseable. */ }
       }
@@ -1056,6 +1149,7 @@ button("again").onclick = () => {
     targetBranch,
     targetRef: targetBranch || current.commit,
     presetIntent: Array.isArray(current.intent) ? current.intent : [],
+    presetPurpose: current.purpose ?? defaultPurpose,
     presetOwnCode: storedOwnCode(current)
   });
 };
@@ -1108,7 +1202,13 @@ function showItem(n: number) {
     document.createTextNode(canEarnPoint ? "Confirm or Dispute adds 1 point." : "This item gives no points.")
   );
 
-  button("prompt").disabled = uncertain || info;
+  const has=!!current?.run.items[itemIndex] && hasPrompt(current.run.items[itemIndex]);
+  button("prompt").disabled = !has;
+  const group=promptGroup(item.ruleId);
+  button("group-prompt").hidden=!has || group.length<2;
+  button("group-prompt").textContent="Make a prompt for all "+group.length+" of this kind";
+  button("group-prompt").onclick=()=>openGroup(item.ruleId);
+  if (!uncertain && !info) void recordAction("item-opened",item.ruleId);
   for (const id of ["confirm", "dispute"]) button(id).hidden = uncertain || info;
   button("note").hidden = !uncertain || info;
   button("defer").hidden = info;
@@ -1123,16 +1223,54 @@ function showItem(n: number) {
 }
 
 button("show").onclick = () => showItem(Number(input("number").value));
+function promptGroup(rule:string):Item[] {
+  return (current?.run.items ?? []).filter((i:Item)=>i.ruleId===rule && hasPrompt(i) && !(current?.judgments ?? []).filter(j=>j.matchKey===i.matchKey && j.ordinal===i.ordinal).at(-1)?.call?.includes("dispute"))
+    .sort((a:Item,b:Item)=>a.file.localeCompare(b.file) || (a.anchors[0] ?? "").localeCompare(b.anchors[0] ?? "",undefined,{numeric:true}));
+}
+function openGroup(rule:string) {
+  groupItems=promptGroup(rule);
+  if (!groupItems.length) return;
+  groupPart=1;
+  const sel=select("group-scope"); sel.replaceChildren();
+  const choices=["All files","Only this file",...Array.from({length:groupItems.length>25 ? Math.ceil(groupItems.length/25) : 0},(_,i)=>"Part "+(i+1)+" of "+Math.ceil(groupItems!.length/25))];
+  choices.forEach((v,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=v;sel.append(o);});
+  sel.value="0"; el("group-label").hidden=false;
+  el<HTMLTextAreaElement>("prompt-text").value="";
+  button("make").className="btn-primary"; screen("prompt");
+}
+async function recordAction(type:Action["type"],ruleId:string) {
+  if (!current) return;
+  const item=(current.run.items as Item[]).find(i=>i.ruleId===ruleId);
+  if (!item || item.verdict==="INDETERMINATE" || (type==="prompt-made" && !hasPrompt(item))) return;
+  const actions=current.actions ??= [];
+  if (actions.some(a=>a.type===type && a.ruleId===ruleId)) return;
+  actions.push({type,ruleId,seq:actions.length+2,runSeq:1});
+  const rows=await historyOp("get");
+  const idx=rows.findIndex(r=>r.date===current!.date && r.commit===current!.commit && r.repo===current!.repo);
+  if (idx>=0) { rows[idx]=current; await historyOp("put",rows); currentRows=rows; requestScore(rows); }
+}
 button("prompt").onclick = () => {
+  groupItems=undefined; el("group-label").hidden=true;
   el<HTMLTextAreaElement>("prompt-text").value = "";
   button("make").className = "btn-primary";
   button("copy").className = "btn-secondary";
   screen("prompt");
 };
 button("make").onclick = () => {
+  if (groupItems?.length) {
+    const choice=Number(select("group-scope").value);
+    const all=choice===1 ? groupItems.filter(i=>i.file===current?.run.items[itemIndex]?.file) : groupItems;
+    const parts=Math.ceil(all.length/25);
+    const part=choice>=2 ? choice-1 : 1;
+    const chunk=all.slice((part-1)*25,part*25);
+    worker?.postMessage({type:"group",items:chunk,tool:select("tool").value,part,parts,total:all.length});
+    void recordAction("prompt-made",groupItems[0]!.ruleId);
+    return;
+  }
   const prompt = current?.run.items[itemIndex]?.prompts?.[select("tool").value];
   el<HTMLTextAreaElement>("prompt-text").value = prompt ?? "This item has no repair prompt.";
   if (prompt) {
+    void recordAction("prompt-made",current!.run.items[itemIndex].ruleId);
     button("make").className = "btn-secondary";
     button("copy").className = "btn-primary";
   } else {
@@ -1192,7 +1330,8 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
         el("show-error").hidden = false;
         text("show-result", "No items yet. Run the tool to start.");
       }
-    } else screen(target);
+    } else if (target==="report" && current && renderedRecord!==current) render();
+    else screen(target);
   };
 }
 

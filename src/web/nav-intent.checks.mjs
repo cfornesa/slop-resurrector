@@ -220,7 +220,7 @@ try {
       assert.equal(calls.length, callsBefore, "Back to report after judgement must not make any network call");
       assert.equal(await p.locator("#run-line").textContent(), runLineBefore);
       assert.equal(await spgDetails.evaluate(el => el.open), true, "SPAGHETTI CODE section must remain open");
-      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This run: 1 point."));
+      await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This run: 2 points."));
     });
   });
 

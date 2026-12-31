@@ -206,7 +206,7 @@ Every place that prints or holds the old sentence must change in a build:
 - `src/collectors/licence-summary.ts` and `licence-worked.ts`: the three summary depths.
 - `src/cli.ts`: the fallback record when the reading fails.
 - `src/play/campaign.ts`: the licence line.
-- `SRS.md` FR-LIC-01, which requires one stated use. **This line conflicts with the ruling.** Amend it before any build. Proposed text: "The tool shall report, for the purpose the user picks, one of four answers: Allowed, Allowed with conditions, Not allowed, or Unclear."
+- `SRS.md` FR-LIC-01, which requires one stated use. **Done in the governing record commit.** FR-LIC-01 now uses this text: "The tool shall report, for the purpose the user picks, one of four answers: Allowed, Allowed with conditions, Not allowed, or Unclear."
 
 ## 3. Where the purpose is asked
 

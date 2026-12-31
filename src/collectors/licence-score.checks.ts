@@ -17,8 +17,8 @@ function part(i: number, answer: Part["answer"] = "Allowed"): Part {
     file: null, line: null, answer, conditions: [], reason: null };
 }
 function data(parts: Part[]): Licence {
-  return { schemaVersion: "1.2", toolVersion: "0.38.0", repoCommit: null, rulesVersion: "8",
-    use: "", ownCode: "yes", answer: "Unclear", decidedBy: null, parts, notRead: [] };
+  return { schemaVersion: "1.3", toolVersion: "0.38.0", repoCommit: null, rulesVersion: "8",
+    purpose: "open", ownCode: "yes", answer: "Unclear", decidedBy: null, parts, notRead: [] };
 }
 function score(d: Licence) { return scoreLicence(d, d.baseline, scoreRules); }
 function temporary(f: (root: string) => Promise<void>): Promise<void> {
@@ -62,7 +62,7 @@ test("Score changed rules prevent settlement", () => temporary(async root => {
   const file = join(root, "licence.json"); writeFileSync(file, JSON.stringify(old));
   const now = data([part(1)]); applyBaseline(now, readBaseline(file));
   assert.equal(now.score?.settled, null);
-  assert.ok(scoreLines(now).some(l => l.includes("rules or the own-code answer changed")));
+  assert.ok(scoreLines(now).some(l => l.includes("rules, the purpose or the own-code answer changed")));
 }));
 test("Score repeats, order, products and restart", () => temporary(async root => {
   const d = data([part(1, "Unclear"), part(2, "Not allowed"), part(3)]);
