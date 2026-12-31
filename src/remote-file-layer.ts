@@ -11,7 +11,7 @@ class Bytes extends Uint8Array {
   }
 }
 const buffer = (b: Uint8Array): Buffer => new Bytes(b) as unknown as Buffer;
-export function remoteFileLayer(remote: RemoteTree): FileLayer & {
+export function remoteFileLayer(remote: RemoteTree, outsideKinds: ReadonlyMap<string, "file" | "folder"> = new Map()): FileLayer & {
   readonly host: "github"; readonly repoId: number; readonly submodules: number; readonly project: string; isLink(path: string): boolean;
 } {
   const project = path.join("/slopres", remote.name);
@@ -80,12 +80,8 @@ export function remoteFileLayer(remote: RemoteTree): FileLayer & {
     p = path.resolve(p);
     if (p.startsWith(browser.toolRoot + "/")) return browser.kind(p);
     try { return rawKind(real(p)); } catch {
-      // An outside link can be identified without reading its target.
-      try {
-        const target = real(p, true);
-        if (target !== project && !target.startsWith(project + "/") && tree.get(p)?.mode === "120000") return "file";
-      } catch { /* A missing or looped target has no kind. */ }
-      return "none";
+      // Recorded hosts can identify an outside target without reading its bytes.
+      try { return outsideKinds.get(real(p, true)) ?? "none"; } catch { return "none"; }
     }
   }
   function read(p: string): Buffer {

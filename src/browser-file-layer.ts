@@ -96,7 +96,7 @@ export const files: FileLayer = new Proxy(localFiles, {
 });
 export const existsSync = (p: string): boolean => files.kind(p)!=="none";
 export function realpathSync(p: string): string {
-  if (!existsSync(p)) throw new Error("The path was not found: " + p);
+  if (!remoteLayer && !existsSync(p)) throw new Error("The path was not found: " + p);
   return files.realPath(p);
 }
 export function statSync(p: string) {
