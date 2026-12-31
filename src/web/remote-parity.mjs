@@ -1,6 +1,6 @@
 // Run with the Stage 3 input directory as the first argument. Outputs stay in runs/.
 import { build } from "esbuild";
-import { readFile, readdir, readlink, mkdir, rm, writeFile, cp } from "node:fs/promises";
+import { readFile, readdir, readlink, stat, mkdir, rm, writeFile, cp } from "node:fs/promises";
 import { resolve, join, basename } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -49,7 +49,7 @@ await build({stdin:{contents:'export {runAudit} from "./dist/cli.js"; export {re
   bundle:true,platform:"node",format:"esm",outfile:join(dir,"engine.mjs"),external:["web-tree-sitter","fs","path"],plugins:[plugin]});
 const engine=await import(join(dir,"engine.mjs")); engine.setAssets(assets);
 async function record(dir,name) {
-  const tree=[],blobs=new Map();
+  const tree=[],blobs=new Map(),outsideKinds=new Map();
   async function walk(folder,prefix) {
     for(const e of await readdir(folder,{withFileTypes:true})) {
       if(e.name===".git") continue;
@@ -57,13 +57,23 @@ async function record(dir,name) {
       if(e.isDirectory()) { tree.push({path:rel,mode:"040000",type:"tree",sha:""}); await walk(p,rel+"/"); continue; }
       if(!e.isFile() && !e.isSymbolicLink()) continue;
       const bytes=e.isSymbolicLink()?new TextEncoder().encode(await readlink(p)):await readFile(p);
+      if(e.isSymbolicLink()) {
+        const target=resolve(folder,new TextDecoder().decode(bytes));
+        if(target!==dir && !target.startsWith(dir+"/")) {
+          try {
+            const info=await stat(p);
+            if(info.isFile() || info.isDirectory())
+              outsideKinds.set(resolve("/slopres",name,...prefix.split("/").filter(Boolean),new TextDecoder().decode(bytes)),info.isFile()?"file":"folder");
+          } catch { /* The recorded target does not exist. */ }
+        }
+      }
       const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
       tree.push({path:rel,mode:e.isSymbolicLink()?"120000":"100644",type:"blob",sha,size:bytes.length});
       if(bytes.length<=2*1024*1024) blobs.set(sha,bytes);
     }
   }
   await walk(dir,"");
-  return {host:"github",repoId:1,fullName:"fixture/"+name,name,commit:"0".repeat(40),tree,blobs};
+  return {host:"github",repoId:1,fullName:"fixture/"+name,name,commit:"0".repeat(40),tree,blobs,outsideKinds};
 }
 async function walk(dir,prefix="") {
   const out=[];
@@ -121,7 +131,8 @@ for(const [label,input] of cases) {
   await rm(out,{recursive:true,force:true});
   const intent=label==="self"?["SRS.md"]:[];
   await reference({repo:source,out,intent,ownCode:"no"});
-  const layer=engine.remoteFileLayer(await record(source,name));
+  const recorded=await record(source,name);
+  const layer=engine.remoteFileLayer(recorded,recorded.outsideKinds);
   const output=new Map();
   engine.setRemoteLayer({...layer,write(p,v){layer.write(p,v);output.set(p,typeof v==="string"?v:new TextDecoder().decode(v));},
     writePrompt(p,v){layer.writePrompt(p,v);output.set(p,v);}});

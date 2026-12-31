@@ -61,3 +61,36 @@ await test("Remote engine records a broken root link as unread", async () => {
   assert.ok(licence.notRead.some(e=>e.path==="broken-link" && e.reason==="file could not be opened"));
   assert.ok(output.has("/slopres-run/current/report.html"));
 });
+
+await test("Remote engine matches the recorded fixture unread entries", async () => {
+  const tree=[],blobs=new Map();
+  for(const [path,target] of [["broken-link","missing.txt"],["loop-a","loop-b"],["loop-b","loop-a"],["outside-link","../outside.txt"],["inside-link","src/index.js"]]) {
+    const bytes=new TextEncoder().encode(target);
+    const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+    tree.push({path,mode:"120000",type:"blob",sha,size:bytes.length}); blobs.set(sha,bytes);
+  }
+  const bytes=new TextEncoder().encode("export const x = 1;");
+  const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+  tree.push({path:"src/index.js",mode:"100644",type:"blob",sha,size:bytes.length}); blobs.set(sha,bytes);
+  if(process.env.SLOPRES_RECORDED_FIXTURE) {
+    tree.length=0; blobs.clear();
+    async function walk(folder,prefix) {
+      for(const entry of await readdir(folder,{withFileTypes:true})) {
+        if(entry.name===".git") continue;
+        const full=join(folder,entry.name), path=prefix+entry.name;
+        if(entry.isDirectory()) { tree.push({path,mode:"040000",type:"tree",sha:""}); await walk(full,path+"/"); continue; }
+        const bytes=entry.isSymbolicLink()?new TextEncoder().encode(await readlink(full)):await readFile(full);
+        const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+        tree.push({path,mode:entry.isSymbolicLink()?"120000":"100644",type:"blob",sha,size:bytes.length});
+        if(bytes.length<=2*1024*1024) blobs.set(sha,bytes);
+      }
+    }
+    await walk(process.env.SLOPRES_RECORDED_FIXTURE,"");
+  }
+  const layer=engine.remoteFileLayer({host:"github",repoId:1,fullName:"fixture/test",name:"test",commit:"0".repeat(40),tree,blobs});
+  const output=new Map();
+  engine.setRemoteLayer({...layer,write(p,v){layer.write(p,v);output.set(p,v);}});
+  await engine.runAudit({repo:layer.project,out:"/slopres-run/current",intent:[],ownCode:"no"});
+  const unread=JSON.parse(output.get("/slopres-run/current/licence.json")).notRead;
+  assert.deepEqual(unread,["broken-link","loop-a","loop-b","outside-link"].map(path=>({name:path,path,reason:"file could not be opened"})));
+});
