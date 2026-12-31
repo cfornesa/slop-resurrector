@@ -405,13 +405,25 @@ A build must show that `open` and `adopt` reproduce the S5 results part for part
 
 ## 9. Open questions for the owner
 
+All ten were ruled by the owner on Dec 31, 2026. This section stays as the record. The owner ran an intentions check on these defaults before ruling, and confirmed them against his stated intentions.
+
 1. Which purpose is picked at first? Default: "Use it in my own open source app."
+   **Ruled Dec 31, 2026:** the default stands. The first-picked purpose is "Use it in my own open source app."
 2. For private code with a GPL or AGPL part, is the answer Not allowed? Default: yes, with the conflict words of section 2.1.
+   **Ruled Dec 31, 2026:** the default stands. The answer is Not allowed, with the conflict words of section 2.1.
 3. Should a later lane add act values for notice conditions, read and cited from each licence text? Default: not in the first build.
+   **Ruled Dec 31, 2026:** the default stands. Act values for notice conditions are not in the first build.
 4. Should a later lane add the PolyForm and Elastic permissions, so that study reads better than Unclear? Default: no.
+   **Ruled Dec 31, 2026:** the default stands. The PolyForm and Elastic permissions are not added.
 5. For staff who use an AGPL part over the company network, do the source conditions bind? Default: yes.
+   **Ruled Dec 31, 2026:** the default stands. The source conditions bind.
 6. Does the claim sentence stay on the card for the five uncovered purposes, with the added sentence? Default: yes.
+   **Ruled Dec 31, 2026:** the default stands. The claim sentence stays, with the added sentence of section 7.
 7. May opening and prompting earn points, amending rule R17? Default: yes, once per kind per repo.
+   **Ruled Dec 31, 2026:** the default stands. Opening and prompting may earn points, once per kind per repo. This amends rule R17. Its text in `docs/GAMIFIED-DESIGN.md` is not yet changed.
 8. Is opening an item enough, with no "I read it" button? Default: yes, and the page says "opened".
+   **Ruled Dec 31, 2026:** the default stands. Opening an item is enough, and the page says "opened".
 9. Should quality and spaghetti items also get prompts, so that groups cover them? Default: no, a separate lane.
+   **Ruled Dec 31, 2026:** the default stands. Quality and spaghetti items gain no prompts here. That work is a separate lane.
 10. May FR-LIC-01 be amended with the text in section 2.4 before the build? Default: yes.
+   **Ruled Dec 31, 2026:** the default stands. FR-LIC-01 is amended with the text of section 2.4, before the build.

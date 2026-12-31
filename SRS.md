@@ -119,7 +119,7 @@ Timing: this set is future work. It was ruled into the requirement set by the ow
 - FR-PLY-08: The local web dashboard is a surface of the companion and is in scope. FR-PLY-01 to FR-PLY-07 shall apply to it. (Owner ruling on Q7, Dec 25, 2026.)
 
 ### Licence inspection
-- FR-LIC-01: The tool shall report, for one stated use, one of four answers: Allowed, Allowed with conditions, Not allowed, or Unclear. The use is: you change this code, then give it, sell it, or host it for others.
+- FR-LIC-01: The tool shall report, for the purpose the user picks, one of four answers: Allowed, Allowed with conditions, Not allowed, or Unclear.
 - FR-LIC-02: The tool shall read licence files, notice files, package fields, installed package metadata, and licence notices in JavaScript and Python source files.
 - FR-LIC-03: The tool shall name the file and line behind each answer.
 - FR-LIC-04: The tool shall report a part with no readable licence as Unclear. It shall never report such a part as Allowed.
