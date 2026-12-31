@@ -35,6 +35,8 @@ type LicenceSummary = {
   breakdown?: LicenceBreakdown;
 };
 
+type OwnCode = "yes" | "no" | "not answered";
+
 type RecordData = {
   host: string;
   repoId: number;
@@ -43,6 +45,7 @@ type RecordData = {
   commit: string;
   date: string;
   intent: string[];
+  ownCode?: OwnCode;
   html: string;
   sarif: any[];
   run: any;
@@ -162,8 +165,19 @@ function setAll(checked: boolean) {
   el("no-intent").hidden = !!el("intents").querySelector("input:checked");
 }
 
-function intentList() {
+function storedOwnCode(record?: RecordData): OwnCode {
+  if (record?.ownCode === "yes" || record?.ownCode === "no" || record?.ownCode === "not answered") {
+    return record.ownCode;
+  }
+  const html = record?.html ?? "";
+  if (/You said (?:that )?you wrote this code\./.test(html)) return "yes";
+  if (/You said (?:that )?you did not write this code\./.test(html)) return "no";
+  return "not answered";
+}
+
+function intentList(preset?: string[]) {
   const entries = tree.filter(e => e.type === "blob" && /\.md$/i.test(e.path));
+  const chosen = preset !== undefined ? new Set(preset) : undefined;
   const container = el("intents");
   container.replaceChildren();
   const makeRow = (entry: TreeEntry) => {
@@ -171,7 +185,7 @@ function intentList() {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.value = entry.path;
-    box.checked = true;
+    box.checked = chosen ? chosen.has(entry.path) : true;
     box.onchange = () => { el("no-intent").hidden = !!container.querySelector("input:checked"); };
     label.append(box, document.createTextNode(entry.path));
     return label;
@@ -188,7 +202,7 @@ function intentList() {
     container.append(details);
   }
   el("no-markdown").hidden = entries.length !== 0;
-  el("no-intent").hidden = entries.length !== 0;
+  el("no-intent").hidden = !!container.querySelector("input:checked");
 }
 
 function setStage(stage: "fetch" | "check" | "report") {
@@ -739,9 +753,9 @@ button("load").onclick = async () => {
   } catch (e) { message(e); }
 };
 
-async function prepare() {
-  branch = select("branches").value;
-  ref = input("hash").value.trim() || branch;
+async function prepare(opts: { targetBranch?: string; targetRef?: string; presetIntent?: string[]; presetOwnCode?: OwnCode } = {}) {
+  branch = opts.targetBranch ?? select("branches").value;
+  ref = opts.targetRef ?? (input("hash").value.trim() || branch);
   if (!ref) { setStatus("This repo has no commit.", "error"); return; }
   try {
     const base = "/repos/" + owner + "/" + name;
@@ -761,7 +775,8 @@ async function prepare() {
     text("stat-files", String(files.length));
     text("stat-bytes", formatBytes(bytes));
     text("stat-requests", String(files.length + 3));
-    intentList();
+    intentList(opts.presetIntent);
+    select("own").value = opts.presetOwnCode ?? "not answered";
     setStatus("");
     screen("before");
   } catch (e) { message(e); }
@@ -771,8 +786,9 @@ button("commit").onclick = () => void prepare();
 button("select-all").onclick = () => setAll(true);
 button("deselect-all").onclick = () => setAll(false);
 
-async function execute(again = false) {
-  selected = again && current ? current.intent : Array.from(el("intents").querySelectorAll<HTMLInputElement>("input:checked")).map(b => b.value);
+async function execute() {
+  selected = Array.from(el("intents").querySelectorAll<HTMLInputElement>("input:checked")).map(b => b.value);
+  const ownCode = select("own").value as OwnCode;
   controller = new AbortController();
   screen("running");
   setStatus("");
@@ -785,7 +801,7 @@ async function execute(again = false) {
   try {
     const remote = await fetchRepo(owner, name, {
       token: credential,
-      ref: again ? branch : ref,
+      ref,
       signal: controller.signal,
       notice: s => text("progress", s),
       progress: (n, total) => {
@@ -803,6 +819,7 @@ async function execute(again = false) {
       commit: remote.commit,
       date: new Date().toISOString(),
       intent: selected,
+      ownCode,
       html: "",
       sarif: [],
       run: {}
@@ -817,7 +834,7 @@ async function execute(again = false) {
       remote,
       previous: rows.at(-1)?.run,
       intent: selected.map(p => "/slopres/" + remote.name + "/" + p),
-      ownCode: select("own").value
+      ownCode
     });
   } catch (e) {
     if (!controller.signal.aborted) { message(e); screen("before"); }
@@ -1020,8 +1037,28 @@ function renderItemCard(cardText: string) {
   if (groupEl.childNodes.length) container.append(groupEl);
 }
 
+button("back-to-report").onclick = () => {
+  if (current && !el("worklist").childElementCount) {
+    render();
+    return;
+  }
+  screen("report");
+};
 button("save").onclick = () => { if (current) download(el<HTMLIFrameElement>("report").srcdoc, "report.html", "text/html"); };
-button("again").onclick = () => { if (current) void execute(true); else setStatus("Run the tool to start.", "info"); };
+button("again").onclick = () => {
+  if (!current) { setStatus("Run the tool to start.", "info"); return; }
+  const targetBranch = current.branch || branch;
+  if (!owner || !name) {
+    const parts = current.repo.split("/");
+    if (parts.length === 2) [owner, name] = parts as [string, string];
+  }
+  void prepare({
+    targetBranch,
+    targetRef: targetBranch || current.commit,
+    presetIntent: Array.isArray(current.intent) ? current.intent : [],
+    presetOwnCode: storedOwnCode(current)
+  });
+};
 button("save-history").onclick = async () => { if (repoId) download(JSON.stringify(await historyOp("get")), "history.json", "application/json"); };
 button("clear-history").onclick = async () => {
   if (repoId) {

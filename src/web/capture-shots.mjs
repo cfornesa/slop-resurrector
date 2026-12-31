@@ -1,7 +1,8 @@
 // Captures before/after screenshot pairs for all 11 screens (1280x800),
 // Report/Running/Before at 390x844, dark Report pair, and the ruled own-code line.
 // Pass --walk-fixes to capture only the S6 walk-fixes screenshot set.
-// Usage: node src/web/capture-shots.mjs <distDir> <before|after> [outDir] [--walk-fixes]
+// Pass --nav-intent to capture only the S6 nav-intent screenshot set.
+// Usage: node src/web/capture-shots.mjs <distDir> <before|after> [outDir] [--walk-fixes|--nav-intent]
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
@@ -9,7 +10,8 @@ import { createHash } from "node:crypto";
 
 const rawArgs = process.argv.slice(2);
 const walkFixesMode = rawArgs.includes("--walk-fixes");
-const posArgs = rawArgs.filter(a => a !== "--walk-fixes");
+const navIntentMode = rawArgs.includes("--nav-intent");
+const posArgs = rawArgs.filter(a => a !== "--walk-fixes" && a !== "--nav-intent");
 const dir = posArgs[0] ?? "dist/web";
 const label = posArgs[1] ?? "after";
 const outDir = posArgs[2] ?? "docs/s6-redesign-shots";
@@ -61,7 +63,7 @@ const browser = await chromium.launch({
   headless: true
 });
 
-async function newStubPage({ viewport, colorScheme = "light", blobGate } = {}) {
+async function newStubPage({ viewport, colorScheme = "light", blobGate, getBlobGate } = {}) {
   const context = await browser.newContext({ viewport, colorScheme });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -83,7 +85,8 @@ async function newStubPage({ viewport, colorScheme = "light", blobGate } = {}) {
       "x-ratelimit-reset": "1900000000"
     };
     const json = obj => route.fulfill({ json: obj, headers });
-    if (blobGate && u.pathname.includes("/git/blobs/")) await blobGate;
+    const activeGate = getBlobGate ? getBlobGate() : blobGate;
+    if (activeGate && u.pathname.includes("/git/blobs/")) await activeGate;
     if (u.pathname.includes("/git/blobs/")) {
       const body = blobs.get(u.pathname.split("/").at(-1));
       return body ? route.fulfill({ body, headers }) : route.abort();
@@ -103,7 +106,67 @@ async function newStubPage({ viewport, colorScheme = "light", blobGate } = {}) {
 }
 
 try {
-  if (walkFixesMode) {
+  if (navIntentMode) {
+    // Desktop 1280x800: Item screen viewport shot + Before the run reached from Run again
+    let gatePromise = null;
+    let releaseGate = null;
+    const desk = await newStubPage({
+      viewport: { width: 1280, height: 800 },
+      getBlobGate: () => gatePromise
+    });
+    await desk.page.locator("#token").fill("shot-test-token");
+    await desk.page.locator("#grant").click();
+    await desk.page.locator("#repos").selectOption("cfornesa/slop-resurrector");
+    await desk.page.locator("#load").click();
+    await desk.page.locator("#commit").click();
+    await desk.page.locator("#before-screen").waitFor();
+    const agentsBox = desk.page.locator('#intents input[value="AGENTS.md"]');
+    if (await agentsBox.count()) await agentsBox.uncheck();
+    await desk.page.locator("#own").selectOption("yes");
+    await desk.page.locator("#run").click();
+    await desk.page.locator("#report-screen").waitFor({ timeout: 60000 });
+    await desk.page.waitForTimeout(400);
+
+    const qToggleDesk = desk.page.locator('details.worklist-class[data-class="QUALITY"] > summary');
+    await qToggleDesk.click();
+    await desk.page.locator('details.worklist-class[data-class="QUALITY"] .worklist-item-btn').first().click();
+    await desk.page.locator("#item-screen").waitFor({ state: "visible" });
+    await desk.page.waitForTimeout(300);
+    await desk.page.evaluate(() => window.scrollTo(0, 0));
+    await desk.page.screenshot({ path: `${outDir}/nav-intent-item-1280-${label}.png` });
+
+    await desk.page.locator('a[href="#import-screen"]').click();
+    await desk.page.locator("#import-screen").waitFor({ state: "visible" });
+    gatePromise = new Promise(r => { releaseGate = r; });
+    await desk.page.locator("#again").click();
+    await desk.page.waitForFunction(() =>
+      !document.querySelector("#before-screen").hidden || !document.querySelector("#running-screen").hidden
+    );
+    await desk.page.waitForTimeout(300);
+    await desk.page.evaluate(() => window.scrollTo(0, 0));
+    await desk.page.screenshot({ path: `${outDir}/nav-intent-run-again-before-1280-${label}.png` });
+    if (releaseGate) releaseGate();
+    await desk.context.close();
+
+    // Phone 390x844: Item screen viewport shot
+    const phone = await newStubPage({ viewport: { width: 390, height: 844 } });
+    await phone.page.locator("#token").fill("shot-test-token");
+    await phone.page.locator("#grant").click();
+    await phone.page.locator("#repos").selectOption("cfornesa/slop-resurrector");
+    await phone.page.locator("#load").click();
+    await phone.page.locator("#commit").click();
+    await phone.page.locator("#run").click();
+    await phone.page.locator("#report-screen").waitFor({ timeout: 60000 });
+    await phone.page.waitForTimeout(400);
+    const qTogglePhone = phone.page.locator('details.worklist-class[data-class="QUALITY"] > summary');
+    await qTogglePhone.click();
+    await phone.page.locator('details.worklist-class[data-class="QUALITY"] .worklist-item-btn').first().click();
+    await phone.page.locator("#item-screen").waitFor({ state: "visible" });
+    await phone.page.waitForTimeout(300);
+    await phone.page.evaluate(() => window.scrollTo(0, 0));
+    await phone.page.screenshot({ path: `${outDir}/nav-intent-item-390-${label}.png` });
+    await phone.context.close();
+  } else if (walkFixesMode) {
     // Desktop 1280x800: Report with one class open + Licence card close-up
     const desk = await newStubPage({ viewport: { width: 1280, height: 800 } });
     await desk.page.locator("#token").fill("shot-test-token");

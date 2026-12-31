@@ -913,3 +913,17 @@ input[type="checkbox"]:checked::after{content:none}
   #licence .licence-core p{margin-bottom:0.15rem}
   #licence .coverage-note{font-size:0.875rem;line-height:1.3;padding:0.35rem 0.5rem;margin-bottom:var(--space-1)}
 }
+
+/* === Nav and intent fixes additions === */
+.screen-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:var(--space-2);
+  margin:0 0 var(--space-3);
+}
+.screen-head h2{margin:0}
+@media (max-width:720px){
+  .screen-head button.btn-secondary{width:auto}
+}

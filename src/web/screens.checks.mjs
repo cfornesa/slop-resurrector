@@ -97,6 +97,8 @@ try {
     await p.locator("#save-history").click();
     assert.equal((await download).suggestedFilename(),"history.json");
     await p.locator("#again").click();
+    await p.locator("#before-screen").waitFor();
+    await p.locator("#run").click();
     await p.locator("#report-screen").waitFor({timeout:60000});
     await p.locator('a[href="#import-screen"]').click();
     await p.waitForFunction(()=>document.querySelector("#history").textContent.includes("resolved"));

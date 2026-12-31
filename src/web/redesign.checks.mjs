@@ -328,6 +328,8 @@ try {
       };
       await p.locator('a[href="#import-screen"]').click();
       await p.locator("#again").click();
+      await p.locator("#before-screen").waitFor();
+      await p.locator("#run").click();
       await p.locator("#report-screen").waitFor({ timeout: 60000 });
       await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("This repo: 31 points."));
       const scoreText = await p.locator("#score").textContent();
@@ -359,6 +361,8 @@ try {
       };
       await p.locator('a[href="#import-screen"]').click();
       await p.locator("#again").click();
+      await p.locator("#before-screen").waitFor();
+      await p.locator("#run").click();
       await p.locator("#report-screen").waitFor({ timeout: 60000 });
       await p.waitForFunction(() => document.querySelector("#score")?.textContent.includes("Gap: "));
       const gapEl = p.locator("#score .gap-note");
