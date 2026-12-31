@@ -80,6 +80,18 @@ Also seen:
 
 Keep these ids and their jobs: `token`, `grant`, `repos`, `load`, `commit`, `before-screen`, `intents`, `no-intent`, `select-all`, `deselect-all`, `run`, `report-screen`, `licence`, `intent-reason`, `again`, `save-history`, `clear-history`, `history`, `status`, and the `href="#...-screen"` links.
 
+### One ruled fix (question 7, Dec 31, 2026)
+
+This is the only item of section 11 in the build scope.
+
+- Today: `If you wrote it, Answer Yes if you wrote this code. to the command.`
+- Must read: `Answer Yes if you wrote this code.`
+- Cause: the engine writes `If you wrote it, add --own-code yes to the command.` (`src/collectors/licence.ts`). The host replaces only `add --own-code yes` inside it.
+- Change the host sentence code, not the engine: in `write()` of `src/remote-file-layer.ts`, replace the whole engine sentence with the host sentence before the shorter replacement runs.
+- In `src/web/remote-parity.mjs`, map `Answer Yes if you wrote this code.` back to the whole engine sentence. Without this, parity shows a difference.
+- These two files join the list of files the build may change, for this fix only.
+- This line is the one exception to the text check of 4.2, block 1.
+
 ## 3. Feel
 
 | Quality | In practice on this page | It rules out |
@@ -329,6 +341,7 @@ The screens, order, words, engine, records and claims do not change.
 5. Screenshot pairs, before and after: each of the 11 screens at 1280 x 800, and Report, Running and Before the run at 390 x 844. "Before" comes from the base commit. Both sides use the same stubbed repo and the same script. Capture the first screen, and for Report also the full page. Include one dark pair of the Report.
 6. Builder's choice: where the pictures live. Default: `docs/s6-redesign-shots/`, PNG, so the owner can judge from the branch. Do not commit `runs/`, `*.db` or `.env`.
 7. What stays INDETERMINATE until the owner walks it: real Chrome, Firefox, Safari and phone results, and whether the page feels warm and game-like.
+8. The ruled fix of section 2: with the code author answer `Not sure`, `#licence` holds `Answer Yes if you wrote this code.` and does not hold `If you wrote it, Answer`. The check fails on the base. Add a before and after screenshot of that line on Report.
 
 ## 11. Seen, but outside this redesign
 
@@ -343,11 +356,21 @@ Report these to the owner. Do not fix them in this build unless ruled.
 
 ## 12. Open questions for the owner
 
+All ruled by the owner on Dec 31, 2026. This section stays as the record.
+
 1. Confirm that Choice B overrides "quiet tally" and "no badge pictures" for this web page only. Default: yes.
+   **Ruled Dec 31, 2026:** default stands. The CLI, the dashboard and the scoring rules are unchanged.
 2. May the page use native `<details>` toggles, given that control sets must not change? Default: yes.
+   **Ruled Dec 31, 2026:** default stands. Native toggles may be used.
 3. Status shows newest-run points today; may it show the same repo total as the Report? Default: yes.
+   **Ruled Dec 31, 2026:** default stands. Status shows the same repo total as the Report.
 4. Should the saved report also hold the licence answer beside the claim and coverage sentences? Default: no change.
+   **Ruled Dec 31, 2026:** default stands. No change to the saved report.
 5. Should the Report link show the newest stored run after a repo is picked again? Default: no change.
+   **Ruled Dec 31, 2026:** default stands. No change to the Report link.
 6. Should levels (rule R12) or family levels show on the web page? Default: no.
+   **Ruled Dec 31, 2026:** default stands. No levels and no family levels.
 7. Which fixes from section 11 should a build lane take? Default: none.
+   **Ruled Dec 31, 2026:** default stands with one exception, the garbled licence line (section 2). The other five items stay out of this build.
 8. Bonus points: an open question for the accounts stage, not specified here.
+   **Dec 31, 2026:** no ruling needed today. It stays open for the accounts stage.
