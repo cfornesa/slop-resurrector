@@ -1,8 +1,8 @@
 import { testNetworkLimit } from "./start-test.js";
 import { catalog, fetchRepo, limits, type TreeEntry } from "./repo-host.js";
 import { svgIcon, badgeShield, type IconName } from "./icons.js";
-import { renderLicenceCard } from "./licence-view.js";
-import { buildSavedReportHtml, countFindings } from "./report-format.js";
+import { renderLicenceCard, buildLicenceBreakdown, formatExcludedReason, type LicenceBreakdown } from "./licence-view.js";
+import { buildSavedReportHtml, countFindings, countNoIdIntent, isNoIdIntentItem, renderRunLineBlock } from "./report-format.js";
 
 declare const WORKER_SOURCE: string;
 declare const FAMILY_DATA: { families: Record<string, string>; rules: Record<string, { family: string; concept: string }> };
@@ -32,6 +32,7 @@ type LicenceSummary = {
     nextLevel?: { level: number; clearParts: number } | null;
   };
   hasNotAllowed: boolean;
+  breakdown?: LicenceBreakdown;
 };
 
 type RecordData = {
@@ -330,7 +331,7 @@ function renderScoreCard() {
       setFieldValue(totalSpan, "licence-total", s.total);
       const rateSpan = makeScoreEl("span", undefined, `${s.rate}%`);
       setFieldValue(rateSpan, "licence-rate", s.rate ?? 0);
-      rateP.append("Clear rate: ", clearSpan, " of ", totalSpan, s.total === 1 ? " part, " : " parts, ", rateSpan, ".");
+      rateP.append("Clear rate: ", clearSpan, " of ", totalSpan, s.total === 1 ? " scored part, " : " scored parts, ", rateSpan, ".");
 
       if (!s.complete) {
         row.append(badgeShield("dashed"));
@@ -359,10 +360,16 @@ function renderScoreCard() {
         );
       }
 
-      copy.append(
-        rateP,
-        makeScoreEl("p", "small-note", "This is a clear rate, not an accuracy rate. It does not say how often the tool is right.")
-      );
+      copy.append(rateP);
+      if (lic.breakdown && lic.breakdown.excludedTotal > 0) {
+        const b = lic.breakdown;
+        const exText = formatExcludedReason(b.excludedDev, b.excludedOwnCode);
+        const note = `${b.excludedTotal} ${b.excludedTotal === 1 ? "part is" : "parts are"} not scored` +
+          (exText ? ` (${exText})` : "") +
+          `; ${b.totalListed} listed in total.`;
+        copy.append(makeScoreEl("p", "small-note", note));
+      }
+      copy.append(makeScoreEl("p", "small-note", "This is a clear rate, not an accuracy rate. It does not say how often the tool is right."));
     }
 
     row.append(copy);
@@ -373,6 +380,8 @@ function renderScoreCard() {
   container.append(grid);
 }
 
+const WORKLIST_CHUNK = 25;
+
 function renderWorklist() {
   const container = el("worklist");
   container.replaceChildren();
@@ -380,7 +389,9 @@ function renderWorklist() {
   container.append(makeScoreEl("h3", undefined, "What needs work"));
   if (!current) return;
 
-  const counts = countFindings(current.sarif ?? []);
+  const sarif = current.sarif ?? [];
+  const counts = countFindings(sarif);
+  const collapsedNoId = countNoIdIntent(sarif);
   const specs: Array<{ key: keyof typeof counts; label: string; icon: IconName; field: string }> = [
     { key: "INTENT GAP", label: "INTENT GAP", icon: "checklist", field: "intent-fail" },
     { key: "POTENTIAL BUG", label: "POTENTIAL BUG", icon: "cross", field: "potential-bug" },
@@ -388,14 +399,33 @@ function renderWorklist() {
     { key: "QUALITY", label: "QUALITY", icon: "item", field: "quality" }
   ];
 
+  const grouped = new Map<keyof typeof counts, Array<{ item: any; num: number; undecided: boolean }>>();
+  for (const spec of specs) grouped.set(spec.key, []);
+  for (const [idx, item] of sarif.entries()) {
+    const cls = String(item?.properties?.class ?? "") as keyof typeof counts;
+    if (!grouped.has(cls)) continue;
+    if (isNoIdIntentItem(item)) continue;
+    const undecided = item?.properties?.verdict === "INDETERMINATE";
+    grouped.get(cls)!.push({ item, num: idx + 1, undecided });
+  }
+
   const rowsEl = makeScoreEl("div", "worklist-rows");
   for (const spec of specs) {
     const c = counts[spec.key];
-    const row = makeScoreEl("div", "worklist-row");
+    const classItems = grouped.get(spec.key)!;
+    const section = makeScoreEl("div", "worklist-section");
+    section.dataset.class = spec.key;
+
+    const details = document.createElement("details");
+    details.className = "worklist-class";
+    details.dataset.class = spec.key;
+
+    const summary = document.createElement("summary");
+    summary.className = "worklist-row";
     const nameEl = makeScoreEl("span", "worklist-name");
     nameEl.append(svgIcon(spec.icon), document.createTextNode(spec.label));
 
-    const chips = makeScoreEl("div", "worklist-counts");
+    const chips = makeScoreEl("span", "worklist-counts");
     const decidedChip = makeScoreEl("span", "chip");
     const dVal = makeScoreEl("span", undefined, String(c.decided));
     setFieldValue(dVal, `${spec.field}-decided`, c.decided);
@@ -408,24 +438,67 @@ function renderWorklist() {
     undecidedChip.append(uVal, " not decided");
 
     chips.append(decidedChip, undecidedChip);
-    row.append(nameEl, chips);
-    rowsEl.append(row);
+    summary.append(nameEl, chips);
+    details.append(summary);
+
+    const body = makeScoreEl("div", "worklist-body");
+    if (!classItems.length) {
+      body.append(makeScoreEl("p", "small-note", "No items in this class."));
+    } else {
+      const list = makeScoreEl("ul", "worklist-items decided-preview");
+      const pager = makeScoreEl("div", "worklist-pager");
+      const shownNote = makeScoreEl("span", "small-note worklist-shown");
+      let shown = 0;
+
+      const appendChunk = () => {
+        const end = Math.min(classItems.length, shown + WORKLIST_CHUNK);
+        for (let i = shown; i < end; i++) {
+          const entry = classItems[i]!;
+          const file = entry.item.locations?.[0]?.physicalLocation?.artifactLocation?.uri ?? "";
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "worklist-item-btn mono-line";
+          btn.dataset.itemNumber = String(entry.num);
+          if (entry.undecided) btn.dataset.undecided = "true";
+          btn.textContent = `Item ${entry.num}. ${String(entry.item.ruleId)}. ${file}`;
+          btn.onclick = () => showItem(entry.num);
+          li.append(btn);
+          list.append(li);
+        }
+        shown = end;
+        shownNote.textContent = `Showing ${shown} of ${classItems.length} ${classItems.length === 1 ? "item" : "items"}.`;
+      };
+
+      appendChunk();
+      pager.append(shownNote);
+      if (shown < classItems.length) {
+        const moreBtn = makeScoreEl("button", "btn-secondary btn-small worklist-more", "Show more");
+        moreBtn.type = "button";
+        moreBtn.onclick = () => {
+          appendChunk();
+          if (shown >= classItems.length) moreBtn.remove();
+        };
+        pager.append(moreBtn);
+      }
+      body.append(list, pager);
+    }
+    details.append(body);
+    section.append(details);
+
+    if (spec.key === "INTENT GAP" && collapsedNoId > 0) {
+      const summaryText = collapsedNoId === 1
+        ? "1 intent statement carries no requirement ID. The tool cannot judge it."
+        : `${collapsedNoId} intent statements carry no requirement ID. The tool cannot judge them.`;
+      const note = makeScoreEl("p", "small-note intent-collapsed-note", summaryText);
+      setFieldValue(note, "intent-no-id-collapsed", collapsedNoId);
+      section.append(note);
+    }
+
+    rowsEl.append(section);
   }
   container.append(rowsEl);
   container.append(makeScoreEl("p", "small-note", "Open Item to judge one."));
-
-  const decidedItems = (current.sarif ?? [])
-    .map((item, idx) => ({ item, num: idx + 1 }))
-    .filter(({ item }) => item?.properties?.verdict !== "INDETERMINATE" && item?.properties?.class !== "INDETERMINATE")
-    .slice(0, 5);
-  if (decidedItems.length) {
-    const list = makeScoreEl("ul", "decided-preview");
-    for (const { item, num } of decidedItems) {
-      const file = item.locations?.[0]?.physicalLocation?.artifactLocation?.uri ?? "";
-      list.append(makeScoreEl("li", "mono-line", `Item ${num}. ${String(item.ruleId)}. ${file}`));
-    }
-    container.append(list);
-  }
 }
 
 function renderFamilyChips(id: string, rules: string[]) {
@@ -772,7 +845,8 @@ function render() {
   el("report-content").hidden = false;
   items = current.sarif;
 
-  renderLicenceCard(el("licence"), current.html, claim, coverage1, coverage2);
+  el("run-line").replaceWith(renderRunLineBlock(document, current, false));
+  renderLicenceCard(el("licence"), current.html, claim, coverage1, coverage2, current.licence?.breakdown);
   renderScoreCard();
   el("intent-reason").hidden = !/<td[^>]*>INDETERMINATE<\/td>/.test(current.html);
   renderFamilyChips("families-report", items.map(i => i.ruleId));
@@ -876,7 +950,7 @@ function startWorker() {
           const lic = JSON.parse(decode("licence.json"));
           const hasNotAllowed = Array.isArray(lic.parts) && lic.parts.some((p: any) =>
             !p.dev && !(p.kind === "root" && lic.ownCode === "yes") && p.answer === "Not allowed");
-          pending.licence = { answer: lic.answer, score: lic.score, hasNotAllowed };
+          pending.licence = { answer: lic.answer, score: lic.score, hasNotAllowed, breakdown: buildLicenceBreakdown(lic) };
         } catch { /* Leave licence summary absent if unparseable. */ }
       }
       current = pending;

@@ -20,9 +20,25 @@ export type ReportRecordInput = {
   run?: {
     toolVersion?: string;
     filesRead?: string[];
+    failedFiles?: string[];
     runDate?: string;
   };
 };
+
+export function isNoIdIntentItem(item: any): boolean {
+  if (String(item?.properties?.class ?? "") !== "INTENT GAP") return false;
+  if (item?.properties?.verdict !== "INDETERMINATE") return false;
+  const intentId = String(item?.properties?.intentId ?? "").trim();
+  return !intentId || /^INT-\d+$/.test(intentId);
+}
+
+export function countNoIdIntent(sarif: any[]): number {
+  let total = 0;
+  for (const item of sarif) {
+    if (isNoIdIntentItem(item)) total++;
+  }
+  return total;
+}
 
 export function countFindings(sarif: any[]): WorkCounts {
   const counts: WorkCounts = {
@@ -34,12 +50,74 @@ export function countFindings(sarif: any[]): WorkCounts {
   for (const item of sarif) {
     const cls = String(item?.properties?.class ?? "");
     if (!(cls in counts)) continue;
+    if (isNoIdIntentItem(item)) continue;
     const verdict = item?.properties?.verdict;
     const undecided = verdict === "INDETERMINATE" || cls === "INDETERMINATE";
     if (undecided) counts[cls as keyof WorkCounts].notDecided++;
     else counts[cls as keyof WorkCounts].decided++;
   }
   return counts;
+}
+
+export type RunLineField = {
+  field: string;
+  label: string;
+  display: string;
+  value: string;
+  mono?: boolean;
+};
+
+export function formatRunDateTime(date?: string, fallbackDate?: string): string {
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(date)) {
+    return `${date.slice(0, 10)} ${date.slice(11, 19)} UTC`;
+  }
+  return resolved(date ?? fallbackDate);
+}
+
+export function getRunLineFields(record: ReportRecordInput, fullCommit: boolean): RunLineField[] {
+  const repoVal = resolved(record.repo);
+  const commitVal = resolved(record.commit);
+  const commitDisplay = fullCommit
+    ? commitVal
+    : (commitVal === "NOT RESOLVED" ? commitVal : commitVal.slice(0, 7));
+  const dateVal = resolved(record.date ?? record.run?.runDate);
+  const dateDisplay = formatRunDateTime(record.date, record.run?.runDate);
+  const filesReadVal = Array.isArray(record.run?.filesRead)
+    ? String(record.run.filesRead.length)
+    : "NOT RESOLVED";
+  const fields: RunLineField[] = [
+    { field: "repo", label: "Repo", display: repoVal, value: repoVal, mono: true },
+    { field: "commit", label: "Commit", display: commitDisplay, value: commitVal, mono: true },
+    { field: "run-date", label: "Run", display: dateDisplay, value: dateVal },
+    { field: "files-read", label: "Files read", display: filesReadVal, value: filesReadVal }
+  ];
+  if (Array.isArray(record.run?.failedFiles) && record.run.failedFiles.length > 0) {
+    const failedVal = String(record.run.failedFiles.length);
+    fields.push({ field: "files-not-read", label: "Files not read", display: failedVal, value: failedVal });
+  }
+  return fields;
+}
+
+export function renderRunLineBlock(doc: Document, record: ReportRecordInput, fullCommit: boolean): HTMLElement {
+  const bar = doc.createElement("div");
+  bar.id = "run-line";
+  bar.className = "run-line-bar";
+  bar.dataset.block = "run-line";
+  for (const item of getRunLineFields(record, fullCommit)) {
+    const wrap = doc.createElement("span");
+    wrap.className = "run-line-item";
+    const lbl = doc.createElement("span");
+    lbl.className = "run-line-label";
+    lbl.textContent = `${item.label}: `;
+    const val = doc.createElement("span");
+    val.className = item.mono ? "run-line-val mono-line" : "run-line-val";
+    val.dataset.field = item.field;
+    val.dataset.value = item.value;
+    val.textContent = item.display;
+    wrap.append(lbl, val);
+    bar.append(wrap);
+  }
+  return bar;
 }
 
 const REPORT_STYLE = `
@@ -76,6 +154,15 @@ p{margin:0 0 var(--space-2);max-width:65ch}
   display:grid;grid-template-columns:minmax(11rem,16rem) minmax(0,1fr);
   gap:var(--space-1) var(--space-3);margin:var(--space-2) 0 0;
 }
+.run-line-bar{
+  display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);
+  padding:var(--space-1) var(--space-3);margin:var(--space-2) 0;
+  background:var(--accent-bg);border:1px solid var(--border);border-radius:8px;
+  font-size:.875rem;line-height:1.35;
+}
+.run-line-label{color:var(--text-light);font-weight:600}
+.run-line-val{overflow-wrap:anywhere}
+.mono-line{font-family:var(--mono-font)}
 #run-summary dt{font-size:.875rem;color:var(--text-light);font-weight:600}
 #run-summary dd{margin:0;font-family:var(--mono-font);font-size:.875rem;overflow-wrap:anywhere}
 .counts{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-2) 0}
@@ -252,6 +339,7 @@ export function buildSavedReportHtml(record: ReportRecordInput, claim: string, c
   const heading = doc.createElement("h2");
   heading.textContent = "Run summary";
   summary.append(heading);
+  summary.append(renderRunLineBlock(doc, record, true));
   const dl = doc.createElement("dl");
   for (const [field, value] of fields) {
     const dt = doc.createElement("dt");

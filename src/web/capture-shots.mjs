@@ -1,14 +1,18 @@
 // Captures before/after screenshot pairs for all 11 screens (1280x800),
 // Report/Running/Before at 390x844, dark Report pair, and the ruled own-code line.
-// Usage: node src/web/capture-shots.mjs <distDir> <before|after> [outDir]
+// Pass --walk-fixes to capture only the S6 walk-fixes screenshot set.
+// Usage: node src/web/capture-shots.mjs <distDir> <before|after> [outDir] [--walk-fixes]
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-const dir = process.argv[2] ?? "dist/web";
-const label = process.argv[3] ?? "after";
-const outDir = process.argv[4] ?? "docs/s6-redesign-shots";
+const rawArgs = process.argv.slice(2);
+const walkFixesMode = rawArgs.includes("--walk-fixes");
+const posArgs = rawArgs.filter(a => a !== "--walk-fixes");
+const dir = posArgs[0] ?? "dist/web";
+const label = posArgs[1] ?? "after";
+const outDir = posArgs[2] ?? "docs/s6-redesign-shots";
 await mkdir(outDir, { recursive: true });
 
 const assets = Object.fromEntries(
@@ -99,6 +103,51 @@ async function newStubPage({ viewport, colorScheme = "light", blobGate } = {}) {
 }
 
 try {
+  if (walkFixesMode) {
+    // Desktop 1280x800: Report with one class open + Licence card close-up
+    const desk = await newStubPage({ viewport: { width: 1280, height: 800 } });
+    await desk.page.locator("#token").fill("shot-test-token");
+    await desk.page.locator("#grant").click();
+    await desk.page.locator("#repos").selectOption("cfornesa/slop-resurrector");
+    await desk.page.locator("#load").click();
+    await desk.page.locator("#commit").click();
+    await desk.page.locator("#run").click();
+    await desk.page.locator("#report-screen").waitFor({ timeout: 60000 });
+    await desk.page.waitForTimeout(600);
+    const lic = desk.page.locator("#licence");
+    await lic.scrollIntoViewIfNeeded();
+    await desk.page.waitForTimeout(100);
+    await lic.screenshot({ path: `${outDir}/walk-fixes-licence-1280-${label}.png` });
+    const qToggleDesk = desk.page.locator('details.worklist-class[data-class="QUALITY"] > summary');
+    if (await qToggleDesk.count()) {
+      await qToggleDesk.click();
+      await desk.page.waitForTimeout(200);
+    }
+    await desk.page.evaluate(() => window.scrollTo(0, 0));
+    await desk.page.waitForTimeout(100);
+    await desk.page.screenshot({ path: `${outDir}/walk-fixes-report-open-1280-${label}.png`, fullPage: true });
+    await desk.context.close();
+
+    // Phone 390x844: Report with one class open
+    const phone = await newStubPage({ viewport: { width: 390, height: 844 } });
+    await phone.page.locator("#token").fill("shot-test-token");
+    await phone.page.locator("#grant").click();
+    await phone.page.locator("#repos").selectOption("cfornesa/slop-resurrector");
+    await phone.page.locator("#load").click();
+    await phone.page.locator("#commit").click();
+    await phone.page.locator("#run").click();
+    await phone.page.locator("#report-screen").waitFor({ timeout: 60000 });
+    await phone.page.waitForTimeout(600);
+    const qTogglePhone = phone.page.locator('details.worklist-class[data-class="QUALITY"] > summary');
+    if (await qTogglePhone.count()) {
+      await qTogglePhone.click();
+      await phone.page.waitForTimeout(200);
+    }
+    await phone.page.evaluate(() => window.scrollTo(0, 0));
+    await phone.page.waitForTimeout(100);
+    await phone.page.screenshot({ path: `${outDir}/walk-fixes-report-open-390-${label}.png`, fullPage: true });
+    await phone.context.close();
+  } else {
   // Desktop 1280x800 light: all 11 screens + full-page report + own-code line
   let releaseBlob;
   const blobGate = new Promise(r => { releaseBlob = r; });
@@ -231,6 +280,7 @@ try {
       console.warn(`Skipped 06-report-390-full-${label}.png: ${e.message}`);
     }
     await phone.context.close();
+  }
   }
 } finally {
   await browser.close();
