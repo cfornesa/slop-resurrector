@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; connect-src https://api.github.com; form-action 'none'; base-uri 'none'; webrtc 'block'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slop Resurrector</title><link rel="stylesheet" href="./style.css"><script defer src="./start.js"></script></head>
+<body><header><h1>Slop Resurrector</h1><p>The checks run in your browser.</p></header>
+<nav aria-label="Pages"><a href="#report-screen">Report</a><a href="#item-screen">Item</a><a href="#status-screen">Status</a><a href="#import-screen">Import</a></nav>
+<main><button id="new-repo">Choose a repo</button><button id="new-grant">Change token</button><p id="status" role="status">Testing the network limit.</p>
+<section id="grant-screen"><h2>Grant</h2><article>
+<p>Your code goes from GitHub to your browser. No server of this project receives it.</p>
+<p>This page has no account of its own. Private repos need a GitHub token that you make.</p>
+<p>No AI model reads your code.</p><p>Your token stays in this tab. This page does not save it.</p>
+<p>Make a read-only token. Choose only the repos you want checked.</p>
+<p><a href="https://github.com/settings/personal-access-tokens/new?name=Slop%20Resurrector&amp;contents=read" target="_blank" rel="noopener noreferrer">Make a token on GitHub</a></p>
+<p>This link opens another site. Your code is not sent with it.</p>
+<p>To delete the token, open GitHub Settings, then Developer settings, then Personal access tokens. Select the token and delete it.</p>
+<p>You can make the token on another device. Then paste it here.</p>
+<p>Keep this page open until the run ends.</p>
+<label>GitHub token <input id="token" type="password" autocomplete="off" disabled></label>
+<button id="grant" disabled>Use token</button><button id="public" disabled>Public repo, no token</button>
+</article></section>
+<section id="repo-screen" hidden><h2>Repo</h2><article><label>Repos <select id="repos"><option value="">Choose a repo</option></select></label>
+<p id="repo-empty">This token shows no repo.</p><label>Repo (owner/name) <input id="repo" placeholder="owner/name"></label><button id="load">Continue</button></article></section>
+<section id="commit-screen" hidden><h2>Commit</h2><article><p id="repo-name"></p><label>Branch <select id="branches"></select></label><label>Commit hash (optional) <input id="hash"></label><button id="commit">Continue</button></article></section>
+<section id="before-screen" hidden><h2>Before the run</h2><article><p id="summary"></p><p id="commit-info"></p><p id="cost"></p>
+<fieldset><legend>Intent files</legend><button id="select-all">Select all</button><button id="deselect-all">Deselect all</button><div id="intents"></div><p id="no-markdown" hidden>No markdown file was found. You can run without one.</p></fieldset>
+<p id="no-intent" hidden>You can run without an intent file.</p>
+<label>Did you write this code? <select id="own"><option value="not answered">Not sure</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+<button id="run">Run</button></article></section>
+<section id="running-screen" hidden><h2>Running</h2><p id="progress"></p><button id="stop">Stop</button></section>
+<section id="report-screen" hidden><h2>Report</h2><article id="licence"></article><p id="intent-reason" hidden>The checks could not judge this repo's intent. They only check this tool's own requirement IDs. This repo does not have those IDs.</p>
+<div id="families-report" class="card"></div><button id="save">Save report</button><iframe id="report" title="Read-only report" sandbox=""></iframe></section>
+<section id="item-screen" hidden><h2>Item</h2><p id="item-text"></p>
+<label>Write your reason. <textarea id="reason"></textarea></label>
+<button id="confirm">Confirm</button><button id="dispute">Dispute</button><button id="defer">Defer</button><button id="note">Note</button><div id="families-item" class="card"></div><button id="prompt">Make a prompt</button><p><a href="#show-screen">Show an item by number</a></p></section>
+<section id="show-screen" hidden><h2>Show</h2><label>Item number <input id="number" type="number" min="1"></label><button id="show">Show</button><p id="show-result"></p></section>
+<section id="prompt-screen" hidden><h2>Prompt</h2><label>Agent tool <select id="tool"><option>codex</option><option>claude-code</option><option>opencode</option><option>vibe</option></select></label><button id="make">Make the prompt file</button><textarea id="prompt-text" readonly></textarea><button id="copy">Copy</button><button id="download-prompt">Save prompt</button></section>
+<section id="status-screen" hidden><h2>Status</h2><p>Pick the same repo each time.</p><p>History lives in this browser. It cannot move to another browser. It is lost if the browser deletes its data.</p><p id="history-status"></p></section>
+<section id="import-screen" hidden><h2>Import</h2><p id="history"></p><button id="again">Run again</button><button id="save-history">Save history</button><button id="clear-history">Clear history</button></section>
+</main></body></html>

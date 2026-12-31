@@ -111,7 +111,7 @@ test("Only the repo host and the fence use the network door", () => {
   assert.deepEqual(matches.sort(),[join("src","web","repo-host.ts"),join("src","web","start-test.ts")]);
   const host=readFileSync("src/web/repo-host.ts","utf8");
   assert.equal((host.match(/https:\/\/api\.github\.com/g) ?? []).length,1);
-  assert.match(host,/request\("https:\/\/api\.github\.com" \+ path,/);
+  assert.match(host,/request\(githubApi \+ path,/);
   assert.deepEqual([...host.matchAll(/method:\s*"([^"]+)"/g)].map(m=>m[1]),["GET"]);
   const fence=readFileSync("src/web/start-test.ts","utf8");
   assert.match(fence,/fetch\(address, \{ cache: "no-store" \}\)/);

@@ -9,6 +9,22 @@ export type FailureKind = "bound" | "truncated" | "public-bound" | "token" | "no
 export class RepoFailure extends Error {
   constructor(readonly kind: FailureKind, message: string, readonly reset?: number) { super(message); }
 }
+const githubApi = "https://api.github.com";
+export async function catalog(path: string, token: string): Promise<any> {
+  const request = globalThis.fetch;
+  let response: Response;
+  try {
+    response = await request(githubApi + path, {
+      headers: { Accept: "application/vnd.github+json", ...(token ? { Authorization: "Bearer " + token } : {}) }
+    });
+  } catch { throw transfer(); }
+  if (response.headers.get("x-github-sso")) throw new RepoFailure("sso", "Your organization has not allowed this token. Allow it in GitHub, then try again.");
+  if (response.status === 401) throw new RepoFailure("token", "GitHub did not accept the token. It may be expired or deleted.");
+  if (response.status === 404) throw new RepoFailure("not-found", "GitHub shows no repo here. It may be private, or the token may not include it.");
+  if (response.headers.get("x-ratelimit-remaining") === "0") throw rate(Number(response.headers.get("x-ratelimit-reset")));
+  if (!response.ok) throw transfer();
+  return response.json();
+}
 const MiB = 1024 * 1024;
 export const limits = { files: 2000, bytes: 50 * MiB, file: 2 * MiB, publicFiles: 50, concurrent: 8, minute: 800 };
 type Options = {
@@ -18,6 +34,8 @@ type Options = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   notice?: (message: string) => void;
+  progress?: (n: number, total: number) => void;
+  signal?: AbortSignal;
 };
 const transfer = () => new RepoFailure("transfer", "A file did not arrive whole. No run started. Try again.");
 const rate = (reset: number) => new RepoFailure("rate",
@@ -67,8 +85,8 @@ export async function fetchRepo(owner: string, repo: string, options: Options = 
       await slot();
       let response: Response;
       try {
-        response = await request("https://api.github.com" + path, {
-          method: "GET", headers: {
+        response = await request(githubApi + path, {
+          method: "GET", signal: options.signal, headers: {
             Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
             ...(options.token ? { Authorization: "Bearer " + options.token } : {})
           }
@@ -110,7 +128,7 @@ export async function fetchRepo(owner: string, repo: string, options: Options = 
     const files = checkBounds(listing.tree, listing.truncated, !!options.token, remaining, reset);
     if (!options.token && remaining === undefined) throw transfer();
     const blobs = new Map<string, Uint8Array>();
-    let index = 0;
+    let index = 0, completed = 0;
     let failure: unknown;
     async function worker() {
       while (!failure && index < files.length) {
@@ -120,6 +138,7 @@ export async function fetchRepo(owner: string, repo: string, options: Options = 
           const bytes = new Uint8Array(await response.arrayBuffer());
           if (await gitBlobHash(bytes) !== file.sha) throw transfer();
           blobs.set(file.sha, bytes);
+          options.progress?.(++completed, files.length);
         } catch (e) { failure = e; }
       }
     }
