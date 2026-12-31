@@ -10,7 +10,7 @@ R1 and R2 of `docs/LINE3-REMOTE-DESIGN.md` define the permission and fetch plan.
 
 The uncommitted `.s1-proof/` directory holds the throwaway page, loopback server, browser runner, sanitized results and proof writer. The server follows the Stage 3 loopback harness pattern. The page has a token field, repo field and proof buttons. The field clears on change. The token stays in page memory. Forget clears the copy. The page uses GET requests to the fixed GitHub API host. The server does not receive tokens. No browser storage is used. The automated run used desktop Chrome 159.0.8154.113 and no real token.
 
-The server listened on loopback only. Automatic approval review rejected the requested LAN listener because it would expose the token-capable page and embedded files to other LAN devices. The phone test requires a LAN listener. The page embeds recorded public Git blobs for the memory fixture. The fixture repeats these blobs under synthetic paths. It does not represent a fetch of 2,000 distinct files. Network evidence comes from Chrome DevTools Protocol and page results. Headers can change. All API paths below use `https://api.github.com`. The core rate limit was 60 requests per hour. The reset header was `1798678009` in this run.
+The first run used loopback only after automatic review rejected LAN exposure. For the continuation, the owner approved the trusted home LAN listener. It bound to the en0 IPv4 address and served no embedded Git blobs on the LAN. The page served over HTTP for this session only. The loopback page embeds recorded public Git blobs for the memory fixture. The fixture uses synthetic paths and blob content derived from those bytes. It does not represent a fetch of 2,000 distinct files. Network evidence comes from Chrome DevTools Protocol and page results. Headers can change. All API paths below use `https://api.github.com`. The core rate limit was 60 requests per hour. The reset header was `1798678009` in this run.
 
 ## Automated proofs
 
@@ -69,19 +69,23 @@ This small run supports serial fetches on this connection. It does not prove 800
 
 ### A8 — Memory
 
-Desktop Chrome held 2000 synthetic file entries and 26123200 bytes of copied, repeated recorded Git blobs. This reached the file bound and about 24.9 MiB of content. It did not reach 50 MiB. The page yielded during the test. It recorded 28 timer ticks in 321.7 ms. The page remained responsive to timers. Chrome reported 32795178 bytes of JS heap. This is not total browser memory. No API calls occurred during the fixture test. This does not prove full fetch, engine memory or phone behavior.
+The first desktop Chrome run held 2,000 synthetic entries and 26,123,200 bytes of repeated recorded Git blobs. It recorded 28 timer ticks in 321.7 ms. It reached the file bound and about 24.9 MiB of content.
+
+The extended run used Chrome 159.0.8154.113. It held 2,000 entries and 52,428,800 blob bytes, exactly 50 MiB. The fixture used synthetic paths and two blob sizes of 26,214 and 26,215 bytes. It filled the blobs from recorded public Git bytes. The page yielded during the test and recorded 28 timer ticks in 292.1 ms. It remained responsive to timers. Chrome reported 58,660,877 bytes of JS heap. This is not total browser memory. The fixture ran on loopback without API calls. It does not prove full fetch, engine memory or phone behavior.
 
 ## Owner session
 
 | Item | Result | Evidence |
 | --- | --- | --- |
-| H1 | NOT RUN | No owner token or repo list was used. |
-| H2 | NOT RUN | No private repo tree was fetched. |
-| H3 | NOT RUN | No phone browser or token paste was tested. The LAN listener was rejected by automatic review. |
-| H4 | NOT RUN | No owner token session took place. |
+| H1 | PASS | The owner reported status 200 and 26 repos on the first list page in desktop Chrome. A repeat gave the same result. A read-only token was used. |
+| H2 | PASS | After the owner replaced the default repo, the owner reported status 200 and 10 files for the private repo tree at its head commit. Rate limit 5,000, remaining 4,965, reset 1798678255, resource core. |
+| H3 | NOT RUN | The owner reported that the phone test must wait for a deployment because the application was open locally. Browser, system and paste behavior remain unknown. The LAN listener stopped immediately after this response. |
+| H4 | SESSION ENDED | The owner confirmed the page showed that the session ended. |
+
+The LAN listener is stopped. A check found no listener on its port. The owner controlled the token. No token value was recorded in the proof, logs or commit.
 
 ## S2 reliance and limits
 
-S2 may rely on the observed public tree shape, raw byte hash matches, CORS preflight behavior, error bodies and followed redirect in this Chrome run. It may use the measured serial pace as one observation. It may use the 2,000-entry fixture result for this desktop memory test only.
+S2 may rely on the observed public tree shape, raw byte hash matches, CORS preflight behavior, error bodies and followed redirect in desktop Chrome. It may rely on the owner-reported list and private tree results for this token and repo. It may use the measured serial pace as one observation. The desktop fixture held 2,000 entries and 50 MiB of synthetic blob content while timers continued.
 
-S2 must not assume private token access, repo listing, phone paste, phone memory, or a successful phone fetch. It must not assume 50 MiB memory safety, engine memory safety, a safe concurrent pace, or that Q7 is ruled. Other named browsers remain untested here. The owner session remains open. This lane changes no product code, merges nothing and closes no issue.
+S2 must not assume access to other private repos or tokens. Phone fetch, paste and memory remain unproven. The fixture did not test 2,000 distinct network fetches, full engine memory or total browser memory. The other named browsers remain untested here. S2 must not assume a safe concurrent pace or that Q7 is ruled. This lane changes no product code, merges nothing and closes no issue.
