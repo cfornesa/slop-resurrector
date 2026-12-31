@@ -82,7 +82,7 @@ The extended run used Chrome 159.0.8154.113. It held 2,000 entries and 52,428,80
 | H3 | PASS | The owner used Chrome on iOS and pasted the token. The phone screenshot showed HTTP 200, 10 files and truncated false for cfornesa/emoji-generator. |
 | H4 | SESSION ENDED | The owner confirmed the page showed that the session ended. |
 
-The owner deployed the page on Replit at https://line-3-h-3-proof.replit.app. The owner last reported that the deployment was still live. Removal was requested. The owner has not confirmed removal.
+The host was Replit. The project was `line3-h3-proof` at https://line-3-h-3-proof.replit.app. After H3, the owner's agent used Unpublish in Replit Publishing. Publishing showed Unpublished. An independent check returned HTTP 404 with the page title "This app isn't live yet". The proof page no longer serves. The project and its files were not deleted. The subdomain remains available for a future publish.
 
 The LAN listener is stopped. A check found no listener on its port. The owner controlled the token. No token value was recorded in the proof, logs or commit.
 
@@ -90,4 +90,4 @@ The LAN listener is stopped. A check found no listener on its port. The owner co
 
 S2 may rely on the observed public tree shape, raw byte hash matches, CORS preflight behavior, error bodies and followed redirect in desktop Chrome. It may rely on the owner-reported list and private tree results for this token and repo. It may use the measured serial pace as one observation. The desktop fixture held 2,000 entries and 50 MiB of synthetic blob content while timers continued.
 
-S2 must not assume access to other private repos or tokens. The H3 result supports one private tree fetch and token paste in Chrome on iOS. Phone memory remains unproven. The deployment removal remains unconfirmed. The fixture did not test 2,000 distinct network fetches, full engine memory or total browser memory. The other named browsers remain untested here. S2 must not assume a safe concurrent pace or that Q7 is ruled. This lane changes no product code, merges nothing and closes no issue.
+S2 must not assume access to other private repos or tokens. The H3 result supports one private tree fetch and token paste in Chrome on iOS. Phone memory remains unproven. The Replit deployment is unpublished. The HTTPS check returned 404. The fixture did not test 2,000 distinct network fetches, full engine memory or total browser memory. The other named browsers remain untested here. S2 must not assume a safe concurrent pace or that Q7 is ruled. This lane changes no product code, merges nothing and closes no issue.
