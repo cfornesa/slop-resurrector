@@ -38,6 +38,19 @@ export async function parseIntentFiles(repo: string, names: string[], parsing: I
 }): Promise<IntentRecord[]> {
   const records: IntentRecord[] = [];
   const seen = new Set<string>();
+  // A statement that starts with its ID defines the ID. Mentions do not own it.
+  const definitions = new Map<string, string>();
+  for (const input of names) {
+    const path = isAbsolute(input) ? input : resolve(repo, input);
+    const sourceFile = relative(resolve(repo), path) || path;
+    try {
+      for (const { text, line } of statementLines(await readFile(path, "utf8"))) {
+        const match = text.match(REQUIREMENT_ID);
+        if (match?.index === 0 && text.slice(match[0].length).startsWith(":") && !definitions.has(match[0]))
+          definitions.set(match[0], sourceFile + ":" + line);
+      }
+    } catch { /* The read below records the error. */ }
+  }
   let nextId = 1;
   for (const input of names) {
     const path = isAbsolute(input) ? input : resolve(repo, input);
@@ -75,6 +88,8 @@ export async function parseIntentFiles(repo: string, names: string[], parsing: I
     for (const statement of statementLines(source)) {
       const { text } = statement;
       const foundId = text.match(REQUIREMENT_ID)?.[0];
+      const owner = foundId ? definitions.get(foundId) : undefined;
+      if (owner && owner !== sourceFile + ":" + statement.line) continue;
       const id = foundId ?? `INT-${String(nextId++).padStart(3, "0")}`;
       if (seen.has(id)) continue;
       seen.add(id);

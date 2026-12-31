@@ -1,9 +1,16 @@
+import { resolvedCases } from "./play-evidence.js";
 import { sha256 } from "../node-file-layer.js";
 import { readFile, readdir } from "../node-file-layer.js";
-import { dirname, join, resolve } from "../node-file-layer.js";
-import { fileURLToPath } from "node:url";
-import { absenceCheck } from "./absence-checks.js";
-import { definitionCheck, pseudoCheck, evidenceCheck } from "./evidence-checks.js";
+import { join } from "../node-file-layer.js";
+import { absenceCheck as nodeAbsence } from "./absence-checks.js";
+import { definitionCheck as nodeDefinition, pseudoCheck as nodePseudo, evidenceCheck as nodeEvidence } from "./evidence-checks.js";
+import { absenceCheck as browserAbsence, definitionCheck as browserDefinition, pseudoCheck as browserPseudo, evidenceCheck as browserEvidence } from "./browser-intent.js";
+import { files } from "../node-file-layer.js";
+const browser = files.toolRoot === "/slopres-tool";
+const absenceCheck = browser ? browserAbsence : nodeAbsence;
+const definitionCheck = browser ? browserDefinition : nodeDefinition;
+const pseudoCheck = browser ? browserPseudo : nodePseudo;
+const evidenceCheck = browser ? browserEvidence : nodeEvidence;
 import { compare } from "../play/progress.js";
 import type { Item, Run } from "../play/types.js";
 import type { IntentRecord, IntentVerdict } from "../intent/registry.js";
@@ -136,27 +143,6 @@ async function sentenceLength(context: Context): Promise<CheckResult> {
   return unknown("No sentence over 25 words was found. One report cannot prove all output is clean. " + scope);
 }
 
-async function resolvedCases() {
-  const item: Item = { matchKey: "key", ordinal: 1, ruleId: "SPG-PARAMS", class: "SPAGHETTI CODE",
-    verdict: null, likelihood: null, file: "a.ts", scope: "f", message: "Finding", quote: "line",
-    evidence: "fact", anchors: ["a.ts:1"], runFindingId: "F-1", suggestion: null, effect: null,
-    pseudo: [], matches: [], prompts: {} };
-  const first: Run = { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/fixture",
-    toolVersion: "0.8.0", runDate: "today", runFolder: "/first", intentFiles: ["SRS.md"],
-    collectors: [], dependencyState: {}, filesRead: ["a.ts"], failedFiles: [],
-    unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
-  const next: Run = { ...first, seq: 2, runFolder: "/second", items: [] };
-  return [
-    ["file parsed", next, true],
-    ["anchor file deleted", { ...next, filesRead: [], deletedFiles: ["a.ts"] }, true],
-    ["file not parsed", { ...next, filesRead: [], failedFiles: ["a.ts"] }, false],
-    ["file out of scope", { ...next, filesRead: [] }, false]
-  ].map(([name, run, expected]) => {
-    const state = compare(first, run as Run).states[0]?.state;
-    return { name: String(name), ok: (state === "Resolved") === expected, gave: String(state) };
-  });
-}
-
 export const intentChecks: Check[] = [
   { id: "FR-EXT-03", fingerprint: "2aa588f00fa5d37c609836a62899b061dd6e2ada58eab77b435f6ea9ff58b8d6", clauses: "Bounded fixture check", phase: "source", grade: "D", cases: "FR-EXT-03", run: () => definitionCheck() },
   { id: "FR-PSE-03", fingerprint: "c9ecb42247acf8ee39e957ac09aebf13eea69b2059b3097e6aa3dbc18e246e9a", clauses: "Bounded fixture check", phase: "source", grade: "D", cases: "FR-PSE-03", run: () => pseudoCheck() },
@@ -203,7 +189,6 @@ export async function runRegisteredCheck(context: Context, record: IntentRecord,
   if (!check) return undefined;
   if (fingerprint(record.text) !== check.fingerprint) return unknown("The statement text changed after this check was written.");
   if ((check.needsSample ?? (check.phase === "output")) && context.sampleAvailable === false) return unknown("A verification sample from two earlier run folders is required.");
-  if (check.grade && resolve(context.repo) !== resolve(dirname(fileURLToPath(import.meta.url)), "../..")) return unknown("The fixture check requires the running tool package root.");
   try { return await check.run(context, record); }
   catch (error) { return unknown("The check could not run: " + String(error)); }
 }

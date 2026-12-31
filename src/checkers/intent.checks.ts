@@ -103,7 +103,7 @@ test("A6 a changed word in a C1 statement is indeterminate", async () => {
   assert.equal((await runRegisteredCheck(context(resolve(".")), changed, true, "source"))?.verdict, "INDETERMINATE");
 });
 
-test("A7 foreign and copied roots do not run C1 checks", async () => temporary(async root => {
+test("A7 foreign repos do not run C1 checks and copied roots can run them", async () => temporary(async root => {
   await cp(resolve("."), join(root, "copy"), { recursive: true, filter: path =>
     !["node_modules", ".git", "dist", "runs"].includes(path.split("/").at(-1) ?? "") });
   await write(root, "package.json", '{"name":"foreign"}');
@@ -115,8 +115,8 @@ test("A7 foreign and copied roots do not run C1 checks", async () => temporary(a
   for (const r of records) {
     const check = intentChecks.find(c => c.id === r.id)!;
     const verdict = await runRegisteredCheck(context(copy), r, true, check.phase);
-    assert.equal(verdict?.verdict, "INDETERMINATE", r.id);
-    assert.match(verdict!.evidence, /package root/);
+    assert.ok(verdict, r.id);
+    assert.doesNotMatch(verdict.evidence, /running tool package root/);
   }
 }));
 
@@ -399,7 +399,8 @@ test("bounded fingerprints, changed wording and repeat evidence", async () => {
     assert.equal(first?.verdict, "PASS");
     assert.equal(first?.evidence, second?.evidence);
     const foreign = await runRegisteredCheck(context("/foreign-root"), original, true, "source");
-    assert.equal(foreign?.verdict, "INDETERMINATE");
+    assert.equal(foreign?.verdict, first?.verdict);
+    assert.equal(foreign?.evidence, first?.evidence);
   }
 });
 

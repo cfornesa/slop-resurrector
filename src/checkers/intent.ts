@@ -1,7 +1,7 @@
 import { readFile } from "../node-file-layer.js";
 import { join } from "../node-file-layer.js";
 import { fingerprint, checkBugLabels, intentChecks, runRegisteredCheck } from "./intent-checks.js";
-import { dashboardEntry, hasCoveredImport, withoutCoveredImports } from "./absence-checks.js";
+import { dashboardEntry, hasCoveredImport, withoutCoveredImports } from "./source-inventory.js";
 import type { IntentRecord } from "../intent/registry.js";
 import type { PseudocodeFunction } from "../render/pseudocode.js";
 
@@ -32,14 +32,16 @@ export async function evaluateIntent(repo: string, output: string, files: string
   const ordered = phase === "output" ? [...records.filter(r => r.id !== "FR-INT-05" && r.id !== "FR-INT-04"), ...records.filter(r => r.id === "FR-INT-04"), ...records.filter(r => r.id === "FR-INT-05")] : records;
   for (const record of ordered) {
     const registered = self && record.sourceFile === "SRS.md" ? intentChecks.find(c => c.id === record.id) : undefined;
-    if (phase === "source" && registered?.phase === "output") continue;
+    if (phase === "source" && (registered?.phase === "output" || record.id === "FR-INT-05")) continue;
     if (phase === "output" && registered?.phase !== "output" && record.id !== "FR-INT-05") continue;
     let verdict: IntentRecord["verdict"] = "INDETERMINATE";
     let evidence = "No named, local check can resolve this statement. The verdict is INDETERMINATE.";
     const allIdsValid = records.every((item) => item.id.trim().length > 0) && new Set(records.map((item) => item.id)).size === records.length;
     const knownClasses = new Set(["STATIC", "TEST", "METRIC", "UNCHECKABLE"]);
     const checked = await runRegisteredCheck(context, record, self, phase);
-    if (checked) {
+    if (record.class === "UNCHECKABLE") {
+      evidence = "The intent class is UNCHECKABLE. No executable check exists for this statement.";
+    } else if (checked) {
       ({ verdict, evidence } = checked);
     } else if (self && record.id === "FR-INT-02") {
       verdict = allIdsValid ? "PASS" : "FAIL";
@@ -143,8 +145,6 @@ export async function evaluateIntent(repo: string, output: string, files: string
       evidence = `web-tree-sitter dependency: ${String(dependencies["web-tree-sitter"] ?? "missing")}. WASM grammar package: ${String(dependencies["tree-sitter-wasms"] ?? "missing")}.`;
     } else if (self && record.id === "FR-BUG-05") {
       ({ verdict, evidence } = checkBugLabels(existing));
-    } else if (record.class === "UNCHECKABLE") {
-      evidence = "The intent class is UNCHECKABLE. No executable check exists for this statement.";
     } else if (record.class === "TEST") {
       const testFiles = files.filter((file) => /(?:^|\/)(?:test|tests|__tests__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(file));
       evidence = testFiles.length ? `Named test files exist (${testFiles.slice(0, 4).join(", ")}), but this repo has no stored last-run result for this statement.` : "No named test or contract file exists in this run. The verdict is INDETERMINATE.";

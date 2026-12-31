@@ -1,3 +1,4 @@
+import { play } from "./play-evidence.js";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -183,36 +184,6 @@ async function prompts(id: string): Promise<Observation[]> {
     }, Promise.resolve([]));
   });
 }
-function playRun(): Run {
-  const item: Item = { matchKey: "key", ordinal: 1, ruleId: "SPG-PARAMS", class: "SPAGHETTI CODE", verdict: null,
-    likelihood: null, file: "a.ts", scope: "f", message: "Finding", quote: "line", evidence: "fact", anchors: ["a.ts:1"],
-    runFindingId: "F-1", suggestion: null, effect: null, pseudo: [], matches: [], prompts: {} };
-  return { type: "run-imported", seq: 1, importedAt: "now", repoPath: "/fixture", toolVersion: "0.3.0", runDate: "today",
-    runFolder: "/first", intentFiles: ["SRS.md"], collectors: [], dependencyState: {}, filesRead: ["a.ts", "b.ts"],
-    failedFiles: [], unresolvedCounts: { imports: 0, calls: 0 }, intentVerdicts: [], items: [item] };
-}
-async function play(id: string): Promise<Observation[]> {
-  const first = playRun();
-  const old = first.items[0]!;
-  if (id === "FR-PLY-03") return ["confirm", "dispute", "defer"].map(call => {
-    const p = compute([first, { type: "judged", seq: 2, decidedAt: "now", runSeq: 1, matchKey: old.matchKey, ordinal: 1,
-      call: call as "confirm" | "dispute" | "defer", reason: "checked", actTool: null }]);
-    return observation(call, p.calls.get("key:1") === call, p.calls.get("key:1"));
-  });
-  if (id === "FR-PLY-06") {
-    const second = { ...first, seq: 3, items: [{ ...old, matchKey: "moved" }] };
-    const p = compute([first, { type: "judged", seq: 2, decidedAt: "now", runSeq: 1, matchKey: old.matchKey, ordinal: 1,
-      call: "dispute", reason: "checked", actTool: null }, second]);
-    return [observation("dispute followed by move", p.points === 0 && p.calls.get("moved:1") === "dispute",
-      "points " + p.points + ", call " + String(p.calls.get("moved:1")))];
-  }
-  const item = { ...old, anchors: ["a.ts:1", "b.ts:1"] };
-  const a = { ...first, items: [item] };
-  const b = { ...first, seq: 2, items: [], filesRead: ["a.ts"], failedFiles: ["b.ts"] };
-  const c = { ...b, filesRead: ["a.ts", "b.ts"], failedFiles: [] };
-  return [observation("second file failed", compare(a, b).states[0]?.state !== "Resolved", compare(a, b).states[0]?.state),
-    observation("both files parsed", compare(a, c).states[0]?.state === "Resolved", compare(a, c).states[0]?.state)];
-}
 async function output(context: Context): Promise<Observation[]> {
   const valid = context.records.every(r => ["PASS", "FAIL", "INDETERMINATE"].includes(r.verdict) && r.evidence.trim().length > 0);
   const records = [{ verdict: "PASS", evidence: "" }];
@@ -240,7 +211,7 @@ async function interfaces(): Promise<Observation[]> {
       const pseudo = JSON.parse(await readFile(join(out, "pseudocode.json"), "utf8")) as { functions: Array<{ id: string }> };
       const id = pseudo.functions[0]?.id;
       const code = id ? await call("get_pseudocode", { runFolder: out, functionId: id }) : null;
-      return [observation("run audit", audit.runFolder === out, audit.runFolder),
+      return [observation("run audit", audit.runFolder === out, "a run folder"),
         observation("list findings", Array.isArray(list), Array.isArray(list) ? "a finding list" : list),
         observation("get gap table", Boolean(gap.statements?.length), "gap table"),
         observation("get pseudocode", Boolean(code), code ? "a function" : "no function")];

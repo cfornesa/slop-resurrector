@@ -25,6 +25,7 @@ export type ReportRecordInput = {
     filesRead?: string[];
     failedFiles?: string[];
     runDate?: string;
+    intentVerdicts?: Array<{ id?: string; verdict: string }>;
   };
 };
 
@@ -43,7 +44,7 @@ export function countNoIdIntent(sarif: any[]): number {
   return total;
 }
 
-export function countFindings(sarif: any[]): WorkCounts {
+export function countFindings(sarif: any[], verdicts?: Array<{ id?: string; verdict: string }>): WorkCounts {
   const counts: WorkCounts = {
     "INTENT GAP": { decided: 0, notDecided: 0 },
     "POTENTIAL BUG": { decided: 0, notDecided: 0 },
@@ -58,6 +59,16 @@ export function countFindings(sarif: any[]): WorkCounts {
     const undecided = verdict === "INDETERMINATE" || cls === "INDETERMINATE";
     if (undecided) counts[cls as keyof WorkCounts].notDecided++;
     else counts[cls as keyof WorkCounts].decided++;
+  }
+  if (verdicts) {
+    const ids = new Set<string>();
+    counts["INTENT GAP"] = { decided: 0, notDecided: 0 };
+    for (const row of verdicts) {
+      if (!row.id || /^INT-\d+$/.test(row.id) || ids.has(row.id)) continue;
+      ids.add(row.id);
+      if (row.verdict === "PASS" || row.verdict === "FAIL") counts["INTENT GAP"].decided++;
+      else counts["INTENT GAP"].notDecided++;
+    }
   }
   return counts;
 }
@@ -314,7 +325,7 @@ export function buildSavedReportHtml(record: ReportRecordInput, claim: string, c
   }
 
   // Insert machine-readable run summary as the very first section of <body>.
-  const counts = countFindings(record.sarif ?? []);
+  const counts = countFindings(record.sarif ?? [], record.run?.intentVerdicts);
   const intentFilesVal = Array.isArray(record.intent)
     ? (record.intent.length ? record.intent.join(", ") : "None.")
     : "NOT RESOLVED";

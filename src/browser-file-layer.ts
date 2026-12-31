@@ -88,7 +88,8 @@ const localFiles: FileLayer = {
 };
 let remoteLayer: FileLayer | undefined;
 export { localFiles as browserFiles };
-export function setRemoteLayer(layer: FileLayer): void { remoteLayer = layer; }
+export function setRemoteLayer(layer: FileLayer | undefined): void { remoteLayer = layer; }
+export function getRemoteLayer(): FileLayer | undefined { return remoteLayer; }
 export const files: FileLayer = new Proxy(localFiles, {
   get(target, key, receiver) {
     return Reflect.get(remoteLayer ?? target, key, receiver);

@@ -1,11 +1,12 @@
 import { purposes, defaultPurpose, type Purpose } from "../collectors/licence-purpose.js";
 import { hasPrompt } from "../adapters/group-prompts.js";
 import type { Licence } from "../collectors/licence.js";
-import type { Action, Item } from "../play/types.js";
+import type { Action, Item, Run } from "../play/types.js";
 import { testNetworkLimit } from "./start-test.js";
 import { catalog, fetchRepo, limits, type TreeEntry } from "./repo-host.js";
 import { svgIcon, badgeShield, type IconName } from "./icons.js";
 import { renderLicenceCard, buildLicenceBreakdown, formatExcludedReason, type LicenceBreakdown } from "./licence-view.js";
+import { decidableIds } from "../intent/decidable-ids.js";
 import { buildSavedReportHtml, countFindings, countNoIdIntent, isNoIdIntentItem, renderRunLineBlock } from "./report-format.js";
 
 declare const WORKER_SOURCE: string;
@@ -447,7 +448,7 @@ function renderWorklist() {
   if (!current) return;
 
   const sarif = current.sarif ?? [];
-  const counts = countFindings(sarif);
+  const counts = countFindings(sarif, current.run?.intentVerdicts);
   const collapsedNoId = countNoIdIntent(sarif);
   const specs: Array<{ key: keyof typeof counts; label: string; icon: IconName; field: string }> = [
     { key: "INTENT GAP", label: "INTENT GAP", icon: "checklist", field: "intent-fail" },
@@ -936,7 +937,8 @@ function render() {
     label.append(control); card.insertBefore(label,card.querySelector(".licence-core"));
   } else card.append(makeScoreEl("p","small-note","To check another purpose, run the tool again."));
   renderScoreCard();
-  el("intent-reason").hidden = !/<td[^>]*>INDETERMINATE<\/td>/.test(current.html);
+  const ids = (current.run.intentVerdicts as Run["intentVerdicts"]).map(v => v.id ?? "").filter(id => id && !/^INT-\d+$/.test(id));
+  el("intent-reason").hidden = ids.some(id => decidableIds.has(id));
   renderFamilyChips("families-report", items.map(i => i.ruleId));
   renderWorklist();
 
@@ -1208,7 +1210,7 @@ function showItem(n: number) {
   button("group-prompt").hidden=!has || group.length<2;
   button("group-prompt").textContent="Make a prompt for all "+group.length+" of this kind";
   button("group-prompt").onclick=()=>openGroup(item.ruleId);
-  if (!uncertain && !info) void recordAction("item-opened",item.ruleId);
+  if (!uncertain && !info) void recordAction("item-opened",current?.run.items[itemIndex]);
   for (const id of ["confirm", "dispute"]) button(id).hidden = uncertain || info;
   button("note").hidden = !uncertain || info;
   button("defer").hidden = info;
@@ -1238,10 +1240,10 @@ function openGroup(rule:string) {
   el<HTMLTextAreaElement>("prompt-text").value="";
   button("make").className="btn-primary"; screen("prompt");
 }
-async function recordAction(type:Action["type"],ruleId:string) {
+async function recordAction(type:Action["type"],item:Item | undefined) {
   if (!current) return;
-  const item=(current.run.items as Item[]).find(i=>i.ruleId===ruleId);
-  if (!item || item.verdict==="INDETERMINATE" || (type==="prompt-made" && !hasPrompt(item))) return;
+  const ruleId=item?.ruleId;
+  if (!item || !ruleId || item.verdict==="INDETERMINATE" || (type==="prompt-made" && !hasPrompt(item))) return;
   const actions=current.actions ??= [];
   if (actions.some(a=>a.type===type && a.ruleId===ruleId)) return;
   actions.push({type,ruleId,seq:actions.length+2,runSeq:1});
@@ -1264,13 +1266,13 @@ button("make").onclick = () => {
     const part=choice>=2 ? choice-1 : 1;
     const chunk=all.slice((part-1)*25,part*25);
     worker?.postMessage({type:"group",items:chunk,tool:select("tool").value,part,parts,total:all.length});
-    void recordAction("prompt-made",groupItems[0]!.ruleId);
+    void recordAction("prompt-made",groupItems[0]);
     return;
   }
   const prompt = current?.run.items[itemIndex]?.prompts?.[select("tool").value];
   el<HTMLTextAreaElement>("prompt-text").value = prompt ?? "This item has no repair prompt.";
   if (prompt) {
-    void recordAction("prompt-made",current!.run.items[itemIndex].ruleId);
+    void recordAction("prompt-made",current!.run.items[itemIndex]);
     button("make").className = "btn-secondary";
     button("copy").className = "btn-primary";
   } else {

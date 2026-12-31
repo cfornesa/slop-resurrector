@@ -2,6 +2,8 @@ import { build } from "esbuild";
 import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const root=process.cwd(), out="dist/web";
+const { buildIntentFixtures } = await import("./src/web/build-intent-fixtures.mjs");
+const intentFixtures = await buildIntentFixtures();
 await mkdir(out,{recursive:true});
 const assets={};
 async function pack(path) { assets[path]=(await readFile(path)).toString("base64"); }
@@ -25,13 +27,8 @@ const plugin={name:"browser-host",setup(b) {
     if(entry<0) throw new Error("The CLI entry was not found.");
     return {contents:source.slice(0,entry),loader:"js",resolveDir:resolve(root,"dist")};
   });
-  b.onLoad({filter:/[\\/]dist[\\/]checkers[\\/]absence-checks\.js$/},async args=>{
-    const source=await readFile(args.path,"utf8"), start=source.indexOf("export const dashboardEntry"), end=source.indexOf("export async function inventory");
-    if(start<0 || end<start) throw new Error("The network check contract changed.");
-    return {contents:source.slice(start,end)+'export async function absenceCheck(){throw new Error("This fixture needs the Node tool root.");}',loader:"js"};
-  });
-  b.onLoad({filter:/[\\/]dist[\\/]checkers[\\/]evidence-checks\.js$/},()=>{
-    return {contents:'const unavailable=()=>{throw new Error("This fixture needs the Node tool root.");}; export {unavailable as definitionCheck,unavailable as pseudoCheck,unavailable as evidenceCheck};',loader:"js"};
+  b.onLoad({filter:/[\\/]dist[\\/]checkers[\\/](?:absence-checks|evidence-checks)\.js$/},()=>{
+    return {contents:'export {absenceCheck,definitionCheck,pseudoCheck,evidenceCheck} from "./browser-intent.js"; export {dashboardEntry,hasCoveredImport,withoutCoveredImports} from "./source-inventory.js";',loader:"js",resolveDir:resolve(root,"dist/checkers")};
   });
   b.onLoad({filter:/[\\/]dist[\\/]checkers[\\/]guards\.js$/},async args=>{
     const source=await readFile(args.path,"utf8");
@@ -45,7 +42,7 @@ const plugin={name:"browser-host",setup(b) {
 }};
 const worker=await build({entryPoints:["dist/web/probe-worker.js"],bundle:true,platform:"browser",format:"iife",
   write:false,external:["fs","path"],plugins:[plugin],
-  define:{"import.meta.url":JSON.stringify("file:///slopres-tool/dist/checkers/intent-checks.js"),
+  define:{INTENT_FIXTURES:JSON.stringify(intentFixtures),"import.meta.url":JSON.stringify("file:///slopres-tool/dist/checkers/intent-checks.js"),
     PARSER_BYTES:JSON.stringify(parser),ASSET_DATA:JSON.stringify(assets),process:"globalThis.slopresProcess"},
   banner:{js:'globalThis.slopresProcess={argv:[],env:{},pid:0,cwd:()=>"/"};'}});
 await build({entryPoints:["dist/web/start.js"],bundle:true,platform:"browser",format:"iife",allowOverwrite:true,outfile:out+"/start.js",define:{WORKER_SOURCE:JSON.stringify(worker.outputFiles[0].text),FAMILY_DATA:JSON.stringify(JSON.parse(await readFile("src/play/families.json","utf8")))}});

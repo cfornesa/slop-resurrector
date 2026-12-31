@@ -24,11 +24,10 @@ const plugin={name:"remote-host",setup(b) {
     const s=await readFile(a.path,"utf8");
     return {contents:s.slice(0,s.lastIndexOf("\nif (import.meta.url === pathToFileURL")),loader:"js",resolveDir:resolve("dist")};
   });
-  b.onLoad({filter:/dist\/checkers\/absence-checks\.js$/},async a=>{
-    const s=await readFile(a.path,"utf8");
-    return {contents:s.slice(s.indexOf("export const dashboardEntry"),s.indexOf("export async function inventory"))+'export async function absenceCheck(){throw Error("The tool root is not available.");}',loader:"js"};
-  });
-  b.onLoad({filter:/dist\/checkers\/evidence-checks\.js$/},()=>({contents:'const unavailable=()=>{throw Error("The tool root is not available.");}; export {unavailable as definitionCheck,unavailable as pseudoCheck,unavailable as evidenceCheck};',loader:"js"}));
+  b.onLoad({filter:/dist\/checkers\/(?:absence-checks|evidence-checks)\.js$/},()=>({
+    contents:'export {absenceCheck,definitionCheck,pseudoCheck,evidenceCheck} from "./browser-intent.js";',
+    loader:"js",resolveDir:resolve("dist/checkers")
+  }));
   b.onLoad({filter:/dist\/checkers\/guards\.js$/},async a=>{
     const s=await readFile(a.path,"utf8");
     return {contents:'import {files} from "../node-file-layer.js";\n'+s.replace("Parser.Language.load(join(WASM_DIR, wasm))",'Parser.Language.load(files.asset("node_modules/tree-sitter-wasms/out/"+wasm))'),loader:"js",resolveDir:resolve("dist/checkers")};
