@@ -204,7 +204,7 @@ function addNotice(part: Part, notice: Text): void {
   evidence(part, entries);
 }
 // Read only literal lists, dictionaries and names. Never run setup.py.
-function setupRequirements(text: string): Array<{ name: string; line: number; dev: boolean }> {
+function setupRequirements(text: string): Array<{ name: string; line: number; dev: boolean; test?: boolean }> {
   const tokens = [...text.matchAll(/#[^\n]*|'[^'\n]*'|"[^"\n]*"|[A-Za-z_]\w*|[^\s]/g)]
     .filter(m => !m[0].startsWith("#")).map(m => ({ value: m[0], offset: m.index! }));
   type Entry = { value: string; offset: number };
@@ -257,23 +257,23 @@ function setupRequirements(text: string): Array<{ name: string; line: number; de
     }
     return { value: t === "[" ? { list } : { dict }, end: i + 1 };
   }
-  const result: Array<{ name: string; line: number; dev: boolean }> = [];
+  const result: Array<{ name: string; line: number; dev: boolean; test?: boolean }> = [];
   for (let i = 0; i < tokens.length; i++) {
     const key = tokens[i]!.value;
-    if (!["install_requires", "extras_require"].includes(key) || tokens[i + 1]?.value !== "=") continue;
+    if (!["install_requires", "tests_require", "extras_require"].includes(key) || tokens[i + 1]?.value !== "=") continue;
     const parsed = parse(i + 2, new Set());
     if (!parsed) continue;
     // Reject expressions such as list concatenation and function calls.
     const end = parsed.end;
     if (end > i + 2 && ![",", ")", undefined].includes(tokens[end]?.value)
       && !text.slice(tokens[end - 1]!.offset + tokens[end - 1]!.value.length, tokens[end]!.offset).includes("\n")) continue;
-    const add = (entries: Entry[], dev: boolean): void => {
+    const add = (entries: Entry[], dev: boolean, test = false): void => {
       for (const entry of entries) {
         const name = entry.value.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0];
-        if (name) result.push({ name: normalized(name), line: lines(text.slice(0, entry.offset)).length, dev });
+        if (name) result.push({ name: normalized(name), line: lines(text.slice(0, entry.offset)).length, dev, test });
       }
     };
-    if (key === "install_requires" && "list" in parsed.value) add(parsed.value.list, false);
+    if ((key === "install_requires" || key === "tests_require") && "list" in parsed.value) add(parsed.value.list, key === "tests_require", key === "tests_require");
     if (key === "extras_require" && "dict" in parsed.value) {
       for (const entry of parsed.value.dict) if ("list" in entry.value) add(entry.value.list, !entry.key.startsWith(":"));
     }
@@ -541,7 +541,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
             const result = expression(spdx, part.name);
             Object.assign(part, result, { licenceId: reportedId(spdx), chosen: spdx.includes("OR") ? result.chosen : null, foundIn: "spdx-line", file: rel(p), line: statementLine(spdxMatch!.index!) });
           } else if (block.includes("Released under the") || block.includes("Available under")) {
-            const noticeMatch = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m);
+            const noticeMatch = block.match(/(?:Released under the|Available under) ([A-Za-z0-9.+-]+) license\.?(?:[ \t]+(?:<https?:\/\/[^>]+>|https?:\/\/\S+))?[ \t]*(?=\r?$|\*\/)/m);
             const id = noticeMatch?.[1];
             const noticeIndex = noticeMatch?.index ?? block.search(/Released under the|Available under/);
             const guarded = /\b(?:not|no|may|must|only)\b/i.test(block);
@@ -625,10 +625,10 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
     const parsed = pythonNames(pyFiles);
     const setup = pyFiles.find(f => f.name === "setup.py");
     const setupParts = setup ? setupRequirements(setup.text) : [];
-    const setupByName = new Map<string, { line: number; dev: boolean }>();
+    const setupByName = new Map<string, { line: number; dev: boolean; test?: boolean }>();
     for (const entry of setupParts) {
       const old = setupByName.get(entry.name);
-      if (!old || (old.dev && !entry.dev)) setupByName.set(entry.name, entry);
+      if (!old || (old.dev && !entry.dev) || (old.test && !entry.test)) setupByName.set(entry.name, entry);
     }
     const listLines = new Map<string, { file: string; line: number }>();
     for (const f of pyFiles) for (const [name, line] of pythonListLines(f)) if (!listLines.has(name)) listLines.set(name, { file: f.name, line });
@@ -663,7 +663,9 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       const suffix = (line: string): boolean => tokens(line).some(token => token.endsWith("-" + name));
       const source = pyFiles.find(f => lines(f.text).some(exact)) ?? pyFiles.find(f => lines(f.text).some(suffix));
       const setupEntry = setupByName.get(name);
-      const listed = setupEntry ? { file: "setup.py", line: setupEntry.line } : listLines.get(name);
+      const listed = setupEntry?.test && source && source.name !== "setup.py"
+        ? { file: source.name, line: lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 }
+        : setupEntry ? { file: "setup.py", line: setupEntry.line } : listLines.get(name);
       const sourceLine = listed?.line ?? (source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null);
       const sourceFile = listed?.file ?? source?.name;
       if (!dir) {

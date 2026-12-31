@@ -683,3 +683,24 @@ fixture("Root package without licence file", r => json(r, "package.json", { name
   const p = r.parts.find(p => p.kind === "root");
   assert.equal(p?.answer, "Unclear"); assert.equal(p?.file, "package.json"); assert.equal(p?.line, 1);
 }, "no");
+
+for (const variable of [true, false]) fixture("Setup tests_require " + (variable ? "variable" : "literal"), r => {
+  write(r, "setup.py", variable
+    ? "tests = [\n  'alpha',\n  'beta',\n]\nsetup(tests_require=tests)\n"
+    : "setup(tests_require=[\n  'alpha',\n  'beta',\n])\n");
+}, r => {
+  for (const [name, line] of [["alpha", 2], ["beta", 3]] as const) {
+    const p = r.parts.find(p => p.name === name);
+    assert.ok(p, name); assert.equal(p.dev, true); assert.equal(p.file, "setup.py"); assert.equal(p.line, line);
+  }
+}, "no");
+for (const notice of [true, false]) fixture("Deep bundled " + (notice ? "notice" : "no notice"), r => {
+  write(r, "vendor/a.js", "// ordinary code\n".repeat(2200)
+    + (notice ? "/* Released under the MIT license. */\n" : "// ordinary comment\n")
+    + "var x = 1;\n".repeat(800));
+}, r => {
+  const parts = r.parts.filter(p => p.kind === "bundled");
+  if (!notice) { assert.ok(!parts.some(p => p.answer === "Allowed" || p.answer === "Allowed with conditions")); return; }
+  const p = parts.find(p => p.file === "vendor/a.js" && p.line === 2201);
+  assert.ok(p); assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT");
+}, "no");
