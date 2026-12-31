@@ -1,3 +1,5 @@
+For the web page, docs/LINE3-REMOTE-DESIGN.md replaces D1 claims C2, C3 and C5, D4 and the D2 folder pick. It also replaces the blocking rule, the start test and the D3 browser adapter.
+
 # Line 3 design: the browser web app
 
 Status: DESIGN ONLY. No code exists for this form. Nothing here is a build go. Date: Dec 30, 2026. Read at `main` `94e37ce38e94bd47907601bf4798c5e54797220b`.

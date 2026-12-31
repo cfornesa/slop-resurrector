@@ -9,7 +9,7 @@ A local interpretability engine prototype. It runs as a command line tool and as
 ## Hard rules
 
 - TypeScript only. Node 20 or later runs the command line tool. The web page runs the same compiled engine. No Rust without a measured bottleneck in this tool's own code, shown with numbers (Decision D6).
-- No network calls during a run. The web page loads its own files first and then makes no request. No model calls anywhere in the prototype. A run is local and deterministic.
+- No network calls during a command line run. The web page fetches the named repo from its host, under the user's permission, before a run. No model calls. A run is local and deterministic.
 - No silent fallback. A failed or absent collector is recorded in run.json and shown in the report as reduced coverage. A check that a host cannot run is recorded as not run.
 - Findings discipline: bug findings are always POTENTIAL and carry evidence. Dead code findings are LIKELY at most. A check that cannot resolve its inputs returns INDETERMINATE. INDETERMINATE is never rounded to PASS.
 - Pseudocode: ASD-STE100. Short sentences, one action per sentence, simple words, no idioms. Names, numbers, and conditions copied from the code exactly. Unmapped constructs render as NOT RESOLVED.

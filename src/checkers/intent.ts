@@ -110,9 +110,12 @@ export async function evaluateIntent(repo: string, output: string, files: string
     } else if (self && record.id === "NFR-01") {
       const networkPattern = /\b(?:fetch\s*\(|https?\.request\s*\(|from\s+["']node:https?["']|require\(["']node:https?["']\)|axios\.)/;
       const allowed = self && record.sourceFile === "SRS.md" &&
-        fingerprint(record.text) === "a2272cf900f34b2e47047d54e5724dcc8cf2d32207c12250a18cfb480bc70f2b";
+        fingerprint(record.text) === "1230d6da56b8db24d92ff8665aa5af6dd558bd3273a4788514ee84b3fa9c2784";
       let used = false;
       const match = source.some(([file, text]) => {
+        if (allowed && file === "src/web/repo-host.ts") {
+          return networkPattern.test(text.replace(/globalThis\.fetch/g, ""));
+        }
         if (allowed && file === "src/web/start-test.ts") {
           return networkPattern.test(text.replace(/\bfetch\(address,\s*\{ cache: "no-store" \}\)/g, ""));
         }
@@ -131,7 +134,7 @@ export async function evaluateIntent(repo: string, output: string, files: string
       });
       verdict = match ? "FAIL" : "PASS";
       evidence = match ? "A network request API appears in an audited source file." :
-        used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The file src/web/start-test.ts may fetch for the start test. The four named parity harness files may use the loopback address for tests. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
+        used ? `No network request API appears in ${files.length} audited source files. The file src/dashboard/server.ts may import createServer from node:http. The file src/web/repo-host.ts may fetch repo files. The file src/web/start-test.ts may fetch for the fence check. The four named parity harness files may use the loopback address for tests. The check does not read the listen address. Bounded search. Searched: the text of the audited source files. Not searched: the listen address and code outside these files. A PASS holds inside this bound only.` :
         `No network request API appears in ${files.length} audited source files.`;
     } else if (self && record.id === "NFR-04") {
       const dependencies = { ...(packageJson.dependencies as Record<string, string> | undefined), ...(packageJson.devDependencies as Record<string, string> | undefined) };
