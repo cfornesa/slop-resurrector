@@ -2,15 +2,34 @@ import Parser from "web-tree-sitter";
 import { files as fileLayer, setAssets, outputFiles, setRemoteLayer } from "../browser-file-layer.js";
 import { remoteFileLayer } from "../remote-file-layer.js";
 import { readRun } from "../play/import.js";
-import { compare, compute } from "../play/progress.js";
+import { compare, compute, metrics } from "../play/progress.js";
 
 
-import type { Run, Judgment } from "../play/types.js";
+import type { Event, Run, Judgment } from "../play/types.js";
 import type { RemoteTree } from "./repo-host.js";
 declare const PARSER_BYTES: string;
 declare const ASSET_DATA: Record<string,string>;
 const decode = (s: string): Uint8Array => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-type Request = { type:"detail"; run:Run; index:number; judgments?:Judgment[] } | { type:"start" } | { type:"run"; remote:RemoteTree; intent:string[]; previous?:Run; ownCode:"yes"|"no"|"not answered" };
+type HistoryRowInput = { run: Run; judgments?: Judgment[] };
+type Request =
+  | { type:"detail"; run:Run; index:number; judgments?:Judgment[] }
+  | { type:"score"; requestId?:number; rows:HistoryRowInput[] }
+  | { type:"start" }
+  | { type:"run"; remote:RemoteTree; intent:string[]; previous?:Run; ownCode:"yes"|"no"|"not answered" };
+function renumberEvents(rows: HistoryRowInput[]): { events: Event[]; lastRunIndex: number } {
+  const events: Event[] = [];
+  let seq = 0;
+  let lastRunIndex = -1;
+  for (const row of rows) {
+    const runSeq = ++seq;
+    lastRunIndex = events.length;
+    events.push({ ...row.run, seq: runSeq });
+    for (const j of row.judgments ?? []) {
+      events.push({ ...j, seq: ++seq, runSeq });
+    }
+  }
+  return { events, lastRunIndex };
+}
 function summaryText(p:ReturnType<typeof compute>):string {
   const verdicts=p.run?.intentVerdicts??[];
   const pass=verdicts.filter(v=>v.verdict==="PASS").length;
@@ -37,6 +56,49 @@ globalThis.onmessage = async (event: MessageEvent<Request>): Promise<void> => {
       const p=compute([request.run,...(request.judgments??[])]), item=request.run.items[request.index];
       postMessage({type:"detail",index:request.index,card:item?card(item,"medium",request.index+1,p):"",
         status:summaryText(p)});
+      return;
+    }
+    if (request.type==="score") {
+      const rows = request.rows;
+      if (!rows.length) {
+        postMessage({
+          type: "score",
+          requestId: request.requestId,
+          repoPoints: 0,
+          runPoints: 0,
+          health: { kind: "need-second" },
+          status: "",
+          intent: { pass: 0, fail: 0, undecided: 0, total: 0 }
+        });
+        return;
+      }
+      const { events, lastRunIndex } = renumberEvents(rows);
+      const total = compute(events);
+      const before = lastRunIndex > 0 ? compute(events.slice(0, lastRunIndex)) : undefined;
+      const repoPoints = total.points;
+      const runPoints = repoPoints - (before?.points ?? 0);
+      const m = metrics(total);
+      const open = m.quality
+        .filter(q => q.class === "SPAGHETTI CODE" || q.class === "POTENTIAL BUG")
+        .reduce((sum, q) => sum + q.open, 0);
+      const lastHealth = total.health.at(-1);
+      const health = rows.length < 2 || !lastHealth
+        ? { kind: "need-second" as const }
+        : !lastHealth.comparable
+          ? { kind: "gap" as const, reason: lastHealth.reason }
+          : { kind: "comparable" as const, resolved: lastHealth.resolved, open, added: lastHealth.new };
+      const verdicts = total.run?.intentVerdicts ?? [];
+      const pass = verdicts.filter(v => v.verdict === "PASS").length;
+      const fail = verdicts.filter(v => v.verdict === "FAIL").length;
+      postMessage({
+        type: "score",
+        requestId: request.requestId,
+        repoPoints,
+        runPoints,
+        health,
+        status: summaryText(total),
+        intent: { pass, fail, undecided: verdicts.length - pass - fail, total: verdicts.length }
+      });
       return;
     }
     if (!ready) throw new Error("The start test did not finish.");

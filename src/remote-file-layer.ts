@@ -107,7 +107,8 @@ export function remoteFileLayer(remote: RemoteTree, outsideKinds: ReadonlyMap<st
     if (typeof value === "string" && path.basename(p) === "report.html") {
       value = value.replace("Install or configure jscpd, then rerun this audit.", "This browser version cannot run jscpd. The command line tool can.");
       value = value.replace("</header>", "<p>The browser version writes no graph database. The browser version runs no MCP server.</p></header>");
-      value = value.replaceAll("add --own-code yes", browser.hostSentences[0]!)
+      value = value.replaceAll("If you wrote it, add --own-code yes to the command.", browser.hostSentences[0]!)
+        .replaceAll("add --own-code yes", browser.hostSentences[0]!)
         .replaceAll("type: slopres licence", browser.hostSentences[1]!)
         .replaceAll("run this command again", browser.hostSentences[2]!)
         .replaceAll("rerun this audit", browser.hostSentences[3]!);

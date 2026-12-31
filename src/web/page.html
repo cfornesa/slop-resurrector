@@ -3,38 +3,252 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; connect-src https://api.github.com; form-action 'none'; base-uri 'none'; webrtc 'block'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slop Resurrector</title><link rel="stylesheet" href="./style.css"><script defer src="./start.js"></script></head>
-<body><header><h1>Slop Resurrector</h1><p>The checks run in your browser.</p></header>
-<nav aria-label="Pages"><a href="#report-screen">Report</a><a href="#item-screen">Item</a><a href="#status-screen">Status</a><a href="#import-screen">Import</a></nav>
-<main><button id="new-repo">Choose a repo</button><button id="new-grant">Change token</button><p id="status" role="status">Testing the network limit.</p>
-<section id="grant-screen"><h2>Grant</h2><article>
-<p>Your code goes from GitHub to your browser. No server of this project receives it.</p>
-<p>This page has no account of its own. Private repos need a GitHub token that you make.</p>
-<p>No AI model reads your code.</p><p>Your token stays in this tab. This page does not save it.</p>
-<p>Make a read-only token. Choose only the repos you want checked.</p>
-<p><a href="https://github.com/settings/personal-access-tokens/new?name=Slop%20Resurrector&amp;contents=read" target="_blank" rel="noopener noreferrer">Make a token on GitHub</a></p>
-<p>This link opens another site. Your code is not sent with it.</p>
-<p>To delete the token, open GitHub Settings, then Developer settings, then Personal access tokens. Select the token and delete it.</p>
-<p>You can make the token on another device. Then paste it here.</p>
-<p>Keep this page open until the run ends.</p>
-<label>GitHub token <input id="token" type="password" autocomplete="off" disabled></label>
-<button id="grant" disabled>Use token</button><button id="public" disabled>Public repo, no token</button>
-</article></section>
-<section id="repo-screen" hidden><h2>Repo</h2><article><label>Repos <select id="repos"><option value="">Choose a repo</option></select></label>
-<p id="repo-empty">This token shows no repo.</p><label>Repo (owner/name) <input id="repo" placeholder="owner/name"></label><button id="load">Continue</button></article></section>
-<section id="commit-screen" hidden><h2>Commit</h2><article><p id="repo-name"></p><label>Branch <select id="branches"></select></label><label>Commit hash (optional) <input id="hash"></label><button id="commit">Continue</button></article></section>
-<section id="before-screen" hidden><h2>Before the run</h2><article><p id="summary"></p><p id="commit-info"></p><p id="cost"></p>
-<fieldset><legend>Intent files</legend><button id="select-all">Select all</button><button id="deselect-all">Deselect all</button><div id="intents"></div><p id="no-markdown" hidden>No markdown file was found. You can run without one.</p></fieldset>
-<p id="no-intent" hidden>You can run without an intent file.</p>
-<label>Did you write this code? <select id="own"><option value="not answered">Not sure</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-<button id="run">Run</button></article></section>
-<section id="running-screen" hidden><h2>Running</h2><p id="progress"></p><button id="stop">Stop</button></section>
-<section id="report-screen" hidden><h2>Report</h2><article id="licence"></article><p id="intent-reason" hidden>The checks could not judge this repo's intent. They only check this tool's own requirement IDs. This repo does not have those IDs.</p>
-<div id="families-report" class="card"></div><button id="save">Save report</button><iframe id="report" title="Read-only report" sandbox=""></iframe></section>
-<section id="item-screen" hidden><h2>Item</h2><p id="item-text"></p>
-<label>Write your reason. <textarea id="reason"></textarea></label>
-<button id="confirm">Confirm</button><button id="dispute">Dispute</button><button id="defer">Defer</button><button id="note">Note</button><div id="families-item" class="card"></div><button id="prompt">Make a prompt</button><p><a href="#show-screen">Show an item by number</a></p></section>
-<section id="show-screen" hidden><h2>Show</h2><label>Item number <input id="number" type="number" min="1"></label><button id="show">Show</button><p id="show-result"></p></section>
-<section id="prompt-screen" hidden><h2>Prompt</h2><label>Agent tool <select id="tool"><option>codex</option><option>claude-code</option><option>opencode</option><option>vibe</option></select></label><button id="make">Make the prompt file</button><textarea id="prompt-text" readonly></textarea><button id="copy">Copy</button><button id="download-prompt">Save prompt</button></section>
-<section id="status-screen" hidden><h2>Status</h2><p>Pick the same repo each time.</p><p>History lives in this browser. It cannot move to another browser. It is lost if the browser deletes its data.</p><p id="history-status"></p></section>
-<section id="import-screen" hidden><h2>Import</h2><p id="history"></p><button id="again">Run again</button><button id="save-history">Save history</button><button id="clear-history">Clear history</button></section>
-</main></body></html>
+<body>
+<header class="site-header">
+  <div class="site-brand">
+    <h1>Slop Resurrector</h1>
+    <p>The checks run in your browser.</p>
+  </div>
+</header>
+<div class="topbar">
+  <nav aria-label="Pages">
+    <a href="#report-screen">Report</a>
+    <a href="#item-screen">Item</a>
+    <a href="#status-screen">Status</a>
+    <a href="#import-screen">Import</a>
+  </nav>
+  <div class="topbar-actions">
+    <button id="new-repo" class="btn-secondary">Choose a repo</button>
+    <button id="new-grant" class="btn-secondary">Change token</button>
+  </div>
+</div>
+<main>
+  <div id="status-bar" class="status-bar" data-kind="info">
+    <span id="status-icon" class="status-icon" aria-hidden="true"></span>
+    <p id="status" role="status" data-kind="info">Testing the network limit.</p>
+  </div>
+
+  <section id="grant-screen">
+    <h2>Grant</h2>
+    <div class="grant-grid">
+      <article class="role-card">
+        <h3>Before you start</h3>
+        <ul class="icon-list">
+          <li><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18V5.5M6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 18.5"/></svg><span>Your code goes from GitHub to your browser. No server of this project receives it.</span></li>
+          <li><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg><span>This page has no account of its own. Private repos need a GitHub token that you make.</span></li>
+          <li><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg><span>No AI model reads your code.</span></li>
+          <li><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 8 7 9 4-1 7-4.5 7-9V6z"/></svg><span>Your token stays in this tab. This page does not save it.</span></li>
+        </ul>
+      </article>
+      <article class="role-card grant-form-card">
+        <h3>Connect GitHub</h3>
+        <p class="small-note">Make a read-only token. Choose only the repos you want checked.</p>
+        <p class="token-link-row"><a href="https://github.com/settings/personal-access-tokens/new?name=Slop%20Resurrector&amp;contents=read" target="_blank" rel="noopener noreferrer">Make a token on GitHub</a> <span class="small-note">This link opens another site. Your code is not sent with it.</span></p>
+        <p class="small-note">You can make the token on another device. Then paste it here.</p>
+        <label for="token">GitHub token <input id="token" type="password" autocomplete="off" disabled></label>
+        <div class="action-row">
+          <button id="grant" class="btn-primary" disabled>Use token</button>
+          <button id="public" class="btn-secondary" disabled>Public repo, no token</button>
+        </div>
+        <p class="small-note">Keep this page open until the run ends.</p>
+        <p class="small-note">To delete the token, open GitHub Settings, then Developer settings, then Personal access tokens. Select the token and delete it.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="repo-screen" hidden>
+    <h2>Repo</h2>
+    <article class="narrow-card role-card">
+      <div id="repo-picker" hidden>
+        <label for="repo-search">Search repos <input id="repo-search" type="search" autocomplete="off" placeholder="Filter by owner/name"></label>
+        <ul id="repo-list" class="repo-list" aria-label="Token repos"></ul>
+        <p id="repo-filter-empty" class="small-note" hidden>No matching repo.</p>
+      </div>
+      <div class="sr-only">
+        <label for="repos">Repos <select id="repos"><option value="">Choose a repo</option></select></label>
+      </div>
+      <div id="repo-empty" class="empty-card">
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18V5.5M6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 18.5"/></svg>
+        <p>This token shows no repo.</p>
+      </div>
+      <label for="repo">Repo (owner/name) <input id="repo" placeholder="owner/name"></label>
+      <button id="load" class="btn-primary">Continue</button>
+    </article>
+  </section>
+
+  <section id="commit-screen" hidden>
+    <h2>Commit</h2>
+    <article class="narrow-card role-card">
+      <div class="title-with-icon">
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18V5.5M6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 18.5"/></svg>
+        <p id="repo-name" class="path card-title"></p>
+      </div>
+      <label for="branches">Branch <select id="branches"></select></label>
+      <label for="hash">Commit hash (optional) <input id="hash" class="mono-input"></label>
+      <button id="commit" class="btn-primary">Continue</button>
+    </article>
+  </section>
+
+  <section id="before-screen" hidden>
+    <h2>Before the run</h2>
+    <article class="role-card">
+      <p id="summary" class="path card-title"></p>
+      <div class="stat-tiles" aria-hidden="true">
+        <div class="stat-tile"><span id="stat-files" class="stat-tile-value">0</span><span class="stat-tile-label">Files</span></div>
+        <div class="stat-tile"><span id="stat-bytes" class="stat-tile-value">0</span><span class="stat-tile-label">Bytes</span></div>
+        <div class="stat-tile"><span id="stat-requests" class="stat-tile-value">0</span><span class="stat-tile-label">Requests</span></div>
+      </div>
+      <p id="cost" class="sr-only"></p>
+      <p id="commit-info" class="small-note path"></p>
+      <fieldset>
+        <legend>Intent files</legend>
+        <div class="compact-row">
+          <button id="select-all" class="btn-secondary btn-small">Select all</button>
+          <button id="deselect-all" class="btn-secondary btn-small">Deselect all</button>
+        </div>
+        <div id="intents"></div>
+        <div id="no-markdown" class="info-note" hidden>
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+          <p>No markdown file was found. You can run without one.</p>
+        </div>
+      </fieldset>
+      <div id="no-intent" class="info-note" hidden>
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+        <p>You can run without an intent file.</p>
+      </div>
+      <label for="own">Did you write this code? <select id="own"><option value="not answered">Not sure</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <div class="run-action">
+        <button id="run" class="btn-primary btn-run">Run</button>
+        <p class="small-note game-hint"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/></svg><span>This run can add to your score.</span></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="running-screen" hidden>
+    <h2>Running</h2>
+    <article class="narrow-card centred-card role-card">
+      <ol class="step-track" aria-label="Run stages">
+        <li id="step-fetch" class="step-node" data-state="active"><span class="step-circle" aria-hidden="true">1</span><span class="step-label">Fetch</span></li>
+        <li id="step-check" class="step-node" data-state="pending"><span class="step-circle" aria-hidden="true">2</span><span class="step-label">Check</span></li>
+        <li id="step-report" class="step-node" data-state="pending"><span class="step-circle" aria-hidden="true">3</span><span class="step-label">Report</span></li>
+      </ol>
+      <progress id="fetch-progress" class="meter" value="0" max="1" hidden></progress>
+      <p id="progress" class="progress-text"></p>
+      <p class="small-note">Keep this page open until the run ends.</p>
+      <button id="stop" class="btn-secondary">Stop</button>
+    </article>
+  </section>
+
+  <section id="report-screen" hidden>
+    <h2>Report</h2>
+    <div id="report-empty" class="empty-card">
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></svg>
+      <p>Run the tool to start.</p>
+    </div>
+    <div id="report-content" hidden>
+      <div class="report-top">
+        <article id="licence" data-block="licence" class="role-card"></article>
+        <section id="score" data-block="score" class="reward-card"></section>
+      </div>
+      <div id="intent-reason" class="info-note" hidden>
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+        <p>The checks could not judge this repo's intent. They only check this tool's own requirement IDs. This repo does not have those IDs.</p>
+      </div>
+      <div id="families-report" class="chip-row" hidden></div>
+      <section id="worklist" data-block="worklist" class="role-card"></section>
+      <section id="record" data-block="record" class="role-card">
+        <h3>Full report</h3>
+        <button id="save" class="btn-primary">Save report</button>
+        <details id="report-details" class="report-frame-details">
+          <summary>Open the full report</summary>
+          <iframe id="report" title="Read-only report" sandbox=""></iframe>
+        </details>
+      </section>
+    </div>
+  </section>
+
+  <section id="item-screen" hidden>
+    <h2>Item</h2>
+    <article id="item-card" class="role-card">
+      <div id="item-header" class="item-header"></div>
+      <div id="item-text"></div>
+      <div id="families-item" class="chip-row" hidden></div>
+      <label for="reason">Write your reason. <textarea id="reason"></textarea></label>
+      <p id="item-points-note" class="small-note coin-line"></p>
+      <div class="action-row">
+        <button id="confirm" class="btn-primary">Confirm</button>
+        <button id="dispute" class="btn-danger">Dispute</button>
+        <button id="defer" class="btn-secondary">Defer</button>
+        <button id="note" class="btn-secondary">Note</button>
+        <button id="prompt" class="btn-secondary">Make a prompt</button>
+      </div>
+      <p class="small-note"><a href="#show-screen">Show an item by number</a></p>
+    </article>
+  </section>
+
+  <section id="show-screen" hidden>
+    <h2>Show</h2>
+    <article class="narrow-card role-card">
+      <label for="number">Item number</label>
+      <div class="inline-field">
+        <input id="number" type="number" min="1">
+        <button id="show" class="btn-primary">Show</button>
+      </div>
+      <div id="show-error" class="inline-error" hidden>
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        <p id="show-result"></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="prompt-screen" hidden>
+    <h2>Prompt</h2>
+    <article class="role-card">
+      <label for="tool">Agent tool</label>
+      <div class="inline-field">
+        <select id="tool"><option>codex</option><option>claude-code</option><option>opencode</option><option>vibe</option></select>
+        <button id="make" class="btn-primary">Make the prompt file</button>
+      </div>
+      <textarea id="prompt-text" class="prompt-box" readonly></textarea>
+      <p class="small-note">This text holds parts of your code. Where you paste it, it goes.</p>
+      <div class="action-row">
+        <button id="copy" class="btn-secondary">Copy</button>
+        <button id="download-prompt" class="btn-secondary">Save prompt</button>
+      </div>
+    </article>
+  </section>
+
+  <section id="status-screen" hidden>
+    <h2>Status</h2>
+    <div class="info-note">
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+      <div>
+        <p>Pick the same repo each time.</p>
+        <p>History lives in this browser. It cannot move to another browser. It is lost if the browser deletes its data.</p>
+      </div>
+    </div>
+    <div id="status-empty" class="empty-card" hidden>
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+      <p id="status-empty-text"></p>
+    </div>
+    <article id="status-card" class="role-card">
+      <div id="status-visual"></div>
+      <p id="history-status" class="small-note"></p>
+    </article>
+  </section>
+
+  <section id="import-screen" hidden>
+    <h2>Import</h2>
+    <article class="role-card">
+      <div id="import-change" hidden></div>
+      <p id="history"></p>
+      <div class="action-row">
+        <button id="again" class="btn-primary">Run again</button>
+        <button id="save-history" class="btn-secondary">Save history</button>
+        <button id="clear-history" class="btn-danger">Clear history</button>
+      </div>
+      <p class="small-note">This file holds lines of your code. Keep it as you keep your code.</p>
+    </article>
+  </section>
+</main>
+</body></html>

@@ -90,7 +90,7 @@ function normalize(text,repo,out,web) {
     text=text.replaceAll("<p>The browser version writes no graph database. The browser version runs no MCP server.</p>","")
       .replaceAll("This browser version cannot run jscpd. The command line tool can.","Install or configure jscpd, then rerun this audit.")
       .replaceAll("For the longer report, Read the licence summary in this run. --repo &lt;path&gt;","For the longer report, type: slopres licence --repo &lt;path&gt;");
-    for(const [a,b] of [["Answer Yes if you wrote this code.","add --own-code yes"],["Read the licence summary in this run.","For the longer report, type: slopres licence --repo <path>"],["Run the tool again.","run this command again"],["Run it again.","rerun this audit"]]) text=text.replaceAll(a,b);
+    for(const [a,b] of [["Answer Yes if you wrote this code.","If you wrote it, add --own-code yes to the command."],["Read the licence summary in this run.","For the longer report, type: slopres licence --repo <path>"],["Run the tool again.","run this command again"],["Run it again.","rerun this audit"]]) text=text.replaceAll(a,b);
   }
   if(text.trimStart().startsWith("{")) {
     const obj=JSON.parse(text);
