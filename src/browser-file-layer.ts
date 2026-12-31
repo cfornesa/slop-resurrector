@@ -123,7 +123,8 @@ export function readdirSync(p:string):string[];
 export function readdirSync(p:string,options:{withFileTypes:true}):Array<{name:string;isDirectory():boolean;isFile():boolean;isSymbolicLink():boolean}>;
 export function readdirSync(p:string,options?:{withFileTypes:true}): string[] | Array<{name:string;isDirectory():boolean;isFile():boolean;isSymbolicLink():boolean}> {
   const entries=files.list(p);
-  return options?entries.map(e=>({name:path.basename(e.path),isDirectory:()=>e.kind==="folder",isFile:()=>e.kind==="file" && !lstatSync(e.path).isSymbolicLink(),isSymbolicLink:()=>lstatSync(e.path).isSymbolicLink()})):entries.map(e=>path.basename(e.path));
+  const isLink = (p: string) => (remoteLayer as (FileLayer & { isLink?: (p: string) => boolean }) | undefined)?.isLink?.(p) ?? false;
+  return options?entries.map(e=>({name:path.basename(e.path),isDirectory:()=>e.kind==="folder",isFile:()=>e.kind==="file" && !isLink(e.path),isSymbolicLink:()=>isLink(e.path)})):entries.map(e=>path.basename(e.path));
 }
 export async function readFile(p:string,encoding:BufferEncoding):Promise<string>;
 export async function readFile(p:string):Promise<Buffer>;
