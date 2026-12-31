@@ -1,5 +1,5 @@
 import type { Entry, FileLayer } from "./file-layer.js";
-import { files as browser } from "./browser-file-layer.js";
+import { browserFiles as browser } from "./browser-file-layer.js";
 import * as path from "./web/posix.js";
 import type { RemoteTree, TreeEntry } from "./web/repo-host.js";
 import type { Event } from "./play/types.js";
@@ -27,8 +27,19 @@ export function remoteFileLayer(remote: RemoteTree): FileLayer & {
     if (entry.type === "tree" || entry.type === "commit") folders.add(full);
     for (let dir = path.dirname(full); dir !== "/"; dir = path.dirname(dir)) folders.add(dir);
   }
+  const children = new Map<string, Set<string>>();
+  function index(full: string): void {
+    const parent = path.dirname(full);
+    if (parent === full) return;
+    let entries = children.get(parent);
+    if (!entries) { entries = new Set(); children.set(parent, entries); }
+    entries.add(full);
+  }
+  for (const full of tree.keys()) index(full);
+  for (const full of folders) index(full);
   const encode = (s: string) => new TextEncoder().encode(s);
   memory.set(project + "/.git/HEAD", encode(remote.commit + "\n"));
+  index(project + "/.git/HEAD");
   function rawKind(p: string): "file" | "folder" | "none" {
     return memory.has(p) || tree.get(p)?.type === "blob" ? "file" : folders.has(p) ? "folder" : "none";
   }
@@ -90,7 +101,7 @@ export function remoteFileLayer(remote: RemoteTree): FileLayer & {
     return p;
   }
   function makeFolder(p: string): void {
-    for (let dir = writable(p); dir !== "/"; dir = path.dirname(dir)) folders.add(dir);
+    for (let dir = writable(p); dir !== "/"; dir = path.dirname(dir)) { folders.add(dir); index(dir); }
   }
   function write(p: string, value: string | Uint8Array): void {
     p = writable(p);
@@ -105,6 +116,7 @@ export function remoteFileLayer(remote: RemoteTree): FileLayer & {
         .replaceAll("run this command again", browser.hostSentences[2]!)
         .replaceAll("rerun this audit", browser.hostSentences[3]!);
     }
+    index(p);
     memory.set(p, typeof value === "string" ? encode(value) : value);
   }
   function size(p: string): number {
@@ -121,7 +133,7 @@ export function remoteFileLayer(remote: RemoteTree): FileLayer & {
     p = real(p);
     if (rawKind(p) !== "folder") throw new Error("The folder was not found: " + p);
     const result: Entry[] = [];
-    for (const full of new Set([...tree.keys(), ...folders, ...memory.keys()])) {
+    for (const full of children.get(p) ?? []) {
       if (full === p || path.dirname(full) !== p) continue;
       const k = rawKind(full);
       if (k !== "none") result.push({ path: full, kind: k, size: (() => { try { return size(full); } catch { return 0; } })() });

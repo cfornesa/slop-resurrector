@@ -1,5 +1,4 @@
 import type { FileLayer, Entry } from "./file-layer.js";
-declare class FileReaderSync { readAsArrayBuffer(file: Blob): ArrayBuffer; }
 import type { Event } from "./play/types.js";
 import * as path from "./web/posix.js";
 import { sha256 } from "./web/sha256.js";
@@ -13,31 +12,16 @@ class Bytes extends Uint8Array {
   }
 }
 const buffer = (b: Uint8Array): Buffer => new Bytes(b) as unknown as Buffer;
-const picked = new Map<string, File>(), memory = new Map<string, Uint8Array>();
+const memory = new Map<string, Uint8Array>();
 const folders = new Set<string>(), locks = new Set<string>();
 let assets: Record<string, Uint8Array> = {};
 export function setAssets(data: Record<string, Uint8Array>): void { assets = data; }
-export function pickFiles(input: FileList | File[], paths: string[]): string {
-  picked.clear(); memory.clear(); folders.clear(); locks.clear();
-  const list = Array.from(input), name = paths[0]?.split("/")[0];
-  if (!name) throw new Error("Choose the folder that holds your project.");
-  const root = path.join("/slopres", name);
-  for (const [index,file] of list.entries()) {
-    const parts = (paths[index] ?? "").split("/");
-    if (parts.shift() !== name || parts.some(p => !p || p === "." || p === "..")) throw new Error("The folder path is not valid.");
-    const full = path.join(root, ...parts); picked.set(full, file);
-    for (let dir = path.dirname(full); dir !== "/"; dir = path.dirname(dir)) folders.add(dir);
-  }
-  return root;
-}
 function kind(p: string): "file" | "folder" | "none" {
   p = path.resolve(p);
-  return picked.has(p) || memory.has(p) || p.startsWith(TOOL_ROOT + "/") && !!assets[p.slice(TOOL_ROOT.length+1)] ? "file" : folders.has(p) ? "folder" : "none";
+  return memory.has(p) || p.startsWith(TOOL_ROOT + "/") && !!assets[p.slice(TOOL_ROOT.length+1)] ? "file" : folders.has(p) ? "folder" : "none";
 }
 function read(p: string): Buffer {
   p = path.resolve(p);
-  const file = picked.get(p);
-  if (file) return buffer(new Uint8Array(new FileReaderSync().readAsArrayBuffer(file)));
   const bytes = memory.get(p) ?? (p.startsWith(TOOL_ROOT + "/") ? assets[p.slice(TOOL_ROOT.length+1)] : undefined);
   if (bytes) return buffer(bytes);
   throw new Error("The file was not found: " + p);
@@ -70,17 +54,17 @@ function list(folder: string): Entry[] {
   folder = path.resolve(folder);
   if (kind(folder) !== "folder") throw new Error("The folder was not found: " + folder);
   const result: Entry[] = [];
-  for (const p of new Set([...picked.keys(), ...memory.keys(), ...folders]))
+  for (const p of new Set([...memory.keys(), ...folders]))
     if (p !== folder && path.dirname(p) === folder)
-      result.push({ path:p, kind:kind(p) as "file"|"folder", size:picked.get(p)?.size ?? memory.get(p)?.length ?? 0 });
+      result.push({ path:p, kind:kind(p) as "file"|"folder", size:memory.get(p)?.length ?? 0 });
   return result;
 }
-export const files: FileLayer = {
+const localFiles: FileLayer = {
   toolRoot: TOOL_ROOT,
   hostSentences: ["Answer Yes if you wrote this code.", "Read the licence summary in this run.", "Run the tool again.", "Run it again."],
   list, kind, size(p) {
     if (kind(p) === "none") throw new Error("The path was not found: " + p);
-    return picked.get(path.resolve(p))?.size ?? memory.get(path.resolve(p))?.length ?? (kind(p) === "file" ? read(p).length : 0);
+    return memory.get(path.resolve(p))?.length ?? (kind(p) === "file" ? read(p).length : 0);
   },
   readBytes: read, realPath: p => p, write, makeFolder,
   asset: name => read(path.join(TOOL_ROOT, name)), sha256,
@@ -102,18 +86,34 @@ export const files: FileLayer = {
   },
   writePrompt(p,text) { write(p,text); }
 };
+let remoteLayer: FileLayer | undefined;
+export { localFiles as browserFiles };
+export function setRemoteLayer(layer: FileLayer): void { remoteLayer = layer; }
+export const files: FileLayer = new Proxy(localFiles, {
+  get(target, key, receiver) {
+    return Reflect.get(remoteLayer ?? target, key, receiver);
+  }
+});
 export const existsSync = (p: string): boolean => files.kind(p)!=="none";
 export function realpathSync(p: string): string {
   if (!existsSync(p)) throw new Error("The path was not found: " + p);
-  return p;
+  return files.realPath(p);
 }
 export function statSync(p: string) {
   const k=files.kind(p);
   if(k==="none") throw new Error("The path was not found: " + p);
   return {size:files.size(p),isDirectory:()=>k==="folder",isFile:()=>k==="file",isSymbolicLink:()=>false};
 }
-export const lstatSync=statSync;
-export function readlinkSync(_p:string):never { throw new Error("The path is not a link."); }
+export function lstatSync(p:string) {
+  const stat=statSync(p);
+  const link=(remoteLayer as (FileLayer & { isLink?: (p: string) => boolean }) | undefined)?.isLink?.(p) ?? false;
+  return {...stat,isFile:()=>stat.isFile() && !link,isSymbolicLink:()=>link};
+}
+export function readlinkSync(p:string):string {
+  if (!(remoteLayer as (FileLayer & { isLink?: (p: string) => boolean }) | undefined)?.isLink?.(p))
+    throw new Error("The path is not a link.");
+  return path.relative(path.dirname(p), files.realPath(p));
+}
 export function readFileSync(p:string,encoding:BufferEncoding):string;
 export function readFileSync(p:string):Buffer;
 export function readFileSync(p:string,encoding?:BufferEncoding):string|Buffer {
@@ -123,7 +123,7 @@ export function readdirSync(p:string):string[];
 export function readdirSync(p:string,options:{withFileTypes:true}):Array<{name:string;isDirectory():boolean;isFile():boolean;isSymbolicLink():boolean}>;
 export function readdirSync(p:string,options?:{withFileTypes:true}): string[] | Array<{name:string;isDirectory():boolean;isFile():boolean;isSymbolicLink():boolean}> {
   const entries=files.list(p);
-  return options?entries.map(e=>({name:path.basename(e.path),isDirectory:()=>e.kind==="folder",isFile:()=>e.kind==="file",isSymbolicLink:()=>false})):entries.map(e=>path.basename(e.path));
+  return options?entries.map(e=>({name:path.basename(e.path),isDirectory:()=>e.kind==="folder",isFile:()=>e.kind==="file" && !lstatSync(e.path).isSymbolicLink(),isSymbolicLink:()=>lstatSync(e.path).isSymbolicLink()})):entries.map(e=>path.basename(e.path));
 }
 export async function readFile(p:string,encoding:BufferEncoding):Promise<string>;
 export async function readFile(p:string):Promise<Buffer>;
@@ -137,6 +137,12 @@ export async function mkdir(p:string):Promise<void> { files.makeFolder(p); }
 export async function writeFile(p:string,value:string|Uint8Array):Promise<void> { files.write(p,value); }
 export function outputFiles(root: string): Record<string, Uint8Array> {
   const result: Record<string, Uint8Array> = {};
-  for (const [path, bytes] of memory) if (path.startsWith(root+"/")) result[path.slice(root.length+1)] = bytes;
+  function collect(folder: string): void {
+    for (const entry of files.list(folder)) {
+      if (entry.kind === "folder") collect(entry.path);
+      else result[entry.path.slice(root.length+1)] = files.readBytes(entry.path);
+    }
+  }
+  collect(root);
   return result;
 }

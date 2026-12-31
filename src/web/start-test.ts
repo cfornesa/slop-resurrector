@@ -1,5 +1,5 @@
-// The only fetch in the browser engine. The policy must block it.
-export async function testBlockingRule(address: string): Promise<void> {
+// A connect-src violation is required. A network error alone is not proof.
+export async function testNetworkLimit(address: string): Promise<boolean> {
   let blocked = false;
   const onViolation = (event: Event): void => {
     if ((event as SecurityPolicyViolationEvent).effectiveDirective === "connect-src") blocked = true;
@@ -7,10 +7,10 @@ export async function testBlockingRule(address: string): Promise<void> {
   globalThis.addEventListener("securitypolicyviolation", onViolation);
   try {
     await fetch(address, { cache: "no-store" });
-    throw new Error("This browser did not apply the blocking rule. The tool stopped. No file was read.");
-  } catch (error) {
-    await new Promise<void>(resolve => setTimeout(resolve, 50));
-    if (!blocked) throw error;
+    return false;
+  } catch {
+    await new Promise<void>(resolve => setTimeout(resolve, 100));
+    return blocked;
   } finally {
     globalThis.removeEventListener("securitypolicyviolation", onViolation);
   }

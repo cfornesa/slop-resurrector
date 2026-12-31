@@ -20,19 +20,9 @@ await pack("src/play/families.json"); await pack("src/play/resources.json"); awa
 for(const g of ["javascript","typescript","tsx","python"]) await pack("node_modules/tree-sitter-wasms/out/tree-sitter-"+g+".wasm");
 const plugin={name:"remote-host",setup(b) {
   b.onLoad({filter:/dist\/browser-file-layer\.js$/},async a=>{
-    let s=await readFile(a.path,"utf8");
-    s=s.replace("let assets = {};", "let assets = "+'{"src/collectors/licence-rules.json":new Uint8Array('+JSON.stringify(Array.from(assets["src/collectors/licence-rules.json"]))+')}'.replace(/\]}/g,"]}")+";");
-    s=s.replace("export const files = {","const localFiles = {");
-    const end=s.indexOf("\n};",s.indexOf("const localFiles = {"));
-    if(end<0) throw Error("The browser layer changed.");
-    s=s.slice(0,end+3)+'\nexport {localFiles}; export const files = new Proxy(localFiles,{get(t,k){return globalThis.__remote?.[k] ?? t[k];}});'+s.slice(end+3);
-    s=s.replace(/export function realpathSync\(p\) \{[\s\S]*?\n\}/, "export function realpathSync(p) { return files.realPath(p); }");
-    s=s.replace("isFile: () => e.kind === \"file\"", 'isFile: () => e.kind === "file" && !globalThis.__remote?.isLink?.(e.path)');
-    return {contents:s,loader:"js"};
-  });
-  b.onLoad({filter:/dist\/remote-file-layer\.js$/},async a=>{
-    const s=(await readFile(a.path,"utf8")).replace('files as browser','localFiles as browser');
-    return {contents:s,loader:"js",resolveDir:resolve("dist")};
+    const source=await readFile(a.path,"utf8");
+    const rules=Buffer.from(assets["src/collectors/licence-rules.json"]).toString("base64");
+    return {contents:source.replace("let assets = {};",'let assets = {"src/collectors/licence-rules.json":Buffer.from('+JSON.stringify(rules)+',"base64")};'),loader:"js"};
   });
   b.onLoad({filter:/dist\/cli\.js$/},async a=>{
     const s=await readFile(a.path,"utf8");
@@ -55,7 +45,7 @@ const plugin={name:"remote-host",setup(b) {
   });
 }};
 const dir=resolve("runs/remote-parity"); await mkdir(dir,{recursive:true});
-await build({stdin:{contents:'export {runAudit} from "./dist/cli.js"; export {remoteFileLayer} from "./dist/remote-file-layer.js"; export {setAssets} from "./dist/browser-file-layer.js"; export {readRun} from "./dist/play/import.js";',resolveDir:root},
+await build({stdin:{contents:'export {runAudit} from "./dist/cli.js"; export {remoteFileLayer} from "./dist/remote-file-layer.js"; export {setAssets,setRemoteLayer} from "./dist/browser-file-layer.js"; export {readRun} from "./dist/play/import.js";',resolveDir:root},
   bundle:true,platform:"node",format:"esm",outfile:join(dir,"engine.mjs"),external:["web-tree-sitter","fs","path"],plugins:[plugin]});
 const engine=await import(join(dir,"engine.mjs")); engine.setAssets(assets);
 async function record(dir,name) {
@@ -133,10 +123,10 @@ for(const [label,input] of cases) {
   await reference({repo:source,out,intent,ownCode:"no"});
   const layer=engine.remoteFileLayer(await record(source,name));
   const output=new Map();
-  globalThis.__remote={...layer,write(p,v){layer.write(p,v);output.set(p,typeof v==="string"?v:new TextDecoder().decode(v));},
-    writePrompt(p,v){layer.writePrompt(p,v);output.set(p,v);}};
+  engine.setRemoteLayer({...layer,write(p,v){layer.write(p,v);output.set(p,typeof v==="string"?v:new TextDecoder().decode(v));},
+    writePrompt(p,v){layer.writePrompt(p,v);output.set(p,v);}});
   try { await engine.runAudit({repo:layer.project,out:"/slopres-run/current",intent,ownCode:"no"}); }
-  catch(e) { failed++; console.log(JSON.stringify({label,error:String(e)})); continue; }
+  catch(e) { failed++; console.log(JSON.stringify({label,error:e.stack ?? String(e)})); continue; }
   if(process.env.S2_DEBUG) for(const [p,v] of output) {
     const dest=join(dir,"debug",p.slice("/slopres-run/current/".length));
     await mkdir(resolve(dest,".."),{recursive:true}); await writeFile(dest,v);
@@ -171,7 +161,7 @@ for(const [label,input] of cases) {
   }
   if(differences.length) failed++;
   console.log(JSON.stringify({label,differences}));
-  delete globalThis.__remote;
+
 }
 console.log(JSON.stringify({cases:cases.length,failed}));
 if(failed) process.exitCode=1;

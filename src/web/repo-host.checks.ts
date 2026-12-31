@@ -92,7 +92,7 @@ test("Remote adapter resolves links and serves virtual files", () => {
   f.makeFolder("/slopres-run/test"); f.write("/slopres-run/test/x","y");
   assert.equal(f.readBytes("/slopres-run/test/x").toString("utf8"),"y");
 });
-test("Only the repo host calls fetch in product source", () => {
+test("Only the repo host and the fence use the network door", () => {
   function scan(dir:string):string[] {
     return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?scan(join(dir,e.name)):
       /\.(ts|mjs)$/.test(e.name)&&!e.name.includes(".checks.")? [join(dir,e.name)]:[]);
@@ -106,9 +106,15 @@ test("Only the repo host calls fetch in product source", () => {
       ts.forEachChild(n,visit);
     }
     visit(source);
-    return found && p!==join("src","web","start-test.ts");
+    return found;
   });
-  assert.deepEqual(matches,[join("src","web","repo-host.ts")]);
+  assert.deepEqual(matches.sort(),[join("src","web","repo-host.ts"),join("src","web","start-test.ts")]);
+  const host=readFileSync("src/web/repo-host.ts","utf8");
+  assert.equal((host.match(/https:\/\/api\.github\.com/g) ?? []).length,1);
+  assert.match(host,/request\("https:\/\/api\.github\.com" \+ path,/);
+  assert.deepEqual([...host.matchAll(/method:\s*"([^"]+)"/g)].map(m=>m[1]),["GET"]);
+  const fence=readFileSync("src/web/start-test.ts","utf8");
+  assert.match(fence,/fetch\(address, \{ cache: "no-store" \}\)/);
 });
 test("Remote workers cap concurrency and the rolling minute", async () => {
   let clock=0, active=0, peak=0;

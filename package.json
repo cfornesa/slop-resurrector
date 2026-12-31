@@ -56,6 +56,7 @@
     "!src/web/capture-fixtures.mjs",
     "!src/web/limit-fixtures.mjs",
     "!src/web/node-parity.mjs",
-    "!src/web/parity.mjs"
+    "!src/web/parity.mjs",
+    "!src/web/page.checks.mjs"
   ]
 }
