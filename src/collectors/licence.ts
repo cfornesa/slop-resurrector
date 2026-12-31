@@ -203,6 +203,83 @@ function addNotice(part: Part, notice: Text): void {
   const entries = [...(evidenceEntries.get(part) ?? []), notice];
   evidence(part, entries);
 }
+// Read only literal lists, dictionaries and names. Never run setup.py.
+function setupRequirements(text: string): Array<{ name: string; line: number; dev: boolean }> {
+  const tokens = [...text.matchAll(/#[^\n]*|'[^'\n]*'|"[^"\n]*"|[A-Za-z_]\w*|[^\s]/g)]
+    .filter(m => !m[0].startsWith("#")).map(m => ({ value: m[0], offset: m.index! }));
+  type Entry = { value: string; offset: number };
+  type Value = { list: Entry[] } | { dict: Array<{ key: string; value: Value }> };
+  const assignments = new Map<string, number>();
+  const indexes = new Map(tokens.map((t, i) => [t.offset, i]));
+  for (const m of text.matchAll(/^[ \t]*([A-Za-z_]\w*)[ \t]*=[ \t]*/gm)) {
+    const i = indexes.get(m.index! + m[0].length);
+    if (i !== undefined) assignments.set(m[1]!, i);
+  }
+  const quoted = (s: string): boolean => /^['"]/.test(s);
+  function parse(start: number, seen: Set<string>): { value: Value; end: number } | null {
+    const t = tokens[start]?.value;
+    if (t !== "[" && t !== "{") {
+      if (!t || seen.has(t) || !assignments.has(t)) return null;
+      const next = new Set(seen); next.add(t);
+      const resolved = parse(assignments.get(t)!, next);
+      if (!resolved) return null;
+      const last = tokens[resolved.end - 1]!;
+      const following = tokens[resolved.end];
+      if (following && !text.slice(last.offset + last.value.length, following.offset).includes("\n")) return null;
+      return { value: resolved.value, end: start + 1 };
+    }
+    const list: Entry[] = [], dict: Array<{ key: string; value: Value }> = [];
+    const close = t === "[" ? "]" : "}";
+    let i = start + 1;
+    while (tokens[i]?.value !== close) {
+      const item = tokens[i];
+      if (!item) return null;
+      if (t === "[") {
+        if (item.value === "*") {
+          const child = parse(i + 1, seen);
+          if (!child || !("list" in child.value)) return null;
+          list.push(...child.value.list);
+          i = child.end;
+        } else {
+          if (!quoted(item.value)) return null;
+          list.push({ value: item.value.slice(1, -1), offset: item.offset });
+          i++;
+        }
+      } else {
+        if (!quoted(item.value) || tokens[i + 1]?.value !== ":") return null;
+        const child = parse(i + 2, seen);
+        if (!child || !("list" in child.value)) return null;
+        dict.push({ key: item.value.slice(1, -1), value: child.value });
+        i = child.end;
+      }
+      if (tokens[i]?.value === ",") i++;
+      else if (tokens[i]?.value !== close) return null;
+    }
+    return { value: t === "[" ? { list } : { dict }, end: i + 1 };
+  }
+  const result: Array<{ name: string; line: number; dev: boolean }> = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const key = tokens[i]!.value;
+    if (!["install_requires", "extras_require"].includes(key) || tokens[i + 1]?.value !== "=") continue;
+    const parsed = parse(i + 2, new Set());
+    if (!parsed) continue;
+    // Reject expressions such as list concatenation and function calls.
+    const end = parsed.end;
+    if (end > i + 2 && ![",", ")", undefined].includes(tokens[end]?.value)
+      && !text.slice(tokens[end - 1]!.offset + tokens[end - 1]!.value.length, tokens[end]!.offset).includes("\n")) continue;
+    const add = (entries: Entry[], dev: boolean): void => {
+      for (const entry of entries) {
+        const name = entry.value.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0];
+        if (name) result.push({ name: normalized(name), line: lines(text.slice(0, entry.offset)).length, dev });
+      }
+    };
+    if (key === "install_requires" && "list" in parsed.value) add(parsed.value.list, false);
+    if (key === "extras_require" && "dict" in parsed.value) {
+      for (const entry of parsed.value.dict) if ("list" in entry.value) add(entry.value.list, !entry.key.startsWith(":"));
+    }
+  }
+  return result;
+}
 // Read the location from the same literal lists that supply the names.
 function pythonListLines(file: { name: string; text: string }): Map<string, number> {
   const locations = new Map<string, number>();
@@ -398,6 +475,7 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
     if (existsSync(pkg)) {
       const text = read(pkg);
       if (text !== null) try { field = fieldFor(safeJson(text), text, rel(pkg), "package-field"); } catch { unread(rel(pkg), "package file is invalid"); }
+      if (text !== null && kind === "root") { part.file = rel(pkg); part.line = 1; }
     }
     decide(part, field, licenceFiles(folder));
     const notice = list(folder).find(n => noticePattern.test(n));
@@ -411,6 +489,10 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
   }
   const places = new Map<Part, string>();
   const root = readFolder(repo, "root", rel(repo));
+  if (!root.file) {
+    const project = list(repo).find(n => ["pyproject.toml", "setup.py", "setup.cfg"].includes(n));
+    if (project && read(join(repo, project)) !== null) { root.file = rel(join(repo, project)); root.line = 1; }
+  }
   parts.push(root);
   const projects: string[] = [];
   const notices = new Set<string>();
@@ -541,6 +623,13 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
     if (!names.length) continue;
     const pyFiles = names.flatMap(name => { const text = read(join(folder, name)); return text === null ? [] : [{ name, text }]; });
     const parsed = pythonNames(pyFiles);
+    const setup = pyFiles.find(f => f.name === "setup.py");
+    const setupParts = setup ? setupRequirements(setup.text) : [];
+    const setupByName = new Map<string, { line: number; dev: boolean }>();
+    for (const entry of setupParts) {
+      const old = setupByName.get(entry.name);
+      if (!old || (old.dev && !entry.dev)) setupByName.set(entry.name, entry);
+    }
     const listLines = new Map<string, { file: string; line: number }>();
     for (const f of pyFiles) for (const [name, line] of pythonListLines(f)) if (!listLines.has(name)) listLines.set(name, { file: f.name, line });
     const sites = (await findSitePackages(folder)).filter(p => inside(p));
@@ -559,20 +648,22 @@ async function inspectParts(repo: string, ownCode: OwnCode = "not answered"): Pr
       if (f.name === "setup.py") return f.text.match(/\bname\s*=\s*["']([^"']+)["']/)?.[1];
       return undefined;
     }).find(Boolean);
-    const all = new Set([...parsed.names.map(normalized), ...(!locked ? installed.keys() : [])]);
+    const all = new Set([...parsed.names.map(normalized), ...setupByName.keys(), ...(!locked ? installed.keys() : [])]);
     if (projectName && installed.has(normalized(projectName))) all.delete(normalized(projectName));
     for (const name of [...all].sort()) {
       const dir = installed.get(name);
       const pip = pyFiles.find(f => f.name === "Pipfile.lock");
       let dev = false;
       if (pip) try { const data = safeJson(pip.text); dev = !!data.develop?.[name] && !data.default?.[name]; } catch { unread(rel(join(folder, pip.name)), "lock file is invalid"); }
+      if (!pip && setupByName.has(name)) dev = setupByName.get(name)!.dev;
       const part = blank("dependency", name, dir ? rel(dir) : rel(folder) + "/" + name, dev);
       places.set(part, rel(folder) + "/" + name);
       const tokens = (line: string): string[] => normalized(line).match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
       const exact = (line: string): boolean => tokens(line).includes(name);
       const suffix = (line: string): boolean => tokens(line).some(token => token.endsWith("-" + name));
       const source = pyFiles.find(f => lines(f.text).some(exact)) ?? pyFiles.find(f => lines(f.text).some(suffix));
-      const listed = listLines.get(name);
+      const setupEntry = setupByName.get(name);
+      const listed = setupEntry ? { file: "setup.py", line: setupEntry.line } : listLines.get(name);
       const sourceLine = listed?.line ?? (source ? lines(source.text).findIndex(lines(source.text).some(exact) ? exact : suffix) + 1 : null);
       const sourceFile = listed?.file ?? source?.name;
       if (!dir) {

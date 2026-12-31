@@ -413,7 +413,7 @@ fixture("L3 case 8b root", r => {
   json(r, "package.json", { dependencies: { dep: "1" } });
 }, r => {
   const p = r.parts.find(p => p.kind === "root"); assert.ok(p);
-  assert.equal(p.answer, "Unclear"); assert.equal(p.file, null); assert.equal(p.line, null);
+  assert.equal(p.answer, "Unclear"); assert.equal(p.file, "package.json"); assert.equal(p.line, 1);
   assert.ok(p.reason?.includes("The tool searched ."));
 }, "no");
 fixture("L3 case 8b installed", r => {
@@ -660,3 +660,26 @@ fixture("Citation F4 metadata statement", r =>
   assert.equal(p.answer, "Allowed with conditions"); assert.equal(p.licenceId, "MIT");
   assert.equal(p.file, siteBase("alpha") + "METADATA"); assert.equal(p.line, 2);
 });
+
+fixture("Setup variable requirements", r => write(r, "setup.py",
+  "requires = [\n  'alpha>=1',\n  'beta',\n]\nsetup(install_requires=requires)\n"), r => {
+  for (const [name, line] of [["alpha", 2], ["beta", 3]] as const) {
+    const p = r.parts.find(p => p.name === name);
+    assert.equal(p?.file, "setup.py"); assert.equal(p?.line, line); assert.equal(p?.dev, false);
+  }
+}, "no");
+fixture("Setup variable extras", r => write(r, "setup.py",
+  "tests = ['pytest']\nextras = {\n  'test': tests,\n  'lint': ['flake8'],\n  ':sys_platform == \"win32\"': ['colorama'],\n}\nsetup(extras_require=extras)\n"), r => {
+  for (const [name, line, dev] of [["pytest", 1, true], ["flake8", 4, true], ["colorama", 5, false]] as const) {
+    const p = r.parts.find(p => p.name === name);
+    assert.equal(p?.file, "setup.py"); assert.equal(p?.line, line); assert.equal(p?.dev, dev);
+  }
+}, "no");
+fixture("Setup unresolved variable", r => write(r, "setup.py",
+  "requires = load_requirements()\nsetup(install_requires=requires)\n"), r => {
+  assert.equal(r.parts.filter(p => p.kind === "dependency").length, 0);
+}, "no");
+fixture("Root package without licence file", r => json(r, "package.json", { name: "example" }), r => {
+  const p = r.parts.find(p => p.kind === "root");
+  assert.equal(p?.answer, "Unclear"); assert.equal(p?.file, "package.json"); assert.equal(p?.line, 1);
+}, "no");
