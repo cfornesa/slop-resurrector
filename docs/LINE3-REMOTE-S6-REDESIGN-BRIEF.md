@@ -365,7 +365,7 @@ All ruled by the owner on Dec 31, 2026. This section stays as the record.
 3. Status shows newest-run points today; may it show the same repo total as the Report? Default: yes.
    **Ruled Dec 31, 2026:** default stands. Status shows the same repo total as the Report.
 4. Should the saved report also hold the licence answer beside the claim and coverage sentences? Default: no change.
-   **Ruled Dec 31, 2026:** default stands. No change to the saved report.
+   **Ruled Dec 31, 2026:** default stands. No change to the saved report. The owner then ruled that this covers the licence answer only. The run summary and restyle of 4.2 and 4.3 stay in scope.
 5. Should the Report link show the newest stored run after a repo is picked again? Default: no change.
    **Ruled Dec 31, 2026:** default stands. No change to the Report link.
 6. Should levels (rule R12) or family levels show on the web page? Default: no.
